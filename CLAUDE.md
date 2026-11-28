@@ -44,7 +44,10 @@ Downloads sumiu mais de uma vez)
 
 ## Automações (28/11/2026)
 - `tests/conferir-abas.test.js` (entra no `npm test`): abre todas as abas no modo demonstração com seed fictício gerado no teste, em 390 e 1440 px; falha se alguma aba der erro ou passar da largura da tela (diz o elemento). Fotos em `tests/fotos/` (fora do git). Medição de 28/11: 16 telas, 0 problemas.
-- Gancho do Claude Code (`.claude/settings.json`): `node --check` em todo `public/js/*.js` editado.
+- Gancho do Claude Code depois de editar (`.claude/hooks/apos-editar.py`): `node --check` em todo `public/js/*.js` editado + testes rápidos de regra (calc, payslip, escala5x2, escalaRei, ferias — ~1 s). Se quebrar, corrija antes de seguir.
+- Gancho antes de agir (`.claude/hooks/proteger.py`): bloqueia editar dados reais/credenciais (dados-iniciais*.json, backup-rh-*, token, chave do Firebase); pede confirmação antes de mexer em `firestore.rules.rh`; antes de `git commit`/`push`/`format-patch`, bloqueia se sair dado real, token do GitHub ou chave privada.
+- Regras de negócio aprovadas no repositório: `.claude/skills/regras-rei-do-gado` (o Claude lê sozinho antes de mexer em escala, folha ou telas).
+- Revisor independente: agente `revisor-rh` (`.claude/agents/revisor-rh.md`) — rodar antes de publicar mudanças de escala/folha; só lê e aponta problemas.
 - `/publicar-rh` (`.claude/skills/publicar-rh`): roteiro de conferência e publicação.
 - GitHub Actions: job "conferir-abas" mede as abas no Chrome do GitHub e guarda as fotos (não segura a publicação). Ações em versões de Node 24 (checkout/setup-node v5, upload-artifact v6).
 

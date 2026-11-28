@@ -6,3 +6,4 @@ backup-rh-*.json
 .firebase/
 token-github.txt
 tests/fotos/
+__pycache__/
