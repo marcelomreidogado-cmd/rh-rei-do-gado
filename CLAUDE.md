@@ -42,6 +42,12 @@ Contents: Read and write) salvo em Downloads/.rh-envio/token-github.txt (pasta o
 Downloads sumiu mais de uma vez)
 (link: https://github.com/settings/personal-access-tokens/new).
 
+## Automações (28/11/2026)
+- `tests/conferir-abas.test.js` (entra no `npm test`): abre todas as abas no modo demonstração com seed fictício gerado no teste, em 390 e 1440 px; falha se alguma aba der erro ou passar da largura da tela (diz o elemento). Fotos em `tests/fotos/` (fora do git). Medição de 28/11: 16 telas, 0 problemas.
+- Gancho do Claude Code (`.claude/settings.json`): `node --check` em todo `public/js/*.js` editado.
+- `/publicar-rh` (`.claude/skills/publicar-rh`): roteiro de conferência e publicação.
+- GitHub Actions: job "conferir-abas" mede as abas no Chrome do GitHub e guarda as fotos (não segura a publicação). Ações em versões de Node 24 (checkout/setup-node v5, upload-artifact v6).
+
 ## Regras técnicas
 - Textos da interface sempre em português do Brasil.
 - Nunca commitar dados reais (dados-iniciais*.json, backups, PDFs de contracheque)

@@ -5,3 +5,4 @@ backup-rh-*.json
 .DS_Store
 .firebase/
 token-github.txt
+tests/fotos/

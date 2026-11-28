@@ -9,12 +9,34 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 22
       - run: npm ci
       - run: npm test
+
+  # Mede todas as abas (390 e 1440 px, dados fictícios) no Chrome do GitHub e guarda as fotos.
+  # Fica vermelho se alguma aba der erro ou passar da tela, mas não segura a publicação.
+  conferir-abas:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Medir todas as abas
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+        run: node --test tests/conferir-abas.test.js
+      - name: Guardar fotos das abas
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: fotos-das-abas
+          path: tests/fotos/
+          retention-days: 7
 
   deploy:
     needs: test
@@ -23,8 +45,8 @@ jobs:
     permissions:
       contents: write # para anotar o erro no commit quando a publicacao falhar
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Deploy to Firebase Hosting

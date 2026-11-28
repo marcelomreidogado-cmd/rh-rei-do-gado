@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c \"import json,sys,subprocess; p=json.load(sys.stdin).get('tool_input',{}).get('file_path',''); r=subprocess.run(['node','--check',p],capture_output=True,text=True) if p.endswith('.js') and '/public/js/' in p else None; (print('ERRO de JavaScript em '+p+':\\n'+r.stderr[-1500:],file=sys.stderr) if r and r.returncode else None); sys.exit(2 if r and r.returncode else 0)\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}
