@@ -7,3 +7,12 @@ backup-rh-*.json
 token-github.txt
 tests/fotos/
 __pycache__/
+
+# Contracheques, planilhas e exportações (dados reais) — nunca no repositório
+*.pdf
+*.xls
+*.xlsx
+*.xlsm
+*.csv
+*.ods
+.env*

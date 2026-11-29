@@ -23,6 +23,17 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && node --test tests/versao.test.js >/tmp/versao-rh.log 2>&1 || { grep -m1 -o \"public/ mudou.*\" /tmp/versao-rh.log >&2 || cat /tmp/versao-rh.log >&2; exit 2; }",
+            "timeout": 30
+          }
+        ]
+      }
     ]
   }
 }

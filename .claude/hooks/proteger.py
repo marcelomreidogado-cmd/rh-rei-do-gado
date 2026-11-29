@@ -14,6 +14,9 @@ import sys
 ARQ_PROIBIDOS = re.compile(
     r"(dados-iniciais[^/]*\.json|backup-rh-[^/]*\.json|token-github\.txt|credenciais-github|firebase-adminsdk[^/]*\.json)$"
 )
+# Contracheques, planilhas e exportações nunca vão para o GitHub (repositório público).
+DADOS_ARQ = re.compile(r"\.(pdf|xlsx?|xlsm|csv|ods)$", re.I)
+PERMITIDOS = ("public/vendor/", "tests/fixtures/")
 SEGREDO = re.compile(
     r"(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|gho_[A-Za-z0-9]{20,}|x-access-token:[^@\s]{8,}@"
     r"|-----BEGIN (RSA )?PRIVATE KEY-----|\"private_key\"\s*:)"
@@ -50,6 +53,8 @@ def conferir_envio(comando, cwd):
         nome = nome.strip().split()[-1] if nome.strip() else ""
         if nome and ARQ_PROIBIDOS.search(nome):
             return bloquear(f"BLOQUEADO: '{nome}' tem dados reais ou credencial e não pode ir para o GitHub. Tire do commit (git reset {nome}) e confira o .gitignore.")
+        if nome and DADOS_ARQ.search(nome) and not nome.startswith(PERMITIDOS):
+            return bloquear(f"BLOQUEADO: '{nome}' parece contracheque, planilha ou exportação (PDF/Excel/CSV) — dado real não vai para o GitHub. Tire do commit (git reset {nome}).")
     adicionadas = "\n".join(l for l in diff.splitlines() if l.startswith("+") and not l.startswith("+++"))
     m = SEGREDO.search(adicionadas)
     if m:
