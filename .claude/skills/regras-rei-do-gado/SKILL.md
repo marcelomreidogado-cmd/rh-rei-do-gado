@@ -11,7 +11,11 @@ Fonte completa: documentos do Projeto "Folha Rei Do Gado" — `claude/ESCALA-5x2
 
 ## Escala 5x2 — Rei do Gado (motor em `public/js/escalaRei.js`)
 - Lojas: Correas, Bingen, Coronel. Mesmo horário: Ter–Sex 9:30–19:00 · Sáb 9:00–19:30 · Dom 9:00–14:00 · **segunda fechada**.
-- Mínimo (editável em Ajustes): Correas 1 atend. + 1 manip. · Bingen 1 + 1 · Coronel 2 + 1 (terça 2 atend.; quinta 2 atend. + 2 manip.).
+- Mínimo (editável em Ajustes): Correas 1 atend. + 1 manip. · Bingen 1 + 1 · Coronel 2 atend. + 1 manip., com 2 manipuladores na QUINTA e no SÁBADO (confirmado em 29/11).
+- Escala 5x2 começa em 16/12/2026 (Ajustes → Início). Antes disso nada é planejado; a semana de 14/12 tem a segunda + 1 folga a partir do dia 16.
+- Feriado com a loja FECHADA (25/12 e 01/01): ninguém trabalha, "Fe", não conta como folga (a semana segue com segunda + 1 folga), sai da conta de horas. 24/12 e 31/12 em horário normal.
+- Semana que vira o mês pertence ao mês em que começa (a de 28/12 é de dezembro; janeiro só copia). Grupos de domingo seguem os do mês vizinho.
+- Só pessoas que fazem as duas funções (atender e manipular): Jeferson (Coronel) e Vanderlei (Correas). Mudanças da 5x2 são para o Rei do Gado; não mexer na FINI ("Outro negócio") sem pedido.
 - Abaixo do mínimo = **AZUL** ("avaliar extra"), nunca vermelho de "falta de pessoal" (só no modo Rei do Gado). Cada dia azul traz sugestão com Aplicar.
 - **Sempre 5 dias + 2 folgas por semana**, e isso tem que aparecer em todo lugar (segunda fechada = "F"). Ele reclamou quando pareceu 6x1.
 - A segunda folga cai de terça a sexta, **nunca no sábado**. **Domingo de folga a cada 3 semanas**, contínuo entre meses; a sugestão nunca troca a folga de domingo.
