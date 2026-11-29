@@ -19,7 +19,15 @@ const candidatos = (un, semFolga) => UTEIS.filter((d) => (un.abre || []).include
  * pessoas: [{id, nome, unidade, funcao, funcoes, podeCobrir, folgaFixa?}] · unidades: {id: {abre, minimos, horario, extras}}
  * Retorna { folgas: {id: [datas]}, cobre: {id: {data: loja}}, abaixo: [{date, unidade, funcao, falta}], plano: {id: {grupoDomingo, fixa, volante}} }
  */
-export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable = () => '', todasFixas = false }) {
+export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable = () => '', todasFixas = false, inicio = '', decididas = null, gruposAntes = {} }) {
+  // v1.29: decididas = {dias: [datas], folgas: {id: [datas]}} — dias da semana que vira o mes que JA estao na escala do
+  // mes vizinho (nao mudam aqui; se a pessoa ja tem a folga da semana la, nao ganha outra). gruposAntes = {id: grupo do
+  // domingo no mes vizinho}: a pessoa fica no mesmo grupo e o domingo a cada 3 semanas continua certo entre os meses.
+  const decSet = new Set((decididas && decididas.dias) || []);
+  const dec = (d) => decSet.has(d);
+  // v1.29: a folga da semana nao cai antes do inicio da 5x2 nem num feriado com a loja fechada (feriado nao e folga
+  // semanal: a semana continua com as 2 folgas). Afastamento segue como antes.
+  const indisp = (p, d) => !d || (inicio && d < inicio) || dec(d) || C.fechadoEm(unidades[p.unidade], d);
   // todasFixas (sugestao "Fixa"): todo mundo folga sempre no mesmo dia; quem cobre outras lojas continua cobrindo
   const fixoFolga = (p) => todasFixas || !ehVolante(p);
   const dias = weeks.flat();
@@ -35,7 +43,9 @@ export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable
   for (const p of ordem) {
     const un = unidades[p.unidade];
     let g = null;
-    if ((un.abre || []).includes(0) && !semFolga.includes(0)) {
+    if ((un.abre || []).includes(0) && !semFolga.includes(0) && [0, 1, 2].includes(gruposAntes[p.id])) {
+      g = gruposAntes[p.id]; grupos[g].add(p.id);
+    } else if ((un.abre || []).includes(0) && !semFolga.includes(0)) {
       const k = p.unidade + '|' + (C.funcoesP(p).length > 1 ? '*' : p.funcao); const i = vistos[k] = (vistos[k] ?? -1) + 1;
       const mesmo = (gi) => [...grupos[gi]].filter((id) => { const o = pessoas.find((x) => x.id === id); return o && o.unidade === p.unidade && o.funcao === p.funcao; }).length;
       // v1.28: espalha as FUNCOES pela rede (nao deixa 3 manipuladores folgando no mesmo domingo): conta quem, no
@@ -56,7 +66,7 @@ export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable
     const porLoja = {}; for (const id of ids) { const u = pessoas.find((x) => x.id === id).unidade; porLoja[u] = (porLoja[u] || 0) + 1; }
     const mesmaLoja = Object.values(porLoja).reduce((a, n) => a + n * n, 0); // a loja nao fica toda de folga junta
     return rede(0, set) * 1000 + bal * 100 + mesmaLoja * 30 + (ids.length - ativos.length / 3) ** 2; };
-  const comDom = ativos.filter((p) => plano[p.id]?.grupoDomingo != null);
+  const comDom = ativos.filter((p) => plano[p.id]?.grupoDomingo != null && ![0, 1, 2].includes(gruposAntes[p.id])); // quem veio do mes vizinho nao troca
   for (let volta = 0, mudou = true; mudou && volta < 20; volta++) {
     mudou = false;
     for (const a of comDom) for (const b of comDom) {
@@ -92,16 +102,29 @@ export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable
     const foraSem = {}; for (let dow = 0; dow < 7; dow++) foraSem[dow] = new Set([...fora0, ...pessoas.filter((p) => unavailable(p.id, data(dow))).map((p) => p.id)]);
     const domOff = (p) => plano[p.id]?.grupoDomingo != null && (C.semanaCorrida(week[0]) + plano[p.id].grupoDomingo) % 3 === 0;
     const dele = {};
+    const feito = new Set();
     for (const p of ativos) {
       dele[p.id] = [];
-      if (domOff(p)) { dele[p.id].push(0); foraSem[0].add(p.id); continue; }
-      if (fixoFolga(p) && plano[p.id].fixa != null) { dele[p.id].push(plano[p.id].fixa); foraSem[plano[p.id].fixa].add(p.id); }
+      // semana que vira o mes: a parte do mes vizinho ja esta decidida; se a folga da semana (fora a segunda) ja
+      // caiu la, a pessoa nao ganha outra aqui
+      const ja = ((decididas && decididas.folgas && decididas.folgas[p.id]) || []).filter((d) => week.includes(d) && dec(d));
+      for (const d of ja) { folgas[p.id].push(d); foraSem[C.weekday(d)].add(p.id); }
+      if (ja.some((d) => C.weekday(d) !== 1)) { feito.add(p.id); continue; }
+      if (domOff(p) && !dec(data(0))) { dele[p.id].push(0); foraSem[0].add(p.id); continue; }
+      if (fixoFolga(p) && plano[p.id].fixa != null && !feito.has(p.id)) {
+        let dw = plano[p.id].fixa;
+        if (indisp(p, data(dw))) { // dia da folga fixa caiu num feriado/antes do inicio: vai para o melhor outro dia
+          const alt = candidatos(unidades[p.unidade], semFolga).filter((x) => x !== dw && !indisp(p, data(x)));
+          dw = alt.length ? alt.sort((a, b) => rede(a, new Set([...foraSem[a], p.id]), data(a)) - rede(b, new Set([...foraSem[b], p.id]), data(b)) || a - b)[0] : null;
+        }
+        if (dw != null) { dele[p.id].push(dw); foraSem[dw].add(p.id); }
+      }
     }
     // volantes: quem tem menos opcao escolhe primeiro; a ordem gira a cada semana
-    const vol = ativos.filter((p) => !fixoFolga(p) && !domOff(p)).map((p, k) => ({ p, k }))
+    const vol = ativos.filter((p) => !feito.has(p.id) && !fixoFolga(p) && !(domOff(p) && !dec(data(0)))).map((p, k) => ({ p, k }))
       .sort((x, y) => candidatos(unidades[x.p.unidade], semFolga).length - candidatos(unidades[y.p.unidade], semFolga).length || ((x.k + w) % 97) - ((y.k + w) % 97)).map((x) => x.p);
     for (const p of vol) {
-      const cands = candidatos(unidades[p.unidade], semFolga);
+      const cands = candidatos(unidades[p.unidade], semFolga).filter((x) => !indisp(p, data(x)));
       if (!cands.length) continue;
       const sobra = (dow, fora) => { const un = unidades[p.unidade]; const min = somaMin(un, dow); return (pessoas.filter((o) => o.unidade === p.unidade && !fora.has(o.id)).length - min) / Math.max(1, min); };
       const nota = (dow) => { const fora = new Set([...foraSem[dow], p.id]); return rede(dow, fora, data(dow)) * 1000 - sobra(dow, fora) * 10 + (anterior[p.id] === dow ? 3 : 0) + ((cands.indexOf(dow) + w) % cands.length) * 0.01; };
@@ -110,11 +133,11 @@ export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable
     }
     for (const [id, l] of Object.entries(dele)) for (const dow of l) folgas[id].push(data(dow));
   });
-  for (const id of Object.keys(folgas)) folgas[id].sort();
+  for (const id of Object.keys(folgas)) folgas[id] = [...new Set(folgas[id])].sort();
   C.aplicaExtras({ weeks, pessoas, unidades, folgas, semFolga, unavailable });
 
   const cobre = cobrirRei({ weeks, pessoas, unidades, folgas, unavailable });
-  const abaixo = C.faltas5x2({ weeks, pessoas, unidades, folgas, cobre, unavailable });
+  const abaixo = C.faltas5x2({ weeks, pessoas, unidades, folgas, cobre, unavailable, inicio });
   return { folgas, cobre, abaixo, plano };
 }
 
@@ -146,7 +169,7 @@ export function cobrirRei({ weeks, pessoas, unidades, folgas, cobre: inicial = {
  * ou com mais horas (sobra: entra mais tarde). Nunca passa da meta do mes. Feriado/abertura extra: fixo e fora da
  * conta. Mesmo formato de C.turnos5x2 + mes: {min, alvo}.
  */
-export function horasCompensatoria({ weeks, mk, pessoas, unidades, folgas, cobre = {}, unavailable = () => '', almoco = 60, jornada = 0, inicioMin = '07:00', maxDia = 10, turnoDe = null }) {
+export function horasCompensatoria({ weeks, mk, pessoas, unidades, folgas, cobre = {}, unavailable = () => '', almoco = 60, jornada = 0, inicioMin = '07:00', maxDia = 10, turnoDe = null, inicio = '' }) {
   const out = {};
   const hm = (t) => { const m = /^(\d{1,2}):?(\d{2})?$/.exec(String(t || '').trim()); return m ? +m[1] * 60 + +(m[2] || 0) : null; };
   const hhmm = (x) => `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`;
@@ -155,9 +178,11 @@ export function horasCompensatoria({ weeks, mk, pessoas, unidades, folgas, cobre
   const noMes = (d) => d.slice(0, 7) === mk;
   for (const p of pessoas) {
     const lista = [];
+    // dias do mes fora da conta: afastamento, feriado com a loja fechada e antes do inicio da 5x2 (v1.29)
     let afastadoDias = 0;
+    for (let d = C.monthStart(mk); d <= C.monthEnd(mk); d = C.isoAddDays(d, 1)) if ((inicio && d < inicio) || unavailable(p.id, d) || C.fechadoEm(unidades[p.unidade], d)) afastadoDias++;
     for (const week of weeks) for (const d of week) {
-      if (unavailable(p.id, d)) { if (noMes(d)) afastadoDias++; continue; }
+      if ((inicio && d < inicio) || unavailable(p.id, d)) continue;
       if ((folgas[p.id] || []).includes(d)) continue;
       const u = (cobre[p.id] || {})[d] || p.unidade;
       const un = C.unidadesNoDia(unidades, d)[u];

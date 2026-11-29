@@ -528,6 +528,7 @@ export function unidadesNoDia(unidades, d) {
   for (const [id, u] of Object.entries(unidades)) {
     const x = u.extras && u.extras[d];
     if (!x) { out[id] = u; continue; }
+    if (x.tipo === 'fechado') { out[id] = { ...u, abre: (u.abre || []).filter((w) => w !== dow) }; continue; }
     const ref = (u.abre || []).includes(2) ? 2 : (u.abre || [])[0] ?? dow;
     const minimos = {}; for (const [f, arr] of Object.entries(u.minimos || {})) { const a = [...(arr || [0, 0, 0, 0, 0, 0, 0])]; if (!(u.abre || []).includes(dow)) a[dow] = a[ref] || 0; if (x.minimos && x.minimos[f] != null && x.minimos[f] !== '') a[dow] = Math.max(0, Number(x.minimos[f]) || 0); minimos[f] = a; }
     const horario = { ...(u.horario || {}) }; if (x.ini && x.fim) horario[dow] = [x.ini, x.fim];
@@ -535,7 +536,9 @@ export function unidadesNoDia(unidades, d) {
   }
   return out;
 }
-export const abreEm = (u, d) => !!u && (abreNo(u, weekday(d)) || !!(u.extras && u.extras[d]));
+/** Feriado com a loja FECHADA (v1.29): extras[d].tipo === 'fechado' — ninguem trabalha e o dia nao conta como folga. */
+export const fechadoEm = (u, d) => !!(u && u.extras && u.extras[d] && u.extras[d].tipo === 'fechado');
+export const abreEm = (u, d) => !!u && !fechadoEm(u, d) && (abreNo(u, weekday(d)) || !!(u.extras && u.extras[d]));
 const somaFalta = (falta) => Object.values(falta).reduce((a, n) => a + n, 0);
 
 /**
@@ -682,7 +685,7 @@ export function aplicaExtras({ weeks, pessoas, unidades, folgas, semFolga, unava
   const vezes = {};
   for (const week of weeks) for (const d of week) {
     for (const [uid, u] of Object.entries(unidades)) {
-      if (!(u.extras && u.extras[d]) || abreNo(u, weekday(d))) continue;
+      if (!(u.extras && u.extras[d]) || u.extras[d].tipo === 'fechado' || abreNo(u, weekday(d))) continue;
       const ud = unidadesNoDia(unidades, d)[uid];
       const mins = minimosDia(ud, weekday(d));
       const disp = pessoas.filter((p) => p.unidade === uid && !unavailable(p.id, d) && !(folgas[p.id] || []).includes(d))
@@ -726,9 +729,10 @@ export function naUnidade5x2({ funcao, ...a }) {
 }
 
 /** Faltas de gente por unidade/funcao/dia (ja considera as coberturas entre unidades). */
-export function faltas5x2({ weeks, pessoas, unidades, folgas, cobre = {}, unavailable = () => '' }) {
+export function faltas5x2({ weeks, pessoas, unidades, folgas, cobre = {}, unavailable = () => '', inicio = '' }) {
   const out = [];
   for (const week of weeks) for (const d of week) {
+    if (inicio && d < inicio) continue; // antes do inicio da 5x2 (v1.29)
     const r = simulaDia({ pessoas, unidades: unidadesNoDia(unidades, d), dow: weekday(d), fora: foraNoDia(pessoas, d, folgas, unavailable), cobre: cobreNoDia(cobre, d), completar: false });
     for (const [u, fs] of Object.entries(r.falta)) for (const [f, n] of Object.entries(fs)) if (n > 0) out.push({ date: d, unidade: u, funcao: f, falta: n });
   }

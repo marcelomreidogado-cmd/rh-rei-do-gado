@@ -170,3 +170,63 @@ test('v1.28: sugestão nunca tira o domingo de folga do ciclo de 3 semanas', () 
   const s = E.sugestoesAbaixo({ weeks, pessoas: ps, unidades, folgas: r.folgas, cobre: r.cobre, abaixo: r.abaixo });
   for (const x of s.filter((y) => C.weekday(y.date) === 0)) assert.ok(!x.opcoes.some((o) => o.tipo === 'folga'), `${x.date}: ${x.opcoes.map((o) => o.texto)}`);
 });
+
+// ---------- v1.29: início da 5x2 em 16/12, feriado com a loja fechada e a semana que vira o mês ----------
+const INI = '2026-12-16';
+const comFechado = (dias) => Object.fromEntries(Object.entries(unidades).map(([k, u]) => [k, { ...u, extras: Object.fromEntries(dias.map((d) => [d, { tipo: 'fechado' }])) }]));
+const semInicio = (ws) => ws.filter((w) => w[w.length - 1] >= INI);
+const antes = (id, d) => (d < INI ? 'antes da 5x2' : '');
+
+test('v1.29: escala começa em 16/12 — nada antes, semana da transição com 2 folgas (segunda + 1 a partir do dia 16)', () => {
+  const ps = equipe(), ws = semInicio(weeks);
+  assert.equal(ws[0][0], '2026-12-14', 'primeira semana é a de 14/12');
+  const r = E.gerarRei({ weeks: ws, pessoas: ps, unidades, unavailable: antes, inicio: INI });
+  for (const p of ps) {
+    assert.ok(r.folgas[p.id].every((d) => d >= INI), `${p.id}: nenhuma folga antes de 16/12 (${r.folgas[p.id]})`);
+    ws.forEach((w) => { const f = w.filter((d) => r.folgas[p.id].includes(d)); assert.equal(f.length, 1, `${p.id} semana ${w[0]}: 1 folga além da segunda (${f})`); assert.ok(!f.some((d) => C.weekday(d) === 6), 'nunca sábado'); });
+  }
+  assert.ok(r.abaixo.every((x) => x.date >= INI), 'dias antes do início não ficam abaixo do mínimo');
+});
+
+test('v1.29: feriado com a loja fechada (25/12) — ninguém trabalha, não conta como folga e sai da conta do mês', () => {
+  const ps = equipe(), ws = semInicio(weeks), un = comFechado(['2026-12-25']);
+  const ind = (id, d) => antes(id, d) || (C.fechadoEm(un[ps.find((p) => p.id === id).unidade], d) ? 'feriado' : '');
+  assert.equal(C.abreEm(un.bingen, '2026-12-25'), false);
+  assert.ok(!C.unidadesNoDia(un, '2026-12-25').bingen.abre.includes(5), 'a loja fica fechada no dia');
+  const r = E.gerarRei({ weeks: ws, pessoas: ps, unidades: un, unavailable: ind, inicio: INI });
+  const sem = ws.find((w) => w.includes('2026-12-25'));
+  for (const p of ps) {
+    assert.ok(!r.folgas[p.id].includes('2026-12-25'), `${p.id}: a folga não cai no feriado`);
+    assert.equal(sem.filter((d) => r.folgas[p.id].includes(d)).length, 1, `${p.id}: a semana do Natal continua com a folga dela`);
+  }
+  assert.ok(!r.abaixo.some((x) => x.date === '2026-12-25'), 'loja fechada não fica abaixo do mínimo');
+  const h = E.horasCompensatoria({ weeks: ws, mk, pessoas: ps, unidades: un, folgas: r.folgas, cobre: r.cobre, unavailable: ind, inicio: INI });
+  // 16 a 31/12 = 16 dias, sem o dia 25 = 15 -> 42h x 15 / 7 = 90h
+  for (const p of ps) { assert.equal(h[p.id].mes.alvo, 90 * 60, `${p.id}: mês de 90h`); assert.ok(!h[p.id].dias['2026-12-25'], 'não trabalha no feriado'); assert.ok(Object.keys(h[p.id].dias).every((d) => d >= INI), 'nenhuma hora antes de 16/12'); }
+});
+
+test('v1.29: semana que vira o mês é de dezembro (começa em 28/12) — janeiro copia, ninguém fica com 1 ou 3 folgas e o domingo segue a cada 3 semanas', () => {
+  const ps = equipe(), wd = semInicio(weeks);
+  // 25/12 e 01/01 marcados como loja fechada na escala de DEZEMBRO (01/01 está na última semana dela)
+  const unD = comFechado(['2026-12-25', '2027-01-01']);
+  const indD = (id, d) => antes(id, d) || (C.fechadoEm(unD[ps.find((p) => p.id === id).unidade], d) ? 'feriado' : '');
+  const dez = E.gerarRei({ weeks: wd, pessoas: ps, unidades: unD, unavailable: indD, inicio: INI });
+  const wj = C.semanasDoMes('2027-01'), virada = wj[0];
+  assert.equal(virada[0], '2026-12-28', 'a primeira semana de janeiro começa em dezembro');
+  for (const p of ps) {
+    assert.equal(virada.filter((d) => dez.folgas[p.id].includes(d)).length, 1, `${p.id}: dezembro dá a folga da semana da virada`);
+    assert.ok(!dez.folgas[p.id].includes('2027-01-01'), `${p.id}: folga não cai em 01/01 (loja fechada)`);
+  }
+  const unJ = comFechado(['2027-01-01']);
+  const indJ = (id, d) => (C.fechadoEm(unJ[ps.find((p) => p.id === id).unidade], d) ? 'feriado' : '');
+  const folgasDez = Object.fromEntries(Object.entries(dez.folgas).map(([id, l]) => [id, l.filter((d) => virada.includes(d))]));
+  const grupos = Object.fromEntries(Object.entries(dez.plano).map(([id, x]) => [id, x.grupoDomingo]));
+  const jan = E.gerarRei({ weeks: wj, pessoas: ps, unidades: unJ, unavailable: indJ, decididas: { dias: virada, folgas: folgasDez }, gruposAntes: grupos });
+  for (const p of ps) {
+    assert.deepEqual(jan.folgas[p.id].filter((d) => virada.includes(d)), folgasDez[p.id], `${p.id}: janeiro copia a semana da virada`);
+    wj.slice(1).forEach((w) => assert.equal(w.filter((d) => jan.folgas[p.id].includes(d)).length, 1, `${p.id} semana ${w[0]}: 1 folga além da segunda`));
+    const doms = [...new Set([...dez.folgas[p.id], ...jan.folgas[p.id]])].filter((d) => C.weekday(d) === 0).sort();
+    for (let i = 1; i < doms.length; i++) assert.equal(C.isoDiffDays(doms[i - 1], doms[i]), 21, `${p.id}: domingo a cada 3 semanas entre dezembro e janeiro (${doms})`);
+    assert.equal(jan.plano[p.id].grupoDomingo, grupos[p.id], `${p.id}: mesmo grupo de domingo`);
+  }
+});

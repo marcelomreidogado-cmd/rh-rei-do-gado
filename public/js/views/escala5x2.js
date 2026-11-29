@@ -60,8 +60,13 @@ function modelo() {
   const pessoas = lista.map((p) => ({ id: p.id, nome: p.nome, unidade: p.unidade, funcao: p.funcao === C.HIBRIDO ? 'atendimento' : p.funcao, funcoes: p.funcao === C.HIBRIDO ? ['atendimento', 'manipulacao'] : [p.funcao], podeCobrir: p.podeCobrir !== false, folgaFixa: p.folgaFixa ?? null, prefereLoja: p.prefereLoja || null, empId: p.empId || null, extra: !!p.extra }));
   const porId = Object.fromEntries(pessoas.map((p) => [p.id, p]));
   // afastamento (atestado, ferias...) so para quem veio do cadastro de funcionarios
-  const unavailable = (id, d) => (porId[id]?.empId ? awayReason(porId[id].empId, d) : '');
-  return { unidades, funcoes: FUN_REI, pessoas, semFolga: cfg.semFolga || [6], domingo3: cfg.domingo3 !== false, folgas: st.mes?.folgas || null, cobre: st.mes?.cobre || {}, turnoMan: st.mes?.turnos || {}, plano: st.mes?.plano || {}, unavailable, ...cargaCfg(cfg), horasModo: cfg.horasModo === 'comp' ? 'comp' : 'semana' };
+  const ini = inicio5x2();
+  const unavailable = (id, d) => {
+    if (ini && d < ini) return 'antes da 5x2';
+    const p = porId[id]; if (p && C.fechadoEm(unidades[p.unidade], d)) return 'feriado — loja fechada';
+    return p?.empId ? awayReason(p.empId, d) : '';
+  };
+  return { unidades, funcoes: FUN_REI, pessoas, semFolga: cfg.semFolga || [6], domingo3: cfg.domingo3 !== false, folgas: st.mes?.folgas || null, cobre: st.mes?.cobre || {}, turnoMan: st.mes?.turnos || {}, plano: st.mes?.plano || {}, unavailable, inicio: ini, ...cargaCfg(cfg), horasModo: cfg.horasModo === 'comp' ? 'comp' : 'semana' };
 }
 /** Almoco e jornada semanal (vazio = 42h na transicao, 40h a partir de 16/12/2027). */
 // almoco: 1h (o valor antigo "intervalo" de 75 min juntava almoco + lanche; so vale o que foi salvo depois da v1.19)
@@ -87,9 +92,23 @@ const foraDoMes = (p) => { if (!p.empId) return false; const e = S.employees.fin
 
 /** Horario de funcionamento do Rei do Gado: o mesmo para todas as lojas (antes era por loja: usa o primeiro preenchido). */
 const horarioRei = (cfg) => (cfg.horario && Object.keys(cfg.horario).length ? cfg.horario : (Object.values(cfg.lojas || {}).find((l) => l.horario && Object.keys(l.horario).length) || {}).horario || {});
+/** Inicio da escala 5x2 (v1.29, ex.: 2026-12-16): antes dele a aba nao planeja nada (6x1 antigo). So no Rei do Gado. */
+const inicio5x2 = () => (modo === 'rei' ? st.cfg?.inicio5x2 || '' : '');
+/** Semanas do mes que entram na 5x2 (sem as que terminam antes do inicio). */
+const semanas = () => { const i = inicio5x2(); const w = C.semanasDoMes(mk); return i ? w.filter((x) => x[x.length - 1] >= i) : w; };
 /** Aberturas extras do mes (dia em que a loja normalmente fecha): [{id, date, lojas, ini, fim, obs}] */
 const extrasMes = () => (modo === 'rei' ? st.mes?.extras : st.outro.meses?.[mk]?.extras) || [];
-const extrasDe = (u) => { const o = {}; for (const x of extrasMes()) if ((x.lojas || []).includes(u)) o[x.date] = { ini: x.ini, fim: x.fim, obs: x.obs || '', tipo: x.tipo || 'extra', minimos: x.minimos || null }; return o; };
+/** Feriados/dias especiais do mes vizinho que caem na semana que vira o mes (v1.29). */
+const extrasViz = () => { if (modo !== 'rei') return []; const meus = new Set(extrasMes().map((e) => e.date)); return [st.vizinhos?.ant, st.vizinhos?.prox].flatMap((x) => (x?.extras || []).filter((e) => !meus.has(e.date))); };
+/** Mes vizinho ja gerado: dias da semana que vira o mes que ja estao decididos la, as folgas e os grupos de domingo. */
+const vizinhosOk = () => [st.vizinhos?.ant, st.vizinhos?.prox].filter((x) => x && x.folgas && (!inicio5x2() || x.mk >= inicio5x2().slice(0, 7)));
+// a semana pertence ao mes em que ela COMECA (segunda): a semana de 28/12 a 03/01 e decidida inteira por dezembro e
+// janeiro so copia — assim ninguem fica com 1 ou 3 folgas na virada
+const decididasViz = () => { const dias = [], folgas = {};
+  for (const x of vizinhosOk()) for (const w of semanas()) if (w[0].slice(0, 7) === x.mk) { dias.push(...w); for (const [id, l] of Object.entries(x.folgas)) (folgas[id] = folgas[id] || []).push(...(l || []).filter((d) => w.includes(d))); }
+  return dias.length ? { dias, folgas } : null; };
+const gruposViz = () => { const o = {}; for (const x of vizinhosOk().reverse()) for (const [id, pl] of Object.entries(x.plano || {})) if (pl && [0, 1, 2].includes(pl.grupoDomingo)) o[id] = pl.grupoDomingo; return o; };
+const extrasDe = (u) => { const o = {}; for (const x of [...extrasMes(), ...extrasViz()]) if ((x.lojas || []).includes(u)) o[x.date] = { ini: x.ini, fim: x.fim, obs: x.obs || '', tipo: x.tipo || 'extra', minimos: x.minimos || null }; return o; };
 
 // ---------- tela ----------
 function draw() {
@@ -184,17 +203,18 @@ function afastamentoNoMes(id) {
 /** Passo 2: a escala do mes. */
 function telaEscala() {
   const m = modelo();
-  const weeks = C.semanasDoMes(mk);
+  const weeks = semanas();
+  if (!weeks.length) return `<div class="empty"><p>A escala 5x2 começa em ${esc(C.fmtDMY(inicio5x2()))}.</p></div>`;
   if (!m.folgas) return `<div class="empty"><button class="btn primary" data-act="gerar">Gerar escala de ${esc(C.monthLabel(mk))}</button></div>`;
-  const faltas = C.faltas5x2({ weeks, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable }).filter((x) => x.date.slice(0, 7) === mk);
-  const dias = []; for (let d = C.monthStart(mk); d <= C.monthEnd(mk); d = C.isoAddDays(d, 1)) dias.push(d);
+  const faltas = C.faltas5x2({ weeks, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, inicio: m.inicio }).filter((x) => x.date.slice(0, 7) === mk);
+  const dias = []; for (let d = C.monthStart(mk) > weeks[0][0] ? C.monthStart(mk) : weeks[0][0]; d <= C.monthEnd(mk); d = C.isoAddDays(d, 1)) if (d.slice(0, 7) === mk) dias.push(d);
   const avisos = modo === 'rei' ? [] : C.gerar5x2({ weeks, pessoas: m.pessoas, unidades: m.unidades, semFolga: m.semFolga, domingo3: m.domingo3, unavailable: m.unavailable }).avisos;
   const comp = modo === 'rei' && m.horasModo === 'comp';
   const temHorario = Object.values(m.unidades).some((u) => Object.values(u.horario || {}).some((h) => h && h[0] && h[1]));
   // turnos sugeridos: horario da loja do dia + entrada mais cedo para fechar a jornada semanal (42h/40h)
   // turnos do dia: loja longa (ex.: shopping 10h-22h) = abertura + fechamento; ou o "Meu horário" do Marcelo
   const tz = turnosCtx(m, weeks);
-  const carga = !temHorario ? null : comp ? E.horasCompensatoria({ weeks, mk, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, almoco: m.almoco, jornada: m.jornada, inicioMin: m.inicioMin, turnoDe: tz.turnoDe }) : C.turnos5x2({ weeks, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, almoco: m.almoco, lanche: m.lanche, jornada: m.jornada, horariosPessoa: m.horariosPessoa, inicioMin: m.inicioMin, turnoDe: tz.turnoDe });
+  const carga = !temHorario ? null : comp ? E.horasCompensatoria({ weeks, mk, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, almoco: m.almoco, jornada: m.jornada, inicioMin: m.inicioMin, turnoDe: tz.turnoDe, inicio: m.inicio }) : C.turnos5x2({ weeks, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, almoco: m.almoco, lanche: m.lanche, jornada: m.jornada, horariosPessoa: m.horariosPessoa, inicioMin: m.inicioMin, turnoDe: tz.turnoDe });
   if (carga && modo === 'rei') E.garanteAbertura({ weeks, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, carga, almoco: m.almoco });
   const resumo = resumoFaltas(faltas, m, avisos) + (carga ? resumoCarga(carga, m) : '') + (carga && modo === 'rei' ? resumoAbertura(carga, m, dias) : '');
   montaSiglas(m.unidades);
@@ -214,25 +234,28 @@ function telaEscala() {
     const sub = s.comp ? '' : cls === 'falta' || cls === 'passa' ? `<small>${dif < 0 ? '−' : '+'}${esc(C.fmtH(Math.abs(dif)))}</small>` : s.especiais ? `<small class="wfer">+${esc(C.fmtH(s.especiais))} fer.</small>` : s.dias < 5 && s.dias > 0 ? `<small class="wfer">${s.dias} dias</small>` : '';
     return `<td class="ws ${cls}" title="${esc(tip)}">${esc(C.fmtH(s.normais))}${sub}</td>`;
   };
-  const ext = extrasMes().filter((x) => x.date.slice(0, 7) === mk).sort((a, b) => a.date.localeCompare(b.date));
-  const linhaExtras = ext.length ? `<div class="x5-extras">${ext.map((x) => `<span class="x5-ext ${x.tipo === 'feriado' ? 'fer' : ''}"><b>${x.tipo === 'feriado' ? 'Feriado' : 'Abre'} ${C.DIAS_SEM[C.weekday(x.date)]} ${C.fmtDM(x.date)}</b> · ${esc((x.lojas || []).map((l) => m.unidades[l]?.nome || l).join(', '))}${x.ini && x.fim ? ` · ${esc(curtoH(x.ini))}–${esc(curtoH(x.fim))}` : ''}${x.minimos && (x.minimos.atendimento || x.minimos.manipulacao) ? ` · mín. ${x.minimos.atendimento ?? '–'} atend. + ${x.minimos.manipulacao ?? '–'} manip.` : ''}${x.obs ? ` · <i>${esc(x.obs)}</i>` : ''} <button class="icon-btn" data-act="rmextra" data-id="${esc(x.id)}" title="Tirar">✕</button></span>`).join('')}</div>` : '';
+  const ext = extrasMes().filter((x) => x.date >= C.monthStart(mk)).sort((a, b) => a.date.localeCompare(b.date));
+  const linhaExtras = ext.length ? `<div class="x5-extras">${ext.map((x) => `<span class="x5-ext ${x.tipo === 'feriado' || x.tipo === 'fechado' ? 'fer' : ''}"><b>${x.tipo === 'feriado' ? 'Feriado' : x.tipo === 'fechado' ? 'Fechada' : 'Abre'} ${C.DIAS_SEM[C.weekday(x.date)]} ${C.fmtDM(x.date)}</b> · ${esc((x.lojas || []).map((l) => m.unidades[l]?.nome || l).join(', '))}${x.ini && x.fim ? ` · ${esc(curtoH(x.ini))}–${esc(curtoH(x.fim))}` : ''}${x.minimos && (x.minimos.atendimento || x.minimos.manipulacao) ? ` · mín. ${x.minimos.atendimento ?? '–'} atend. + ${x.minimos.manipulacao ?? '–'} manip.` : ''}${x.obs ? ` · <i>${esc(x.obs)}</i>` : ''} <button class="icon-btn" data-act="rmextra" data-id="${esc(x.id)}" title="Tirar">✕</button></span>`).join('')}</div>` : '';
   return `${resumo}${linhaExtras}${temHorario ? painelHorario(m, weeks, ext) : ''}${carga ? painelLojas(m, weeks, carga) : ''}
     ${Object.entries(m.unidades).map(([u, un]) => {
       const gente = m.pessoas.filter((p) => p.unidade === u).sort((a, b) => ehHib(a) - ehHib(b) || Object.keys(m.funcoes).indexOf(a.funcao) - Object.keys(m.funcoes).indexOf(b.funcao) || a.nome.localeCompare(b.nome));
       if (!gente.length) return '';
       const aD = (d) => C.abreEm(un, d); // aberta na data (dia normal ou abertura extra)
       const nd = (d) => C.unidadesNoDia(m.unidades, d)[u];
-      const contaSem = (p) => weeks.map((w) => w.filter((d) => !aD(d) || (m.folgas[p.id] || []).includes(d) || m.unavailable(p.id, d)).length);
+      const contaSem = (p) => weeks.map((w) => w.filter((d) => !C.fechadoEm(un, d) && (!aD(d) || (m.folgas[p.id] || []).includes(d) || m.unavailable(p.id, d))).length);
       return `<section class="store x5"><h2>${esc(un.nome)}</h2><div class="table-wrap"><table class="x5grid"><thead><tr><th class="nm"></th>${diasCols.map((d) => { if (d[0] === 'S') return semCol('th', d.slice(1)); const w = C.weekday(d); const ab = aD(d); const ex = (un.extras || {})[d]; const h = (nd(d).horario || {})[w]; const hTxt = ab && h && h[0] && h[1] ? `${h[0]}–${h[1]}` : '';
-        return `<th class="${ab ? '' : 'fech'} ${ex ? (ex.tipo === 'feriado' ? 'feriado' : 'extra') : ''} ${w === 1 ? 'sem' : ''} ${w === 0 ? 'dom' : ''}" title="${ab ? `${ex ? (ex.tipo === 'feriado' ? 'Feriado' : 'Abertura extra') : 'Aberta'}${hTxt ? ` ${hTxt}` : ''}${ex?.obs ? ` — ${ex.obs}` : ''}` : 'fechado'}"><small>${C.DIAS_SEM[w][0]}</small>${d.slice(8)}</th>`; }).join('')}<th class="tt" title="Folgas no mês (contando o dia em que a loja fecha)">Folgas</th><th class="tt" title="Domingos de folga no mês">Dom.</th>${comp ? '<th class="tt" title="Horas no mês (compensatória: média de 42h por semana)">Mês</th>' : ''}</tr></thead><tbody>
+        return `<th class="${ab ? '' : 'fech'} ${ex ? (ex.tipo === 'extra' ? 'extra' : 'feriado') : ''} ${w === 1 ? 'sem' : ''} ${w === 0 ? 'dom' : ''}" title="${ab ? `${ex ? (ex.tipo === 'feriado' ? 'Feriado' : 'Abertura extra') : 'Aberta'}${hTxt ? ` ${hTxt}` : ''}${ex?.obs ? ` — ${ex.obs}` : ''}` : ex?.tipo === 'fechado' ? `Feriado — loja fechada${ex.obs ? ` — ${ex.obs}` : ''}` : 'fechado'}"><small>${C.DIAS_SEM[w][0]}</small>${d.slice(8)}</th>`; }).join('')}<th class="tt" title="Folgas no mês (contando o dia em que a loja fecha)">Folgas</th><th class="tt" title="Domingos de folga no mês">Dom.</th>${comp ? '<th class="tt" title="Horas no mês (compensatória: média de 42h por semana)">Mês</th>' : ''}</tr></thead><tbody>
       ${gente.map((p) => { const fs = (m.folgas[p.id] || []).filter((d) => d.slice(0, 7) === mk);
-        const ruins = weeks.map((w, i) => ({ w, n: contaSem(p)[i] })).filter((x) => x.n !== 2 && x.w.every((d) => !m.unavailable(p.id, d)));
+        const ruins = weeks.map((w, i) => ({ w, n: contaSem(p)[i] })).filter((x) => x.n !== 2 && x.w.every((d) => !m.unavailable(p.id, d) || C.fechadoEm(un, d)));
         const sab = fs.filter((d) => m.semFolga.includes(C.weekday(d)));
         const avisos = [...ruins.map((x) => `semana de ${C.fmtDM(x.w[0])}: ${x.n} folga(s)`), ...sab.map((d) => `folga em ${C.DIAS_SEM_LONGO[C.weekday(d)].toLowerCase()} ${C.fmtDM(d)}`)];
         const cg = carga?.[p.id];
         return `<tr><td class="nm" data-hp="${esc(p.id)}" title="${esc(p.nome)}${carga ? ' — clique para um horário próprio' : ''}">${esc(nomeCurto(p.nome))} <small>${esc(rotulo(p, m))}</small>${(m.horariosPessoa[p.id] && Object.keys(m.horariosPessoa[p.id]).length) ? ' <small class="x5-hp" title="Tem horário próprio">⏱</small>' : ''}${avisos.length ? ` <span class="x5-av" title="${esc(avisos.join('\n'))}">⚠</span>` : ''}</td>${diasCols.map((d) => { if (d[0] === 'S') return semCol('p', d.slice(1), p); const w = C.weekday(d); const sem = w === 1 ? 'sem' : ''; const dom = w === 0 ? 'dom' : '';
+        if (C.fechadoEm(un, d)) return `<td class="fech fer ${sem}" title="Feriado — loja fechada (não conta como folga)">Fe</td>`;
         if (!aD(d)) return `<td class="fech ff ${sem}" title="Folga — loja fechada">F</td>`;
-        const af = m.unavailable(p.id, d); if (af) return `<td class="af ${sem} ${dom}" title="${esc(af)}">Af</td>`;
+        const af = m.unavailable(p.id, d);
+        if (af === 'antes da 5x2') return `<td class="pre ${sem} ${dom}" title="Antes do início da 5x2 (${esc(C.fmtDM(m.inicio))})">·</td>`;
+        if (af) return `<td class="af ${sem} ${dom}" title="${esc(af)}">Af</td>`;
         const f = (m.folgas[p.id] || []).includes(d);
         const vai = (m.cobre[p.id] || {})[d];
         const tn = cg?.dias[d];
@@ -244,8 +267,8 @@ function telaEscala() {
         const kT = !f ? tz.k(u, d) : 0; const iT = kT > 1 ? (tz.atrib[p.id] || {})[d] ?? 0 : -1;
         if (iT >= 0) return `<td class="c tn t${iT === 0 ? 'a' : iT === kT - 1 ? 'f' : 'm'} ${hx ? 'hx' : ''} ${sem} ${dom}" data-p="${esc(p.id)}" data-d="${d}" title="${esc(C.NOMES_TURNO(kT)[iT])}${tn ? ` ${tn.ini}–${tn.fim} · ${C.fmtH(hd)} de trabalho` : ''}${pTxt ? ` · faz ${esc(pTxt.toLowerCase())}` : ''} — clique para mudar">${esc(C.SIGLA_TURNO(kT)[iT])}</td>`;
         const tTxt = tn && !f ? `${tn.ini}–${tn.fim} · ${C.fmtH(hd)} (almoço ${m.almoco} min; lanche de 15 min dentro da jornada)${tn.cedo ? ' · entra mais cedo para fechar a jornada' : ''} · ` : '';
-        return `<td class="c ${f ? 'f' : ''} ${hx ? 'hx' : ''} ${sem} ${dom}" data-p="${esc(p.id)}" data-d="${d}" title="${f ? 'Folga — clique para cobrir outra loja ou trabalhar' : esc(tTxt) + (pTxt ? `Faz ${esc(pTxt.toLowerCase())} — ` : '') + 'Clique para dar folga'}">${f ? 'F' : pTxt ? `<span class="x5-pap">${papel === 'manipulacao' ? 'M' : 'A'}</span>` : ''}</td>`; }).join('')}<td class="tt">${fs.length + dias.filter((d) => !aD(d) && !m.unavailable(p.id, d)).length}</td><td class="tt">${fs.filter((d) => C.weekday(d) === 0).length}</td>${comp ? `<td class="tt ws-mes" title="${cg?.mes ? `${esc(C.fmtH(cg.mes.min / 60))} de ${esc(C.fmtH(cg.mes.alvo / 60))} no mês` : ''}">${cg?.mes ? esc(C.fmtH(cg.mes.min / 60)) : ''}</td>` : ''}</tr>`; }).join('')}
-      ${Object.keys(m.funcoes).filter((f) => gente.some((p) => C.funcoesP(p).includes(f))).map((f) => `<tr class="cont"><td class="nm">${esc(m.funcoes[f])} na loja</td>${diasCols.map((d) => { if (d[0] === 'S') return semCol('v'); const w = C.weekday(d); if (!aD(d)) return `<td class="fech ${w === 1 ? 'sem' : ''}"></td>`;
+        return `<td class="c ${f ? 'f' : ''} ${hx ? 'hx' : ''} ${sem} ${dom}" data-p="${esc(p.id)}" data-d="${d}" title="${f ? 'Folga — clique para cobrir outra loja ou trabalhar' : esc(tTxt) + (pTxt ? `Faz ${esc(pTxt.toLowerCase())} — ` : '') + 'Clique para dar folga'}">${f ? 'F' : pTxt ? `<span class="x5-pap">${papel === 'manipulacao' ? 'M' : 'A'}</span>` : ''}</td>`; }).join('')}<td class="tt">${fs.length + dias.filter((d) => !aD(d) && !C.fechadoEm(un, d) && (!m.unavailable(p.id, d) || m.unavailable(p.id, d) === 'antes da 5x2')).length}</td><td class="tt">${fs.filter((d) => C.weekday(d) === 0).length}</td>${comp ? `<td class="tt ws-mes" title="${cg?.mes ? `${esc(C.fmtH(cg.mes.min / 60))} de ${esc(C.fmtH(cg.mes.alvo / 60))} no mês` : ''}">${cg?.mes ? esc(C.fmtH(cg.mes.min / 60)) : ''}</td>` : ''}</tr>`; }).join('')}
+      ${Object.keys(m.funcoes).filter((f) => gente.some((p) => C.funcoesP(p).includes(f))).map((f) => `<tr class="cont"><td class="nm">${esc(m.funcoes[f])} na loja</td>${diasCols.map((d) => { if (d[0] === 'S') return semCol('v'); const w = C.weekday(d); if (!aD(d)) return `<td class="fech ${w === 1 ? 'sem' : ''}"></td>`; if (m.inicio && d < m.inicio) return `<td class="pre ${w === 0 ? 'dom' : ''}"></td>`;
         const tem = C.naUnidade5x2({ pessoas: m.pessoas, unidade: u, unidades: m.unidades, funcao: f, d, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable }); const min = ((nd(d).minimos || {})[f] || [])[w] || 0;
         const vazio = tz.vazio(u, d, m);
         const bx = tem < min || vazio ? (modo === 'rei' ? 'abaixo' : 'baixo') : '';
@@ -260,7 +283,7 @@ function telaEscala() {
           const pv = C.contagem5x2({ pessoas: m.pessoas, unidade: u, unidades: m.unidades, d, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable }).papel[p.id];
           return `<td class="vem-c ${sem} ${dom}" title="${esc(p.nome)} vem de ${esc(m.unidades[p.unidade].nome)}${pv ? ` · faz ${pv === 'manipulacao' ? 'manipulação' : 'atendimento'}` : ''}${tn ? ` · ${tn.ini}–${tn.fim}` : ''}">${pv === 'manipulacao' ? 'M' : pv ? 'A' : '✓'}</td>`; }).join('')}<td></td><td></td>${comp ? '<td></td>' : ''}</tr>`).join(''); })()}
       </tbody></table></div></section>`; }).join('')}
-    <p class="x5-leg">Clique no dia da pessoa para escolher <b>trabalha, folga ou cobrir outra loja</b> · clique no número da loja para escolher <b>quem vem cobrir</b>. <span class="lg f">F</span> folga <span class="lg ff">F</span> folga (loja fechada)${tz.temMulti ? ' <span class="lg tna">Abre</span> abertura <span class="lg tnm">Meio</span> intermediário <span class="lg tnf">Fecha</span> fechamento (horários no quadro acima)' : ''} <span class="lg cob">${esc(sigla(Object.values(m.unidades)[0]?.nome || 'Loja'))}</span> cobrindo outra loja <span class="lg af">Af</span> afastado <span class="lg pap">A</span> atendimento <span class="lg pap">M</span> manipulação (quem faz as duas)  <span class="lg ${modo === 'rei' ? 'abaixo' : 'baixo'}">2</span> abaixo do mínimo${modo === 'rei' ? ' (avaliar extra)' : ''} ${carga ? `coluna <b>h</b> depois de cada domingo = horas da semana (meta ${C.metaSemanal(weeks[0][0], m.jornada)}h): <span class="lg wsf">−2h</span> falta <span class="lg wsp">+1h</span> passa <span class="lg fer">&nbsp;</span> feriado` : '· <a href="#" data-act="ajustes">cadastre o horário de funcionamento</a> para ver a carga horária'} ${modo === 'rei' ? '· <a href="#" data-act="refazer">alterar equipe</a>' : ''} · <a href="#" data-act="gerar">gerar de novo</a></p>`;
+    <p class="x5-leg">Clique no dia da pessoa para escolher <b>trabalha, folga ou cobrir outra loja</b> · clique no número da loja para escolher <b>quem vem cobrir</b>. <span class="lg f">F</span> folga <span class="lg ff">F</span> folga (loja fechada)${Object.values(m.unidades).some((un) => Object.values(un.extras || {}).some((x) => x.tipo === 'fechado')) ? ' <span class="lg fe">Fe</span> feriado (loja fechada, não conta como folga)' : ''}${tz.temMulti ? ' <span class="lg tna">Abre</span> abertura <span class="lg tnm">Meio</span> intermediário <span class="lg tnf">Fecha</span> fechamento (horários no quadro acima)' : ''} <span class="lg cob">${esc(sigla(Object.values(m.unidades)[0]?.nome || 'Loja'))}</span> cobrindo outra loja <span class="lg af">Af</span> afastado <span class="lg pap">A</span> atendimento <span class="lg pap">M</span> manipulação (quem faz as duas)  <span class="lg ${modo === 'rei' ? 'abaixo' : 'baixo'}">2</span> abaixo do mínimo${modo === 'rei' ? ' (avaliar extra)' : ''} ${carga ? `coluna <b>h</b> depois de cada domingo = horas da semana (meta ${C.metaSemanal(weeks[0][0], m.jornada)}h): <span class="lg wsf">−2h</span> falta <span class="lg wsp">+1h</span> passa <span class="lg fer">&nbsp;</span> feriado` : '· <a href="#" data-act="ajustes">cadastre o horário de funcionamento</a> para ver a carga horária'} ${modo === 'rei' ? '· <a href="#" data-act="refazer">alterar equipe</a>' : ''} · <a href="#" data-act="gerar">gerar de novo</a></p>`;
 }
 
 const minDe = (t) => { const [h, mi] = String(t).split(':').map(Number); return h * 60 + (mi || 0); };
@@ -363,7 +386,7 @@ function painelTurnos(m, ext, un, cab, turnosDow, idsU = []) {
   const media = (w) => { const ds = diasMes.filter((d) => C.weekday(d) === w && !(un.extras || {})[d]); return ds.length ? ds.reduce((a, d) => a + presentes(d), 0) / ds.length : 0; };
   const naEscala = m.folgas ? `<tr class="hs-pes hs-real"><th class="hs-nome">Na escala do mês<small>média de pessoas no dia</small></th>${ORD7.map((w) => { if (!turnosDow(w)) return '<td></td>'; const v = media(w), n = minDia(w);
     return `<td class="${v + 1e-9 < n ? 'hs-alerta' : v > n + 0.4 ? 'hs-mais' : ''}"><b>${esc(v.toFixed(1).replace('.', ',').replace(',0', ''))}</b>${v > n + 0.4 ? `<small>+${esc((v - n).toFixed(1).replace('.', ',').replace(',0', ''))} reforço</small>` : ''}</td>`; }).join('')}</tr>` : '';
-  const weeksM = C.semanasDoMes(mk);
+  const weeksM = semanas();
   const equipe = Object.entries(un.minimos || {}).filter(([, arr]) => (arr || []).some((x) => x > 0)).map(([f]) => {
     const precisa = C.equipeMinima({ weeks: weeksM, unidade: un, funcao: f, semFolga: m.semFolga, domingo3: m.domingo3 });
     const tem = m.pessoas.filter((p) => idsU.includes(p.unidade) && C.funcoesP(p).includes(f) && !diasMes.every((d) => m.unavailable(p.id, d))).length;
@@ -411,7 +434,7 @@ function painelLojas(m, weeks, carga) {
 
 /** ✏️ Meu horário: o Marcelo escreve os turnos de cada dia (até 3); a escala e as horas da semana passam a usar esses. */
 function abrirMeuHorario() {
-  const m = modelo(); const weeks = C.semanasDoMes(mk);
+  const m = modelo(); const weeks = semanas();
   const iso = weeks[Math.min(1, weeks.length - 1)][0];
   const un = Object.values(m.unidades).find((x) => Object.values(x.horario || {}).some((h) => h && h[0] && h[1])) || Object.values(m.unidades)[0];
   const abre = new Set(un?.abre || []);
@@ -514,7 +537,7 @@ function resumoFaltas(faltas, m, avisos = []) {
   if (modo === 'rei') { // v1.26/v1.27: abaixo do minimo = AZUL, com a SUGESTAO do que fazer em cada dia
     sugCache = [];
     if (!faltas.length) return '<div class="x5-ok">✓ Todas as lojas com o mínimo, contando quem vem cobrir.</div>';
-    sugCache = E.sugestoesAbaixo({ weeks: C.semanasDoMes(mk), pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, abaixo: faltas, semFolga: m.semFolga });
+    sugCache = E.sugestoesAbaixo({ weeks: semanas(), pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, abaixo: faltas, semFolga: m.semFolga });
     const linhas = sugCache.map((x, i) => { const o = x.opcoes[0]; const bal = E.balancoDia({ pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, unavailable: m.unavailable, d: x.date });
       return `<div class="x5-sug"><span class="x5-sug-d"><b>${esc(m.unidades[x.unidade].nome)}</b> · ${esc(m.funcoes[x.funcao])} · ${C.DIAS_SEM[C.weekday(x.date)].toLowerCase()} ${x.date.slice(8)}${bal.trabalham < bal.precisa ? ` <small>(a rede precisa de ${bal.precisa} e trabalham ${bal.trabalham})</small>` : ''}</span>
         <span class="x5-sug-o">Sugestão: ${esc(o.texto)}${o.novos ? ` <small>· deixa ${o.novos} outro${o.novos > 1 ? 's' : ''} abaixo</small>` : ''}</span>
@@ -624,7 +647,7 @@ async function trocarCobModo(v) {
   } else {
     if (!(await confirmBox('Voltar para o automático? As coberturas deste mês serão refeitas pelo sistema (as folgas continuam).', { okLabel: 'Refazer automático' }))) return;
     await setManual(false);
-    const cobre = (modo === 'rei' ? E.cobrirRei : C.cobrir5x2)({ weeks: C.semanasDoMes(mk), pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas || {}, unavailable: m.unavailable });
+    const cobre = (modo === 'rei' ? E.cobrirRei : C.cobrir5x2)({ weeks: semanas(), pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas || {}, unavailable: m.unavailable });
     await salvar(m.folgas || {}, cobre);
   }
   draw();
@@ -645,7 +668,7 @@ function abrirDia(pid, d) {
   const info = (u) => fs.map((f) => { const s = situacao(m, u, f, d); return `<span class="${s.tem < s.min ? 'x5-falta-t' : ''}">${esc(m.funcoes[f] || f)} ${s.tem} de ${s.min}</span>`; }).join(' · ');
   const outras = Object.entries(m.unidades).filter(([u, un]) => u !== p.unidade && C.abreEm(un, d));
   const op = (k, titulo, sub) => `<button type="button" class="x5-op ${atual === k ? 'on' : ''}" data-op="${esc(k)}"><b>${titulo}</b>${sub ? `<small>${sub}</small>` : ''}</button>`;
-  const tz = turnosCtx(m, C.semanasDoMes(mk)); const tl = tz.T(p.unidade, d); const iAt = tl.length > 1 && atual === 'T' ? Math.min(tz.atrib[pid]?.[d] ?? 0, tl.length - 1) : -1;
+  const tz = turnosCtx(m, semanas()); const tl = tz.T(p.unidade, d); const iAt = tl.length > 1 && atual === 'T' ? Math.min(tz.atrib[pid]?.[d] ?? 0, tl.length - 1) : -1;
   const opT = tl.length > 1 ? tl.map((x, i) => `<button type="button" class="x5-op ${iAt === i ? 'on' : ''}" data-op="T" data-tn="${i}"><b>${esc(C.NOMES_TURNO(tl.length)[i])} em ${esc(m.unidades[p.unidade].nome)} · ${esc(curtoH(x[0]))} às ${esc(curtoH(x[1]))}</b><small>${info(p.unidade)}</small></button>`).join('') : '';
   openModal({
     title: `${nomeCurto(p.nome)} · ${diaTxt(d)}`,
@@ -737,7 +760,7 @@ async function gerar(ids = null) {
   const m = modelo();
   if (modo === 'rei') { // v1.26: regras de 24/11 (folga fixa / solta, mesma pessoa cobre, compensatoria)
     const fixa = st.cfg?.folgasModo === 'fixa';
-    const args = { weeks: C.semanasDoMes(mk), pessoas: m.pessoas, unidades: m.unidades, semFolga: m.semFolga, unavailable: m.unavailable };
+    const args = { weeks: semanas(), pessoas: m.pessoas, unidades: m.unidades, semFolga: m.semFolga, unavailable: m.unavailable, inicio: m.inicio, decididas: decididasViz(), gruposAntes: gruposViz() };
     const r = E.gerarRei({ ...args, todasFixas: fixa });
     const outra = E.gerarRei({ ...args, todasFixas: !fixa });
     const noMes = (l) => new Set(l.filter((x) => x.date.slice(0, 7) === mk).map((x) => x.date + x.unidade)).size;
@@ -747,9 +770,9 @@ async function gerar(ids = null) {
     await D.log('escala_5x2_gerada', mk);
     return draw();
   }
-  const r = C.gerar5x2({ weeks: C.semanasDoMes(mk), pessoas: m.pessoas, unidades: m.unidades, semFolga: m.semFolga, domingo3: m.domingo3, unavailable: m.unavailable });
+  const r = C.gerar5x2({ weeks: semanas(), pessoas: m.pessoas, unidades: m.unidades, semFolga: m.semFolga, domingo3: m.domingo3, unavailable: m.unavailable });
   if (modo === 'outro' && st.outro.meses?.[mk]) st.outro.meses[mk] = { ...st.outro.meses[mk], turnos: {} };
-  const cobre = manual() ? {} : C.cobrir5x2({ weeks: C.semanasDoMes(mk), pessoas: m.pessoas, unidades: m.unidades, folgas: r.folgas, unavailable: m.unavailable });
+  const cobre = manual() ? {} : C.cobrir5x2({ weeks: semanas(), pessoas: m.pessoas, unidades: m.unidades, folgas: r.folgas, unavailable: m.unavailable });
   await salvar(r.folgas, cobre);
   if (modo === 'rei') await D.log('escala_5x2_gerada', mk);
   draw();
@@ -777,7 +800,8 @@ async function gravaExtras(lista) {
 function abrirExtra() {
   const m = modelo();
   const y = +mk.slice(0, 4);
-  const feriados = C.feriadosNacionais(y).filter((f) => f.date.slice(0, 7) === mk);
+  const ateW = (() => { const w = semanas(); return w.length ? w[w.length - 1][w[w.length - 1].length - 1] : C.monthEnd(mk); })();
+  const feriados = [...C.feriadosNacionais(y), ...C.feriadosNacionais(y + 1)].filter((f) => f.date >= C.monthStart(mk) && f.date <= ateW); // inclui 01/01 na escala de dezembro
   const ja = new Set(extrasMes().map((x) => x.date));
   // feriado: horario de domingo da loja (shopping 11h-21h; Rei do Gado 9h-14h); sem domingo, 9h-14h
   const hDom = (Object.values(m.unidades).find((u) => (u.abre || []).includes(0) && (u.horario || {})[0]?.[0]) || {}).horario?.[0] || ['09:00', '14:00'];
@@ -786,8 +810,8 @@ function abrirExtra() {
   openModal({
     title: 'Feriado / dia especial',
     body: `${feriados.length ? `<p class="muted small">Feriados nacionais do mês</p><div class="x5-fer">${feriados.map((f) => `<button type="button" class="chip" data-fer="${f.date}" data-nome="${esc(f.nome)}">${C.fmtDM(f.date)} ${esc(f.nome)}${ja.has(f.date) ? ' ✓' : ''}</button>`).join('')}</div>` : ''}
-      <div class="grid2"><label>Dia<input class="in" type="date" id="ex_d" min="${C.monthStart(mk)}" max="${C.monthEnd(mk)}"></label>
-      <label>Tipo<select class="in" id="ex_t"><option value="feriado">Feriado (horário diferente)</option><option value="extra">Abrir num dia que fecha (ex.: segunda)</option></select></label>
+      <div class="grid2"><label>Dia<input class="in" type="date" id="ex_d" min="${C.monthStart(mk)}" max="${(() => { const w = semanas(); return w.length ? w[w.length - 1][w[w.length - 1].length - 1] : C.monthEnd(mk); })()}"></label>
+      <label>Tipo<select class="in" id="ex_t"><option value="feriado">Feriado (horário diferente)</option><option value="fechado">Loja fechada (ninguém trabalha)</option><option value="extra">Abrir num dia que fecha (ex.: segunda)</option></select></label>
       <label>Abre<input class="in" type="time" step="900" id="ex_i" value="${ferIni}"></label><label>Fecha<input class="in" type="time" step="900" id="ex_f" value="${ferFim}"></label>
       <label>Mínimo de atendimento por loja<input class="in" type="number" min="0" max="20" id="ex_ma"></label><label>Mínimo de manipulação por loja<input class="in" type="number" min="0" max="20" id="ex_mm"></label></div>
       <p class="muted small">Lojas</p><div class="x5-dias" id="ex_l">${Object.entries(m.unidades).map(([id, un]) => `<label><input type="checkbox" value="${esc(id)}" checked><span>${esc(un.nome)}</span></label>`).join('')}</div>
@@ -808,13 +832,13 @@ function abrirExtra() {
       const date = md.$('#ex_d').value, lojas = md.$$('#ex_l input:checked').map((i) => i.value), tipo = md.$('#ex_t').value;
       const ini = md.$('#ex_i').value, fim = md.$('#ex_f').value;
       const abertas = new Set(Object.entries(m.unidades).filter(([, u]) => date && (u.abre || []).includes(C.weekday(date))).map(([id]) => id));
-      const erro = !date ? 'Escolha o dia.' : !lojas.length ? 'Marque pelo menos uma loja.' : !ini || !fim ? 'Informe o horário.' : (tipo === 'extra' && lojas.some((l) => abertas.has(l))) ? 'Essa loja já abre nesse dia — use o tipo Feriado para mudar o horário.' : '';
+      const erro = !date ? 'Escolha o dia.' : !lojas.length ? 'Marque pelo menos uma loja.' : tipo !== 'fechado' && (!ini || !fim) ? 'Informe o horário.' : (tipo === 'fechado' && lojas.some((l) => !abertas.has(l))) ? 'Essa loja já não abre nesse dia.' : (tipo === 'extra' && lojas.some((l) => abertas.has(l))) ? 'Essa loja já abre nesse dia — use o tipo Feriado para mudar o horário.' : '';
       if (erro) { md.$('#ex_err').textContent = erro; return false; }
       const num = (v) => (v === '' ? null : Math.max(0, Math.floor(+v || 0)));
-      const novo = { id: uid(), date, lojas, ini, fim, tipo, minimos: { atendimento: num(md.$('#ex_ma').value), manipulacao: num(md.$('#ex_mm').value) }, obs: md.$('#ex_o').value.trim() };
+      const novo = tipo === 'fechado' ? { id: uid(), date, lojas, tipo, obs: md.$('#ex_o').value.trim() } : { id: uid(), date, lojas, ini, fim, tipo, minimos: { atendimento: num(md.$('#ex_ma').value), manipulacao: num(md.$('#ex_mm').value) }, obs: md.$('#ex_o').value.trim() };
       await gravaExtras([...extrasMes().filter((x) => !(x.date === date && x.lojas.some((l) => lojas.includes(l)))), novo]);
       await gerar();
-      toast(`${tipo === 'feriado' ? 'Feriado' : 'Abertura'} de ${C.fmtDM(date)} marcado e escala refeita.`);
+      toast(`${tipo === 'feriado' ? 'Feriado' : tipo === 'fechado' ? 'Loja fechada' : 'Abertura'} de ${C.fmtDM(date)} marcado e escala refeita.`);
     } }],
   });
 }
@@ -858,10 +882,11 @@ function abrirAjustes() {
       <div class="x5-aj"><h3>Folgas</h3><p class="muted small">Dias em que ninguém folga</p>${chipsDias('semfolga', c.semFolga || [6])}
       <label class="inline"><input type="checkbox" id="dom3" ${c.domingo3 !== false ? 'checked' : ''}> Folga no domingo a cada 3 semanas</label></div>
       <div class="x5-aj"><h3>Horário de funcionamento (todas as lojas)</h3>${tabelaHorario('todas', horarioRei(c), ORDEM_DIAS)}<p class="muted small">Feriado ou loja abrindo numa segunda: botão “Feriado / dia especial” na escala do mês.</p></div>
+      <div class="x5-aj"><h3>Início da escala 5x2</h3><label class="inline">Começa em <input class="in" type="date" id="ini5x2" value="${esc(c.inicio5x2 || '')}"></label></div>
       <div class="x5-aj"><h3>Carga horária</h3>${campoIntervalo(c)}</div>`,
     actions: [{ label: 'Cancelar' }, { label: 'Salvar', kind: 'primary', onClick: async (m) => {
       const lojas = {}; for (const s of C.STORES) lojas[s.id] = { abre: lerDias(m, 'abre-' + s.id), minimos: lerMin(m, s.id, FUN_REI) };
-      st.cfg = { ...c, lojas, horario: lerHorario(m, 'todas'), semFolga: lerDias(m, 'semfolga'), domingo3: m.$('#dom3').checked, ...lerCarga(m) };
+      st.cfg = { ...c, lojas, horario: lerHorario(m, 'todas'), semFolga: lerDias(m, 'semfolga'), domingo3: m.$('#dom3').checked, inicio5x2: m.$('#ini5x2').value || '', ...lerCarga(m) };
       await D.save5x2Cfg(st.cfg);
       if (st.mes) await gerar(); else draw();
       toast('Ajustes salvos.');
