@@ -537,7 +537,7 @@ function painelSemana(m, weeks, ext, u, cab) {
     if (t.folgaUtil.includes(d)) return `<td class="hs-folga">Folga<small>1 dia de ${esc(C.DIAS_SEM[uteis[0]].toLowerCase())} a ${esc(C.DIAS_SEM[uteis[uteis.length - 1]].toLowerCase())}</small></td>`;
     const x = t.u[d] || (ok(d) ? { ini: hor[d][0], fim: hor[d][1], horas: H(hor[d][0], hor[d][1]) } : null);
     if (!x) return '<td></td>';
-    return `<td><b>${esc(curtoH(x.ini))} às ${esc(curtoH(x.fim))}</b><small>${esc(C.fmtH(x.horas))} de trabalho</small></td>`;
+    return `<td><b class="hs-h"><span>${esc(curtoH(x.ini))}</span> <span>às ${esc(curtoH(x.fim))}</span></b><small>${esc(C.fmtH(x.horas))} de trabalho</small></td>`;
   };
   const total = (t) => t.hF + uteis.filter((d) => !t.folgaUtil.includes(d)).reduce((a, d) => a + (t.u[d]?.horas || 0), 0);
   const fer = ext.filter((x) => x.tipo === 'feriado');

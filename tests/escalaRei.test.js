@@ -255,3 +255,21 @@ test('v1.29 (revisão): domingo com a loja fechada não engole a folga — ela v
     assert.ok(!f.some((d) => C.weekday(d) === 0), `${p.id}: não folga no domingo fechado`);
   });
 });
+
+test('v1.29.1: "Até 42h por semana" fecha a meta também na semana do início, do Natal e do Ano-Novo (4 dias = 33h36) e 42h nas semanas cheias', () => {
+  const ps = equipe(), un = comFechado(['2026-12-25', '2027-01-01']);
+  const ind = (id, d) => antes(id, d) || (C.fechadoEm(un[ps.find((p) => p.id === id).unidade], d) ? 'feriado — loja fechada' : '');
+  const ws = semInicio(weeks);
+  const r = E.gerarRei({ weeks: ws, pessoas: ps, unidades: un, unavailable: ind, inicio: INI });
+  const t = C.turnos5x2({ weeks: ws, pessoas: ps, unidades: un, folgas: r.folgas, cobre: r.cobre, unavailable: ind, almoco: 60, inicioMin: '08:00' });
+  for (const p of ps) for (const s of t[p.id].semanas) {
+    assert.ok(!s.afastado, `${p.id} ${s.inicio}: início/feriado não é afastamento`);
+    assert.ok(s.normais <= s.meta + 1e-9, `${p.id} ${s.inicio}: nunca passa (${C.fmtH(s.normais)} de ${C.fmtH(s.meta)})`);
+    assert.ok(s.meta - s.normais < 5 / 60, `${p.id} ${s.inicio}: fecha a meta (${C.fmtH(s.normais)} de ${C.fmtH(s.meta)})`);
+  }
+  // janeiro sem feriado depois do dia 4: semana cheia = 42h
+  const wj = C.semanasDoMes('2027-01').slice(1, 4);
+  const rj = E.gerarRei({ weeks: wj, pessoas: ps, unidades });
+  const tj = C.turnos5x2({ weeks: wj, pessoas: ps, unidades, folgas: rj.folgas, cobre: rj.cobre, almoco: 60, inicioMin: '08:00' });
+  for (const p of ps) for (const s of tj[p.id].semanas) assert.ok(s.normais <= 42 && 42 - s.normais < 5 / 60, `${p.id} ${s.inicio}: 42h (${C.fmtH(s.normais)})`);
+});

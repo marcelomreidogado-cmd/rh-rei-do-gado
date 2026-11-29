@@ -892,7 +892,9 @@ export function atribuiTurnos({ weeks, pessoas, unidades, folgas, cobre = {}, un
  * Semana com afastamento nao e ajustada; semana com menos de 5 dias de trabalho tem a meta proporcional.
  * Retorna {id: {dias: {data: {ini, fim, horas, cedo}}, semanas: [{inicio, horas, meta}]}}.
  */
-export function turnos5x2({ weeks, pessoas, unidades, folgas, cobre = {}, unavailable = () => '', almoco = 60, lanche = 0, jornada = 0, horariosPessoa = {}, inicioMin = '07:00', maxDia = 9.5, turnoDe = null }) {
+/** Motivo de indisponibilidade que e afastamento de verdade (ferias, atestado...) — nao conta o inicio da 5x2 nem feriado fechado. */
+export const ehAfastamento = (m) => !!m && m !== 'antes da 5x2' && !String(m).startsWith('feriado');
+export function turnos5x2({ weeks, pessoas, unidades, folgas, cobre = {}, unavailable = () => '', almoco = 60, lanche = 0, jornada = 0, horariosPessoa = {}, inicioMin = '07:00', maxDia = 10, turnoDe = null }) {
   const out = {};
   const ini0 = hm(inicioMin) ?? 7;
   for (const p of pessoas) {
@@ -903,7 +905,10 @@ export function turnos5x2({ weeks, pessoas, unidades, folgas, cobre = {}, unavai
       let afastado = false;
       for (const d of week) {
         const dow = weekday(d);
-        if (unavailable(p.id, d)) { afastado = true; continue; }
+        // v1.29.1: antes do inicio da 5x2 e feriado com a loja fechada NAO sao afastamento — a semana continua sendo
+        // ajustada (entra mais cedo/mais tarde) ate fechar a meta dos dias trabalhados
+        const mot = unavailable(p.id, d);
+        if (mot) { if (ehAfastamento(mot)) afastado = true; continue; }
         if ((folgas[p.id] || []).includes(d)) continue;
         const u = (cobre[p.id] || {})[d] || p.unidade;
         const un = unidadesNoDia(unidades, d)[u];
@@ -931,7 +936,7 @@ export function turnos5x2({ weeks, pessoas, unidades, folgas, cobre = {}, unavai
       const temProprio = trab.some((t) => t.proprio);
       const alvo = meta * Math.min(normais.length, 5) / 5;
       const alvoMin = Math.round(alvo * 60);
-      if (!afastado && !temProprio && normais.length) {
+      if (!temProprio && normais.length) { // v1.29.1: semana com afastamento tambem fecha a meta proporcional aos dias trabalhados
         // dias que mudam: os de semana (ter-sex); sabado e domingo ficam no horario da loja ("final de semana e
         // diferente"). Ajuste de 5 em 5 minutos, sempre no dia com menos horas -> horarios iguais na semana.
         // A meta e TETO: a semana nunca passa dela (fica no maximo igual).

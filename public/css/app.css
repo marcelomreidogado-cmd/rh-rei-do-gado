@@ -216,3 +216,5 @@ table.hs.hl td .hl-it small{display:inline;font-size:11px;margin:0}
 .x5grid td.pre{background:#fafafa;color:#d1d5db}
 .x5grid td.fech.fer{background:#fef3c7;color:#92400e;font-weight:700;font-size:11px}
 .lg.fe{background:#fef3c7;color:#92400e;padding:0 3px;font-weight:700}
+/* v1.29.1: horario do quadro quebra em 2 linhas (entrada / saida) quando a coluna e estreita, sem invadir a vizinha */
+table.hs td b.hs-h{white-space:normal;line-height:1.2}table.hs td b.hs-h span{white-space:nowrap;display:inline-block}
