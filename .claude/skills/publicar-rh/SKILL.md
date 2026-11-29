@@ -9,10 +9,10 @@ disable-model-invocation: true
 Na raiz do repositório, nesta ordem. Pare e corrija se algum passo falhar.
 
 1. `npm ci && npm test` — inclui `tests/conferir-abas.test.js`: abre todas as abas no modo demonstração com seed **fictício** (gerado no próprio teste), em 390 e 1440 px, e falha se alguma aba der erro de JavaScript ou passar da largura da tela (diz qual elemento). Fotos em `tests/fotos/` (fora do git) — mostre ao Marcelo o antes e depois das telas mexidas.
-2. Com os dados reais em teste local (nunca no repositório): `SEED_JSON=<arquivo> node --test tests/e2e.test.js`.
+2. Opcional, só com o Mac ligado — dados reais em teste local (nunca no repositório): `SEED_JSON=<arquivo> node --test tests/e2e.test.js`.
 3. Mudança em escala, folha ou férias: rode o agente `revisor-rh` e corrija o que ele apontar.
 4. `APP_VERSION` em `public/js/config.js` e README.md se a funcionalidade mudou.
-5. Commit em português e envio conforme o CLAUDE.md (push direto; se o proxy bloquear, pelo patch no Mac).
+5. Commit em português e envio direto da nuvem conforme o CLAUDE.md (`git -c push.negotiate=true push origin main`).
 6. O GitHub Actions roda os testes, publica em https://rh-rei-do-gado.web.app e o job "Conferir abas" mede tudo de novo no Chrome do GitHub e guarda as fotos.
 
 Nunca usar dados reais nos testes de tela nem commitar `tests/fotos/`.
