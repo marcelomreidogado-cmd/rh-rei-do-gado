@@ -24,10 +24,11 @@ export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable
   // mes vizinho (nao mudam aqui; se a pessoa ja tem a folga da semana la, nao ganha outra). gruposAntes = {id: grupo do
   // domingo no mes vizinho}: a pessoa fica no mesmo grupo e o domingo a cada 3 semanas continua certo entre os meses.
   const decSet = new Set((decididas && decididas.dias) || []);
-  const dec = (d) => decSet.has(d);
+  // so vale para quem esta na escala do mes vizinho (quem entrou agora ganha a folga normal na semana da virada)
+  const decP = (p, d) => decSet.has(d) && !!(decididas && decididas.folgas && decididas.folgas[p.id]);
   // v1.29: a folga da semana nao cai antes do inicio da 5x2 nem num feriado com a loja fechada (feriado nao e folga
   // semanal: a semana continua com as 2 folgas). Afastamento segue como antes.
-  const indisp = (p, d) => !d || (inicio && d < inicio) || dec(d) || C.fechadoEm(unidades[p.unidade], d);
+  const indisp = (p, d) => !d || (inicio && d < inicio) || decP(p, d) || C.fechadoEm(unidades[p.unidade], d);
   // todasFixas (sugestao "Fixa"): todo mundo folga sempre no mesmo dia; quem cobre outras lojas continua cobrindo
   const fixoFolga = (p) => todasFixas || !ehVolante(p);
   const dias = weeks.flat();
@@ -102,15 +103,17 @@ export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable
     const foraSem = {}; for (let dow = 0; dow < 7; dow++) foraSem[dow] = new Set([...fora0, ...pessoas.filter((p) => unavailable(p.id, data(dow))).map((p) => p.id)]);
     const domOff = (p) => plano[p.id]?.grupoDomingo != null && (C.semanaCorrida(week[0]) + plano[p.id].grupoDomingo) % 3 === 0;
     const dele = {};
+    // domingo de folga do grupo — se a loja estiver fechada nesse domingo (feriado), a folga vai para outro dia
+    const domFolga = (p) => domOff(p) && !indisp(p, data(0));
     const feito = new Set();
     for (const p of ativos) {
       dele[p.id] = [];
       // semana que vira o mes: a parte do mes vizinho ja esta decidida; se a folga da semana (fora a segunda) ja
       // caiu la, a pessoa nao ganha outra aqui
-      const ja = ((decididas && decididas.folgas && decididas.folgas[p.id]) || []).filter((d) => week.includes(d) && dec(d));
+      const ja = ((decididas && decididas.folgas && decididas.folgas[p.id]) || []).filter((d) => week.includes(d) && decP(p, d));
       for (const d of ja) { folgas[p.id].push(d); foraSem[C.weekday(d)].add(p.id); }
       if (ja.some((d) => C.weekday(d) !== 1)) { feito.add(p.id); continue; }
-      if (domOff(p) && !dec(data(0))) { dele[p.id].push(0); foraSem[0].add(p.id); continue; }
+      if (domFolga(p)) { dele[p.id].push(0); foraSem[0].add(p.id); continue; }
       if (fixoFolga(p) && plano[p.id].fixa != null && !feito.has(p.id)) {
         let dw = plano[p.id].fixa;
         if (indisp(p, data(dw))) { // dia da folga fixa caiu num feriado/antes do inicio: vai para o melhor outro dia
@@ -121,7 +124,7 @@ export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable
       }
     }
     // volantes: quem tem menos opcao escolhe primeiro; a ordem gira a cada semana
-    const vol = ativos.filter((p) => !feito.has(p.id) && !fixoFolga(p) && !(domOff(p) && !dec(data(0)))).map((p, k) => ({ p, k }))
+    const vol = ativos.filter((p) => !feito.has(p.id) && !fixoFolga(p) && !domFolga(p)).map((p, k) => ({ p, k }))
       .sort((x, y) => candidatos(unidades[x.p.unidade], semFolga).length - candidatos(unidades[y.p.unidade], semFolga).length || ((x.k + w) % 97) - ((y.k + w) % 97)).map((x) => x.p);
     for (const p of vol) {
       const cands = candidatos(unidades[p.unidade], semFolga).filter((x) => !indisp(p, data(x)));

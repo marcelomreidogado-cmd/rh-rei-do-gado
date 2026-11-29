@@ -392,7 +392,7 @@ export async function load5x2(mk) {
   // v1.29: meses vizinhos (a semana que vira o mes e dividida): folgas ja decididas, grupos de domingo e feriados
   const mA = C.addMonths(mk, -1), mP = C.addMonths(mk, 1);
   const [ant, prox] = await Promise.all([S.store.get(COL.sundays, `5x2-${mA}`), S.store.get(COL.sundays, `5x2-${mP}`)]);
-  const viz = (x, m) => (x && x.confirmado ? { mk: m, folgas: x.folgas || null, plano: x.plano || {}, extras: x.extras || [] } : null);
+  const viz = (x, m) => (x && x.confirmado ? { mk: m, folgas: x.folgas || null, cobre: x.cobre || {}, plano: x.plano || {}, extras: x.extras || [] } : null);
   return { cfg: c, mes: doc && doc.confirmado ? doc : null, vizinhos: { ant: viz(ant, mA), prox: viz(prox, mP) } };
 }
 export async function save5x2Mes(mk, data) { await S.store.set(COL.sundays, `5x2-${mk}`, { ...data, updatedAt: nowIso(), updatedBy: S.user?.id || '' }); }

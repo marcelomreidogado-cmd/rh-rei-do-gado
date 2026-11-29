@@ -230,3 +230,28 @@ test('v1.29: semana que vira o mês é de dezembro (começa em 28/12) — janeir
     assert.equal(jan.plano[p.id].grupoDomingo, grupos[p.id], `${p.id}: mesmo grupo de domingo`);
   }
 });
+
+test('v1.29 (revisão): quem entra em janeiro sem estar na escala de dezembro ganha a folga normal na semana da virada', () => {
+  const ps = equipe(), wd = semInicio(weeks), unD = comFechado(['2026-12-25', '2027-01-01']);
+  const indD = (id, d) => antes(id, d) || (C.fechadoEm(unD[ps.find((p) => p.id === id).unidade], d) ? 'feriado' : '');
+  const dez = E.gerarRei({ weeks: wd, pessoas: ps, unidades: unD, unavailable: indD, inicio: INI });
+  const wj = C.semanasDoMes('2027-01'), virada = wj[0], unJ = comFechado(['2027-01-01']);
+  const novo = P('nina', 'coronel', 'atendimento', true), psJ = [...ps, novo];
+  const indJ = (id, d) => (C.fechadoEm(unJ[psJ.find((p) => p.id === id).unidade], d) ? 'feriado' : '');
+  const folgasDez = Object.fromEntries(Object.entries(dez.folgas).map(([id, l]) => [id, l.filter((d) => virada.includes(d))]));
+  const jan = E.gerarRei({ weeks: wj, pessoas: psJ, unidades: unJ, unavailable: indJ, decididas: { dias: virada, folgas: folgasDez } });
+  const f = virada.filter((d) => jan.folgas.nina.includes(d));
+  assert.equal(f.length, 1, `nina: 1 folga além da segunda na semana da virada (${f})`);
+  assert.ok(!f.includes('2027-01-01') && !f.some((d) => C.weekday(d) === 6), 'nem no feriado nem no sábado');
+});
+
+test('v1.29 (revisão): domingo com a loja fechada não engole a folga — ela vai para outro dia da semana', () => {
+  const ps = equipe(), ws = semInicio(weeks), un = comFechado(['2026-12-20', '2026-12-27', '2027-01-03']);
+  const ind = (id, d) => antes(id, d) || (C.fechadoEm(un[ps.find((p) => p.id === id).unidade], d) ? 'feriado' : '');
+  const r = E.gerarRei({ weeks: ws, pessoas: ps, unidades: un, unavailable: ind, inicio: INI });
+  for (const p of ps) ws.forEach((w) => {
+    const f = w.filter((d) => r.folgas[p.id].includes(d));
+    assert.equal(f.length, 1, `${p.id} semana ${w[0]}: 1 folga além da segunda (${f})`);
+    assert.ok(!f.some((d) => C.weekday(d) === 0), `${p.id}: não folga no domingo fechado`);
+  });
+});
