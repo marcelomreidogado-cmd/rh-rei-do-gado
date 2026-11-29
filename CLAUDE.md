@@ -36,6 +36,9 @@ Só pergunte antes se a mudança APAGAR dados no Firestore ou mexer em
 - Regras de negócio aprovadas no repositório: `.claude/skills/regras-rei-do-gado` (o Claude lê sozinho antes de mexer em escala, folha ou telas).
 - Revisor independente: agente `revisor-rh` (`.claude/agents/revisor-rh.md`) — rodar antes de publicar mudanças de escala/folha; só lê e aponta problemas.
 - `/publicar-rh` (`.claude/skills/publicar-rh`): roteiro de conferência e publicação.
+- Versão (29/11/2026): `node ferramentas/versao.mjs` sobe a `APP_VERSION`; `tests/versao.test.js` (no `npm test`, no GitHub Actions comparando com o envio anterior e no gancho `Stop`) reprova se `public/` mudou sem trocar a versão.
+- Gravação (29/11/2026): `tests/gravacao.test.js` reprova coleção fora de `rh_*` (o Firebase é dividido com o Caixa e o Compras) e acesso ao Firestore fora do `store.js`.
+- Dados reais (29/11/2026): `.gitignore` e o `proteger.py` também recusam PDF, Excel e CSV no commit/envio (contracheques, planilhas, exportações), exceto `public/vendor/` e `tests/fixtures/`.
 - GitHub Actions: job "conferir-abas" mede as abas no Chrome do GitHub e guarda as fotos (não segura a publicação). Ações em versões de Node 24 (checkout/setup-node v5, upload-artifact v6).
 
 ## Regras técnicas

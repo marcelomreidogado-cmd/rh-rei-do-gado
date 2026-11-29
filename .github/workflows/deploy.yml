@@ -10,11 +10,16 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           node-version: 22
       - run: npm ci
       - run: npm test
+        env:
+          # compara com o que estava publicado antes deste envio (versão e gravação)
+          BASE_REF: ${{ github.event.before }}
 
   # Mede todas as abas (390 e 1440 px, dados fictícios) no Chrome do GitHub e guarda as fotos.
   # Fica vermelho se alguma aba der erro ou passar da tela, mas não segura a publicação.
