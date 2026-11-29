@@ -19,7 +19,11 @@ Fonte completa: documentos do Projeto "Folha Rei Do Gado" — `claude/ESCALA-5x2
 - Abaixo do mínimo = **AZUL** ("avaliar extra"), nunca vermelho de "falta de pessoal" (só no modo Rei do Gado). Cada dia azul traz sugestão com Aplicar.
 - **Sempre 5 dias + 2 folgas por semana**, e isso tem que aparecer em todo lugar (segunda fechada = "F"). Ele reclamou quando pareceu 6x1.
 - A segunda folga cai de terça a sexta, **nunca no sábado**. **Domingo de folga a cada 3 semanas**, contínuo entre meses; a sugestão nunca troca a folga de domingo.
-- Fixo da loja (não "Cobre outras lojas") = folga FIXA no mesmo dia (sistema sugere, ele muda). Volante = folga SOLTA que gira.
+- FOLGA FIXA SÓ QUANDO O MARCELO ESCOLHE o dia na Equipe (qualquer pessoa, cobrindo outras lojas ou não). Sem dia escolhido = folga que GIRA. O sistema NÃO sugere dia fixo (29/11: "folga fixa — quem escolhe sou eu").
+- Quem faz as duas funções (híbrido) cobre a manipulação OU o atendimento, o que faltar; aí alguém de outra loja cobre a outra função.
+- Loja de cada pessoa na escala: o Marcelo define à mão (Equipe).
+- Horas: o MARCELO ESCOLHE no topo da escala (29/11): "Até 42h por semana" (média de 8h24 por dia; toda semana cheia fecha 42h) (entra mais cedo se o horário da loja não der). Semana com feriado fechado ou com o início da 5x2 tem menos dias: meta proporcional (4 dias = 33h36). Dia de no máximo 10h de trabalho. Ou "Compensatória no mês": horário da loja, e o mês fecha a média de 42h por semana (a coluna h mostra cada semana).
+- Gerar a escala só quando ele apertar o botão.
 - Cobertura: volante de outra loja que está trabalhando e cuja loja não fica abaixo do mínimo; preferir a MESMA pessoa na mesma loja; "Prefere cobrir" pesa. Modo "✋ Eu escolho" para ele escolher à mão. Nunca mudar a loja do funcionário no cadastro.
 - Não deixar 3 manipuladores folgando no mesmo domingo; loja nunca abre descoberta.
 - Almoço 1h descontado. **Lanche de 15 min DENTRO da jornada** (conta como trabalhado). Turno de 4–6h desconta 15 min.

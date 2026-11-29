@@ -36,15 +36,15 @@ test('v1.26: 2 folgas por semana (segunda fechada + 1), nunca sábado, domingo a
   }
 });
 
-test('v1.26: quem é fixo da loja folga sempre no mesmo dia; a escolha da Equipe é respeitada', () => {
-  const ps = equipe(); ps.find((p) => p.id === 'tais').folgaFixa = 3; // quarta
+test('v1.30: folga fixa só de quem o Marcelo escolheu na Equipe (cobrindo outras lojas ou não); o resto gira', () => {
+  const ps = equipe(); ps.find((p) => p.id === 'tais').folgaFixa = 3; ps.find((p) => p.id === 'caio').folgaFixa = 5; // quarta (não cobre) e sexta (cobre)
   const r = E.gerarRei({ weeks, pessoas: ps, unidades, unavailable: ferias });
-  for (const p of ps.filter((x) => !E.ehVolante(x))) {
-    const dias = new Set(r.folgas[p.id].filter((d) => C.weekday(d) !== 0).map((d) => C.weekday(d)));
-    assert.equal(dias.size, 1, `${p.id}: folga fixa num só dia da semana (${[...dias]})`);
-    assert.equal([...dias][0], r.plano[p.id].fixa);
+  for (const [id, dia] of [['tais', 3], ['caio', 5]]) {
+    const dias = new Set(r.folgas[id].filter((d) => C.weekday(d) !== 0 && C.weekday(d) !== 1 && !ferias(id, d)).map((d) => C.weekday(d)));
+    assert.deepEqual([...dias], [dia], `${id}: folga sempre no dia escolhido (${[...dias]})`);
+    assert.equal(r.plano[id].fixa, dia);
   }
-  assert.equal(r.plano.tais.fixa, 3, 'folga fixa escolhida na Equipe');
+  for (const p of ps.filter((x) => x.folgaFixa == null)) { assert.equal(r.plano[p.id].fixa, null, `${p.id}: sem dia escolhido, o sistema não fixa`); assert.equal(r.plano[p.id].volante, true); }
 });
 
 test('v1.26: só quem cobre outras lojas vai cobrir; a mesma pessoa cobre a mesma loja; abaixo do mínimo só onde não dá', () => {
@@ -111,8 +111,9 @@ test('v1.27: sugestão nos dias abaixo do mínimo e escala toda fixa', () => {
   // domingo: a rede precisa de 7 e trabalham 6 (cada um folga 1 domingo a cada 3 semanas)
   const dom = sg.find((x) => C.weekday(x.date) === 0);
   if (dom) assert.deepEqual(E.balancoDia({ pessoas: ps, unidades, folgas: r.folgas, unavailable: ferias, d: dom.date }), { precisa: 7, trabalham: 6 });
+  // v1.30: o sistema não fixa folga sozinho — a antiga sugestão "Fixa" (todasFixas) é ignorada
   const f = E.gerarRei({ weeks, pessoas: ps, unidades, unavailable: ferias, todasFixas: true });
-  for (const p of ps) { const dd = new Set(f.folgas[p.id].filter((d) => C.weekday(d) !== 0 && !ferias(p.id, d)).map((d) => C.weekday(d))); assert.ok(dd.size <= 1, `${p.id}: fixa num só dia (${[...dd]})`); }
+  assert.deepEqual(f.folgas, r.folgas, 'todasFixas não muda nada');
 });
 
 test('v1.27: a loja nunca abre descoberta — alguém abre e a diferença sai em outro dia, sem passar de 42h', () => {
@@ -152,8 +153,12 @@ test('v1.28: híbrido passa para a manipulação e vem um atendente cobrir (Corr
   const ps = equipe2();
   const r = E.gerarRei({ weeks, pessoas: ps, unidades });
   const vemCorreas = Object.entries(r.cobre).filter(([, m]) => Object.values(m).includes('correas')).map(([id]) => id);
-  assert.ok(vemCorreas.includes('gus') || vemCorreas.includes('jai'), `atendente cobre Correas (${vemCorreas})`);
-  assert.ok(!vemCorreas.includes('carlos'), 'o manipulador da Coronel não precisa ir para Correas');
+  assert.ok(vemCorreas.length, `alguém de outra loja cobre a Correas (${vemCorreas})`);
+  // quem faz as duas funções cobre a que faltou: em todo dia em que alguém vem para a Correas, a loja fecha as duas funções
+  for (const [id, m] of Object.entries(r.cobre)) for (const [d, u] of Object.entries(m)) if (u === 'correas') {
+    const fl = C.faltas5x2({ weeks, pessoas: ps, unidades, folgas: r.folgas, cobre: r.cobre }).filter((x) => x.date === d && x.unidade === 'correas');
+    assert.equal(fl.length, 0, `${d}: Correas completa com o híbrido + ${id}`);
+  }
   assert.ok(!r.abaixo.some((x) => C.weekday(x.date) !== 0), `dias de semana no mínimo (${r.abaixo.map((x) => x.date)})`);
 });
 

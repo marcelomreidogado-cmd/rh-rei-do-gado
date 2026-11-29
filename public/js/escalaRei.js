@@ -29,8 +29,11 @@ export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable
   // v1.29: a folga da semana nao cai antes do inicio da 5x2 nem num feriado com a loja fechada (feriado nao e folga
   // semanal: a semana continua com as 2 folgas). Afastamento segue como antes.
   const indisp = (p, d) => !d || (inicio && d < inicio) || decP(p, d) || C.fechadoEm(unidades[p.unidade], d);
-  // todasFixas (sugestao "Fixa"): todo mundo folga sempre no mesmo dia; quem cobre outras lojas continua cobrindo
-  const fixoFolga = (p) => todasFixas || !ehVolante(p);
+  // v1.30 (29/11, Marcelo): "folga fixa — quem escolhe sou eu". Folga FIXA so de quem tem o dia escolhido na Equipe
+  // (qualquer pessoa, cobrindo outras lojas ou nao); quem nao tem dia escolhido fica com a folga que GIRA.
+  // O sistema nao sugere mais dia fixo (todasFixas foi aposentado e e ignorado).
+  void todasFixas;
+  const fixoFolga = (p) => p.folgaFixa != null && p.folgaFixa !== '' && candidatos(unidades[p.unidade] || {}, semFolga).includes(Number(p.folgaFixa));
   const dias = weeks.flat();
   const fora0 = new Set(pessoas.filter((p) => dias.filter((d) => unavailable(p.id, d)).length * 2 >= dias.length).map((p) => p.id));
   const ativos = pessoas.filter((p) => !fora0.has(p.id) && unidades[p.unidade]);
@@ -86,12 +89,7 @@ export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable
   for (const p of ordem.filter(fixoFolga)) {
     const cands = candidatos(unidades[p.unidade], semFolga);
     if (!cands.length) continue;
-    let d = cands.includes(Number(p.folgaFixa)) ? Number(p.folgaFixa) : null;
-    if (d === null) {
-      const mesmaFuncao = (x) => [...fixaDia[x]].filter((id) => { const o = pessoas.find((q) => q.id === id); return o && o.unidade === p.unidade && C.funcoesP(o).some((f) => C.funcoesP(p).includes(f)); }).length;
-      const nota = (x) => rede(x, new Set([...fixaDia[x], p.id])) * 1000 + mesmaFuncao(x) * 10 - (somaMin(unidades[p.unidade], 3) - somaMin(unidades[p.unidade], x)) - cands.indexOf(x) * 0.01;
-      d = [...cands].sort((a, b) => nota(a) - nota(b))[0];
-    }
+    const d = Number(p.folgaFixa); // escolhida pelo Marcelo na Equipe
     fixaDia[d].add(p.id); plano[p.id].fixa = d;
   }
 
@@ -137,6 +135,29 @@ export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable
     for (const [id, l] of Object.entries(dele)) for (const dow of l) folgas[id].push(data(dow));
   });
   for (const id of Object.keys(folgas)) folgas[id] = [...new Set(folgas[id])].sort();
+  // v1.30: revisao semana a semana — quem tem folga que GIRA troca o dia da folga (ter-sex) se a rede ficar mais
+  // coberta (com as coberturas). Folga fixa escolhida pelo Marcelo, domingo do grupo e dias ja decididos nao mudam.
+  const foraNo = (d) => new Set([...fora0, ...pessoas.filter((o) => unavailable(o.id, d) || (folgas[o.id] || []).includes(d)).map((o) => o.id)]);
+  const custoDia = (d) => rede(C.weekday(d), foraNo(d), d);
+  for (const week of weeks) {
+    const data = (dow) => week[(dow + 6) % 7];
+    for (let volta = 0, melhorou = true; melhorou && volta < 6; volta++) {
+      melhorou = false;
+      for (const p of ativos) {
+        if (fixoFolga(p)) continue;
+        for (const d of folgas[p.id].filter((x) => week.includes(x) && UTEIS.includes(C.weekday(x)) && !decP(p, x))) {
+          const alts = candidatos(unidades[p.unidade], semFolga).map(data).filter((x) => x !== d && !indisp(p, x) && !folgas[p.id].includes(x) && !unavailable(p.id, x));
+          for (const x of alts) {
+            const antes = custoDia(d) + custoDia(x);
+            folgas[p.id] = folgas[p.id].filter((y) => y !== d).concat(x);
+            if (custoDia(d) + custoDia(x) < antes - 1e-9) { melhorou = true; break; }
+            folgas[p.id] = folgas[p.id].filter((y) => y !== x).concat(d);
+          }
+        }
+        folgas[p.id].sort();
+      }
+    }
+  }
   C.aplicaExtras({ weeks, pessoas, unidades, folgas, semFolga, unavailable });
 
   const cobre = cobrirRei({ weeks, pessoas, unidades, folgas, unavailable });

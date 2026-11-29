@@ -127,7 +127,7 @@ function draw() {
     <span class="spacer"></span>
     <button class="btn" data-act="ajustes">${modo === 'outro' ? '✏️ Cadastro do negócio' : '⚙ Ajustes'}</button>
     ${temEscala() ? `${modo === 'rei' ? '<button class="btn" data-act="equipe">👥 Equipe</button>' : ''}<button class="btn" data-act="extra">📅 Feriado / dia especial</button><button class="btn" data-act="print">🖨 Imprimir</button>` : ''}</div>
-    ${temEscala() ? `<div class="x5-cobmodo"><span>Quem cobre outra loja:</span><div class="seg"><button class="${manual() ? '' : 'on'}" data-act="cobmodo" data-v="auto">Automático</button><button class="${manual() ? 'on' : ''}" data-act="cobmodo" data-v="manual">✋ Eu escolho</button></div>${manual() ? '<small>Clique no número da loja para escolher quem vem cobrir. Clique no dia de uma pessoa para trabalhar, folgar ou cobrir.</small>' : ''}${modo === 'rei' ? (() => { const cp = st.mes?.comparativo || {}; const n = (k) => (cp[k] != null ? ` <small>${cp[k] ? `${cp[k]} azul` : '✓'}</small>` : ''); return `<span class="x5-hsep">Folgas:</span><div class="seg"><button class="${st.cfg?.folgasModo === 'fixa' ? '' : 'on'}" data-act="fmodo" data-v="rotativa" title="Quem cobre outras lojas tem folga que gira">Rotativa${n('rotativa')}</button><button class="${st.cfg?.folgasModo === 'fixa' ? 'on' : ''}" data-act="fmodo" data-v="fixa" title="Todo mundo folga sempre no mesmo dia">Fixa${n('fixa')}</button></div>`; })() : ''}${modo === 'rei' ? `<span class="x5-hsep">Horas:</span><div class="seg"><button class="${st.cfg?.horasModo === 'comp' ? '' : 'on'}" data-act="hmodo" data-v="semana">Até 42h por semana</button><button class="${st.cfg?.horasModo === 'comp' ? 'on' : ''}" data-act="hmodo" data-v="comp">Compensatória no mês</button></div>` : ''}</div>` : ''}`;
+    ${temEscala() ? `<div class="x5-cobmodo"><span>Quem cobre outra loja:</span><div class="seg"><button class="${manual() ? '' : 'on'}" data-act="cobmodo" data-v="auto">Automático</button><button class="${manual() ? 'on' : ''}" data-act="cobmodo" data-v="manual">✋ Eu escolho</button></div>${manual() ? '<small>Clique no número da loja para escolher quem vem cobrir. Clique no dia de uma pessoa para trabalhar, folgar ou cobrir.</small>' : ''}${modo === 'rei' ? `<span class="x5-hsep">Horas:</span><div class="seg"><button class="${st.cfg?.horasModo === 'comp' ? '' : 'on'}" data-act="hmodo" data-v="semana">Até 42h por semana</button><button class="${st.cfg?.horasModo === 'comp' ? 'on' : ''}" data-act="hmodo" data-v="comp">Compensatória no mês</button></div>` : ''}</div>` : ''}`;
   let body;
   if (modo === 'rei' && inicio5x2() && C.monthEnd(mk) < inicio5x2()) body = `<div class="empty"><p>A escala 5x2 começa em ${esc(C.fmtDMY(inicio5x2()))}.</p></div>`;
   else if (modo === 'rei' && !st.mes) body = telaEquipe();
@@ -156,10 +156,10 @@ function editorEquipe(box, lista, marcados) {
       <td><select class="in eq-loja">${C.STORES.map((s) => `<option value="${s.id}" ${p.unidade === s.id ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select></td>
       <td><select class="in eq-fun">${Object.entries(FUN_EQ).map(([k, v]) => `<option value="${k}" ${p.funcao === k ? 'selected' : ''}>${v}</option>`).join('')}</select></td>
       <td class="c"><input type="checkbox" class="eq-cobre" ${p.podeCobrir !== false ? 'checked' : ''}></td>
-      <td><select class="in eq-fixa" ${p.podeCobrir !== false && st.cfg?.folgasModo !== 'fixa' ? 'disabled' : ''} title="Quem é fixo da loja folga sempre no mesmo dia (quem cobre outras lojas tem folga que gira)">${(() => { const sug = st.mes?.plano?.[p.id]?.fixa; return `<option value="">${p.podeCobrir !== false && st.cfg?.folgasModo !== 'fixa' ? 'gira' : `Sugerir${sug != null && p.folgaFixa == null ? ` (${C.DIAS_SEM[sug].toLowerCase()})` : ''}`}</option>${[2, 3, 4, 5].map((d) => `<option value="${d}" ${Number(p.folgaFixa) === d && p.folgaFixa != null ? 'selected' : ''}>${C.DIAS_SEM[d]}</option>`).join('')}`; })()}</select></td>
+      <td><select class="in eq-fixa" title="Folga fixa escolhida por você (vazio = a folga gira)"><option value="">Gira</option>${[2, 3, 4, 5].map((d) => `<option value="${d}" ${p.folgaFixa != null && Number(p.folgaFixa) === d ? 'selected' : ''}>${C.DIAS_SEM[d]}</option>`).join('')}</select></td>
       <td><select class="in eq-pref" ${p.podeCobrir !== false ? '' : 'disabled'} title="Loja que essa pessoa vai cobrir primeiro">${`<option value="">${p.podeCobrir !== false ? 'Qualquer' : '—'}</option>`}${C.STORES.filter((x) => x.id !== p.unidade).map((x) => `<option value="${x.id}" ${p.prefereLoja === x.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></td>
       <td><button type="button" class="icon-btn" data-eq-del="${esc(p.id)}" title="Tirar da lista">✕</button></td></tr>`; }).join('');
-  const desenha = () => { box.innerHTML = `<div class="table-wrap"><table class="grid x5-eq"><thead><tr><th title="Entra no mês">Mês</th><th>Nome</th><th>Loja</th><th>Função</th><th title="Pode ir a outra loja cobrir folga">Cobre outras lojas</th><th title="Folga da semana de quem é fixo da loja">Folga fixa</th><th title="Loja que essa pessoa cobre primeiro">Prefere cobrir</th><th></th></tr></thead><tbody>${linhas()}</tbody></table></div>
+  const desenha = () => { box.innerHTML = `<div class="table-wrap"><table class="grid x5-eq"><thead><tr><th title="Entra no mês">Mês</th><th>Nome</th><th>Loja</th><th>Função</th><th title="Pode ir a outra loja cobrir folga">Cobre outras lojas</th><th title="Dia fixo de folga escolhido por você; vazio = gira">Folga fixa</th><th title="Loja que essa pessoa cobre primeiro">Prefere cobrir</th><th></th></tr></thead><tbody>${linhas()}</tbody></table></div>
     <button type="button" class="btn sm" data-eq-add="1">＋ Incluir extra</button>`; };
   const ler = () => {
     for (const tr of box.querySelectorAll('tr[data-eq]')) {
@@ -167,11 +167,11 @@ function editorEquipe(box, lista, marcados) {
       p.nome = tr.querySelector('.eq-nome').value.trim(); p.unidade = tr.querySelector('.eq-loja').value; p.funcao = tr.querySelector('.eq-fun').value;
       p.podeCobrir = tr.querySelector('.eq-cobre').checked;
       const pf = tr.querySelector('.eq-pref').value; p.prefereLoja = p.podeCobrir && pf && pf !== p.unidade ? pf : null;
-      const fx = tr.querySelector('.eq-fixa').value; p.folgaFixa = (p.podeCobrir && st.cfg?.folgasModo !== 'fixa') || fx === '' ? null : Number(fx);
+      const fx = tr.querySelector('.eq-fixa').value; p.folgaFixa = fx === '' ? null : Number(fx); // v1.30: quem escolhe é o Marcelo
       if (tr.querySelector('.eq-mes').checked) marcados.add(p.id); else marcados.delete(p.id);
     }
   };
-  box.onchange = (ev) => { const c = ev.target.closest('.eq-cobre'); if (!c) return; const pr = c.closest('tr').querySelector('.eq-pref'); pr.disabled = !c.checked; pr.options[0].textContent = c.checked ? 'Qualquer' : '—'; if (st.cfg?.folgasModo === 'fixa') return; const sel = c.closest('tr').querySelector('.eq-fixa'); sel.disabled = c.checked; sel.options[0].textContent = c.checked ? 'gira' : 'Sugerir'; };
+  box.onchange = (ev) => { const c = ev.target.closest('.eq-cobre'); if (!c) return; const pr = c.closest('tr').querySelector('.eq-pref'); pr.disabled = !c.checked; pr.options[0].textContent = c.checked ? 'Qualquer' : '—'; };
   box.onclick = (ev) => {
     const add = ev.target.closest('[data-eq-add]'), del = ev.target.closest('[data-eq-del]');
     if (!add && !del) return;
@@ -751,7 +751,6 @@ function wire() {
       else if (act === 'tmodo') { if (b.dataset.v === 'manual') abrirMeuHorario(); else { await setTcfg({ turnosModo: 'auto' }); draw(); } }
       else if (act === 'meuhorario') abrirMeuHorario();
       else if (act === 'hsloja') { lojaHs = b.dataset.u; draw(); }
-      else if (act === 'fmodo') { if ((st.cfg?.folgasModo === 'fixa' ? 'fixa' : 'rotativa') === b.dataset.v) return; st.cfg = { ...st.cfg, folgasModo: b.dataset.v }; await D.save5x2Cfg(st.cfg); await gerar(); }
       else if (act === 'aplicasug') { const sg = sugCache[+b.dataset.i]; const o = sg?.opcoes[+(b.dataset.o || 0)]; if (o?.aplica) { await salvar(o.aplica.folgas, o.aplica.cobre); toast('Sugestão aplicada.'); draw(); } }
       else if (act === 'maissug') abrirSugestoes(+b.dataset.i);
       else if (act === 'hmodo') { st.cfg = { ...st.cfg, horasModo: b.dataset.v }; await D.save5x2Cfg(st.cfg); draw(); }
@@ -774,13 +773,9 @@ async function gerar(ids = null) {
   }
   const m = modelo();
   if (modo === 'rei') { // v1.26: regras de 24/11 (folga fixa / solta, mesma pessoa cobre, compensatoria)
-    const fixa = st.cfg?.folgasModo === 'fixa';
     const args = { weeks: semanas(), pessoas: m.pessoas, unidades: m.unidades, semFolga: m.semFolga, unavailable: m.unavailable, inicio: m.inicio, decididas: decididasViz(), gruposAntes: gruposViz() };
-    const r = E.gerarRei({ ...args, todasFixas: fixa });
-    const outra = E.gerarRei({ ...args, todasFixas: !fixa });
-    const noMes = (l) => new Set(l.filter((x) => x.date.slice(0, 7) === mk).map((x) => x.date + x.unidade)).size;
+    const r = E.gerarRei(args); // v1.30: folga fixa só a escolhida na Equipe; o resto gira
     st.mes.plano = r.plano;
-    st.mes.comparativo = { [fixa ? 'fixa' : 'rotativa']: noMes(r.abaixo), [fixa ? 'rotativa' : 'fixa']: noMes(outra.abaixo) };
     await salvar(r.folgas, manual() ? {} : r.cobre);
     await D.log('escala_5x2_gerada', mk);
     return draw();

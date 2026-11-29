@@ -454,8 +454,9 @@ test('E2E: escala 5x2 Rei do Gado (regras de 24/11) — folga fixa/rotativa, que
   await novo.locator('.eq-nome').fill('Extra Teste'); await novo.locator('.eq-loja').selectOption('correas');
   // Paulo (Coronel) e Thais (Correas) ficam fixos na loja: nao cobrem outras lojas -> folga fixa
   for (const n of ['Paulo', 'Thais']) await page.locator(`.x5-eq tr[data-eq]:has(.eq-nome[value^="${n}"]) .eq-cobre`).uncheck();
-  assert.equal(await page.locator('.x5-eq tr[data-eq]:has(.eq-nome[value^="Paulo"]) .eq-fixa').isDisabled(), false, 'fixo escolhe a folga fixa');
-  assert.equal(await page.locator('.x5-eq tr[data-eq]:has(.eq-nome[value^="Bruno"]) .eq-fixa').isDisabled(), true, 'quem cobre tem folga que gira');
+  // v1.30: folga fixa só quando o Marcelo escolhe — o campo vale para todos e começa em "Gira"
+  assert.equal(await page.locator('.x5-eq tr[data-eq]:has(.eq-nome[value^="Bruno"]) .eq-fixa').isDisabled(), false, 'qualquer pessoa pode ter folga fixa');
+  assert.equal(await page.locator('.x5-eq tr[data-eq]:has(.eq-nome[value^="Paulo"]) .eq-fixa').inputValue(), '', 'sem escolha = gira');
   await page.locator('.x5-eq tr[data-eq]:has(.eq-nome[value^="Thais"]) .eq-fixa').selectOption('3'); // quarta
   await page.click('[data-act=gerar]'); await page.waitForSelector('table.x5grid');
   assert.equal(await page.locator(`td.c[data-p="${tirado}"]`).count(), 0, 'quem foi desmarcado nao entra');
@@ -504,13 +505,10 @@ test('E2E: escala 5x2 Rei do Gado (regras de 24/11) — folga fixa/rotativa, que
     const ap = page.locator('[data-act=aplicasug]').first();
     if (await ap.count()) { await ap.click(); await page.waitForSelector('.toast:has-text("Sugestão aplicada")'); }
   }
-  // folgas FIXA x ROTATIVA: as duas sugestoes, com quantos dias ficam azuis em cada uma
-  assert.match(await page.locator('[data-act=fmodo][data-v=rotativa]').innerText(), /Rotativa/);
-  assert.match(await page.locator('[data-act=fmodo][data-v=fixa]').innerText(), /Fixa (\d+ azul|✓)/);
-  await page.click('[data-act=fmodo][data-v=fixa]'); await page.waitForSelector('[data-act=fmodo][data-v=fixa].on');
+  // v1.30: sem o seletor Rotativa | Fixa — a Thais (quarta escolhida) folga sempre na quarta
+  assert.equal(await page.locator('[data-act=fmodo]').count(), 0, 'seletor Rotativa/Fixa saiu');
   g = await grade();
-  for (const x of g) { const dd = new Set(x.fol.filter((d) => dow(d) !== 0).map(dow)); assert.ok(dd.size <= 1, `escala fixa: ${x.id} folga sempre no mesmo dia (${[...dd]})`); }
-  await page.click('[data-act=fmodo][data-v=rotativa]'); await page.waitForSelector('[data-act=fmodo][data-v=rotativa].on');
+  { const th = g.find((x) => x.id && /thais/i.test(x.id)); if (th) { const dd = new Set(th.fol.filter((d) => dow(d) !== 0 && dow(d) !== 1).map(dow)); assert.deepEqual([...dd], [3], `Thais folga sempre na quarta (${[...dd]})`); } }
   // horas "Até 42h por semana": nenhuma semana passa; quadro com as semanas-tipo do horario de hoje
   assert.equal(await page.locator('td.ws.passa').count(), 0, 'nenhuma semana acima de 42h');
   const hs = page.locator('.hs-card').first();
