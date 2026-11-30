@@ -38,6 +38,8 @@ Fonte completa: documentos do Projeto "Folha Rei Do Gado" — `claude/ESCALA-5x2
 - Consumo Nota Fácil: R$ 850 por pessoa (Marcelo, Igor, Ary), fora do e-mail da contabilidade. Salário e Líquido também fora do e-mail.
 - Desligado: some da folha depois do mês da data de desligamento (linhas restauráveis).
 
+- Descontos parcelados (30/11): empréstimo/compra no cartão da loja descontado em N folhas. Registro: valor total, quantas vezes, 1ª folha, descrição. Entra sozinho no "Descontos Adicionais" de cada folha até a última parcela (parcela k/N), soma nos totais e vai no e-mail. Folha fechada não muda.
+
 ## Telas
 - Telas LIMPAS: sem texto explicativo, regra de lei ou número que ele não usa. Português do Brasil.
 - Tudo que o sistema sugere tem que poder ser ajustado à mão. Campos por dia da semana com "⇉ repetir".

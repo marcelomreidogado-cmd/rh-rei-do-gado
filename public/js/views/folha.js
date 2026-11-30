@@ -25,7 +25,9 @@ export const COLS = [
 let mk = null;
 let root = null;
 
-const hidden = () => new Set(D.monthDoc(mk)?.hiddenCols || []);
+const temParcelaNoMes = () => S.employees.some((emp) => C.parcelasDoMes(emp, mk).length && D.entryFor(mk, emp.id) && !D.entryFor(mk, emp.id).excluded);
+// v1.31: com desconto parcelado no mes, a coluna Descontos Adicionais nunca fica escondida
+const hidden = () => { const h = new Set(D.monthDoc(mk)?.hiddenCols || []); if (h.has('descAdic') && temParcelaNoMes()) h.delete('descAdic'); return h; };
 const closed = () => D.monthClosed(mk);
 const visibleCols = (forMail = false) => COLS.filter((c) => (forMail ? !c.telaOnly : !c.mailOnly) && !hidden().has(c.k));
 const salarioDe = (emp, e) => C.num(emp.salarioBase) || C.num(e.salario);
@@ -41,6 +43,7 @@ function valorNum(k, { entry: e, emp }) {
     case 'passagem': return C.num(v.passagem);
     case 'periculosidade': return C.periculosidade(emp, e);
     case 'liquido': return liquidoDe(emp, e);
+    case 'descAdic': return C.descAdicTotal(emp, e, mk); // avulso + parcelas do mes
     default: return C.num(e[k]);
   }
 }
@@ -55,13 +58,13 @@ function cellValue(col, { entry: e, emp }) {
     case 'cod': return C.storeById(emp.loja)?.cod || '';
     case 'loja': return C.storeById(emp.loja)?.nome || '';
     case 'nome': return emp.nome;
-    case 'obs': return e.obs || '';
+    case 'obs': return [e.obs, C.textoParcelas(emp, mk)].filter(Boolean).join(' · ');
     case 'falta': return v.faltas;
     case 'atestado': return v.atestado;
     case 'assiduidade': return C.money(v.assiduidade);
     case 'passagem': return C.money(v.passagem);
     case 'dias': return e.dias ? String(e.dias) : '';
-    case 'descAdic': return C.money(e.descAdic);
+    case 'descAdic': return C.money(C.descAdicTotal(emp, e, mk));
     case 'vale': return C.valeTexto(e);
     case 'periculosidade': return C.money(C.periculosidade(emp, e));
     case 'salario': return C.money(salarioDe(emp, e));
@@ -75,7 +78,7 @@ const isEmptyCol = (col, rows) => rows.every((r) => !cellValue(col, r));
 // ---------- e-mail para a contabilidade ----------
 export function buildEmail() {
   const all = D.rowsByStore(mk).flatMap((g) => g.rows);
-  const colsAll = visibleCols(true).filter((c) => c.k !== 'obs' || all.some((r) => r.entry.obs));
+  const colsAll = visibleCols(true).filter((c) => c.k !== 'obs' || all.some((r) => r.entry.obs || C.textoParcelas(r.emp, mk)));
   const md = D.monthDoc(mk) || {};
   const groups = D.rowsByStore(mk).filter((g) => g.rows.length);
   const th = 'border:1px solid #9aa0a6;background:#e8eaed;padding:4px 6px;font:bold 12px Arial,sans-serif;text-align:center;white-space:nowrap';
@@ -274,7 +277,11 @@ function rowHtml(r, vcols, isClosed) {
         return `<td class="num"><input class="in money ${!dig && ps?.liquido != null ? 'auto' : ''}" inputmode="decimal" data-f="liquido" data-emp="${esc(emp.id)}" value="${C.money(liquidoDe(emp, e))}" ${dis} title="${!dig && ps?.liquido != null ? 'Valor do contracheque importado — digite para trocar' : 'Valor líquido recebido no mês'}"></td>`; }
       case 'periculosidade': { const p = C.periculosidade(emp, e); return `<td class="num" title="${p ? `${emp.periculosidadePct ?? 30}% de ${esc(C.money(C.num(emp.salarioBase) || C.num(e.salario)))}` : ''}">${C.money(p)}</td>`; }
       case 'aluguelMoto': return C.ehMotoboy(emp) ? `<td class="num"><input class="in money" inputmode="decimal" data-f="aluguelMoto" data-emp="${esc(emp.id)}" value="${C.money(e.aluguelMoto)}" ${dis}></td>` : '<td class="na"></td>';
-      case 'descAdic': return `<td class="num"><input class="in money" inputmode="decimal" data-f="descAdic" data-emp="${esc(emp.id)}" value="${C.money(e.descAdic)}" ${dis}></td>`;
+      case 'descAdic': { const ps = C.parcelasDoMes(emp, mk); const tp = C.round2(ps.reduce((a, x) => a + x.valor, 0));
+        const tip = ps.length ? `Parcelas desta folha: ${ps.map((x) => `${x.desc || 'Desconto parcelado'} ${x.k}/${x.n} ${C.money(x.valor)}`).join('; ')}${C.num(e.descAdic) ? ` · avulso ${C.money(e.descAdic)}` : ''} · total ${C.money(tp + C.num(e.descAdic))}` : 'Desconto avulso deste mês';
+        return `<td class="num da-cel"><input class="in money" inputmode="decimal" data-f="descAdic" data-emp="${esc(emp.id)}" value="${C.money(e.descAdic)}" ${dis} title="${esc(tip)}">${ps.length
+          ? `<button class="da-parc has" data-act="parc" data-emp="${esc(emp.id)}" title="${esc(tip)}">+${esc(C.money(tp))} <small>${esc(ps.map((x) => `${x.k}/${x.n}`).join(' '))}</small></button>`
+          : (isClosed ? '' : `<button class="da-parc novo" data-act="parc" data-emp="${esc(emp.id)}" title="Lançar desconto parcelado (empréstimo, cartão da loja)" aria-label="Lançar desconto parcelado">＋</button>`)}</td>`; }
       default: return `<td class="num"><input class="in money" inputmode="decimal" data-f="${c.k}" data-emp="${esc(emp.id)}" value="${C.money(e[c.k])}" ${dis}></td>`;
     }
   };
@@ -336,6 +343,7 @@ function wire() {
       else if (act === 'addrow') openAddRow();
       else if (act === 'leave') openLeave(empId, b.dataset.kind);
       else if (act === 'vale') openVales(empId);
+      else if (act === 'parc') openParcelas(empId);
       else if (act === 'repeatdias') { const n = await D.repeatDias(mk); render(root, mk); toast(n ? `Dias repetidos para ${n} funcionário(s).` : 'Nada a repetir.'); }
       else if (act === 'autohide') {
         const rows = D.rowsByStore(mk).flatMap((g) => g.rows);
@@ -516,4 +524,65 @@ function openLeave(empId, kind) {
       if (cl) cl.onclick = async () => { await D.setEntryField(mk, empId, isFalta ? 'faltaTxt' : 'atestadoTxt', ''); cl.parentElement.remove(); render(root, mk); };
     },
   });
+}
+
+// ---------- descontos parcelados (v1.31) ----------
+// Emprestimo / compra no cartao da loja descontado em N folhas. Fica no cadastro do funcionario e entra sozinho
+// no "Descontos Adicionais" de cada folha (da 1a a ultima parcela). O valor digitado na celula e o desconto AVULSO do mes.
+const nomeMes = (k) => C.monthLabel(k);
+const fechadoEntre = (a, b) => D.monthsKnown().some((k) => k >= a && k <= b && D.monthClosed(k));
+function openParcelas(empId) {
+  const emp = S.employees.find((x) => x.id === empId); if (!emp) return;
+  let lista = [...(emp.parcelamentos || [])];
+  const situacao = (p) => {
+    const ult = C.ultimaFolha(p), atual = C.parcelasDoMes({ parcelamentos: [p] }, mk)[0];
+    if (p.encerradoEm) return `encerrado a partir de ${nomeMes(p.encerradoEm)}`;
+    if (atual) return `nesta folha: <b>${atual.k}/${atual.n}</b> · ${C.money(atual.valor)}`;
+    return mk > ult ? 'pago' : `começa em ${nomeMes(p.inicio)}`;
+  };
+  const tabela = () => (lista.length ? `<table class="grid parc-tab"><thead><tr><th>Descrição</th><th>Total</th><th>Parcelas</th><th>Folhas</th><th>Situação</th><th></th></tr></thead><tbody>${lista.map((p, i) => {
+    const v = C.valoresParcelas(p.total, p.n), travado = fechadoEntre(p.inicio, C.ultimaFolha(p));
+    const podeEncerrar = !p.encerradoEm && mk > p.inicio && mk <= C.ultimaFolha(p) && !fechadoEntre(mk, C.ultimaFolha(p));
+    return `<tr><td>${esc(p.desc || 'Desconto parcelado')}</td><td class="num">${C.money(p.total)}</td><td class="num">${v.length} × ${C.money(v[0])}</td>
+      <td>${esc(nomeMes(p.inicio))} a ${esc(nomeMes(C.ultimaFolha(p)))}</td><td>${situacao(p)}</td>
+      <td class="act">${podeEncerrar ? `<button class="btn sm" data-penc="${i}" title="Para de descontar a partir desta folha (quitado antes)">Encerrar aqui</button>` : ''}${travado ? '' : `<button class="icon-btn" data-pdel="${i}" title="Excluir">✕</button>`}</td></tr>`;
+  }).join('')}</tbody></table>` : '<p class="muted">Nenhum desconto parcelado.</p>');
+  const fechado = D.monthClosed(mk);
+  const m = openModal({
+    title: `Descontos parcelados — ${emp.nome}`, wide: true,
+    body: `<div id="pc_lista">${tabela()}</div>${fechado ? '' : `<h4 class="parc-h">Novo parcelamento</h4>
+      <div class="parc-form"><label>Descrição<input class="in" id="pc_d" placeholder="Empréstimo no cartão da loja"></label>
+      <label>Valor total<input class="in money" id="pc_t" inputmode="decimal" placeholder="0,00"></label>
+      <label>Vezes<input class="in dias" id="pc_n" inputmode="numeric" placeholder="4"></label>
+      <label>1ª folha<input class="in" type="month" id="pc_i" value="${mk}"></label></div>
+      <p class="muted small" id="pc_prev"></p><p class="err" id="pc_err"></p>`}`,
+    onMount: (md) => {
+      const prev = () => { const t = C.num(md.$('#pc_t')?.value), n = Math.floor(C.num(md.$('#pc_n')?.value)), i = md.$('#pc_i')?.value;
+        if (!md.$('#pc_prev')) return; if (!(t > 0 && n >= 1 && i)) { md.$('#pc_prev').textContent = ''; return; }
+        const v = C.valoresParcelas(t, n);
+        md.$('#pc_prev').textContent = `${n} × ${C.money(v[0])}${v[n - 1] !== v[0] ? ` (última ${C.money(v[n - 1])})` : ''} · folhas de ${nomeMes(i)} a ${nomeMes(C.addMonths(i, n - 1))}`; };
+      ['#pc_t', '#pc_n', '#pc_i'].forEach((s) => md.$(s)?.addEventListener('input', prev));
+      md.$('#pc_lista').addEventListener('click', async (ev) => {
+        const del = ev.target.closest('[data-pdel]'), enc = ev.target.closest('[data-penc]');
+        if (!del && !enc) return;
+        const i = +(del || enc).dataset[del ? 'pdel' : 'penc'], p = lista[i];
+        if (del && !(await confirmBox(`Excluir "${p.desc || 'Desconto parcelado'}" (${C.money(p.total)})? Sai de todas as folhas abertas.`, { okLabel: 'Excluir', danger: true }))) return;
+        if (enc && !(await confirmBox(`Parar de descontar "${p.desc || 'Desconto parcelado'}" a partir de ${nomeMes(mk)}? As folhas anteriores não mudam.`, { okLabel: 'Encerrar' }))) return;
+        lista = del ? lista.filter((_, j) => j !== i) : lista.map((x, j) => (j === i ? { ...x, encerradoEm: mk } : x));
+        await D.saveEmployee({ ...emp, parcelamentos: lista }); Object.assign(emp, { parcelamentos: lista });
+        md.$('#pc_lista').innerHTML = tabela(); render(root, mk); toast(del ? 'Parcelamento excluído.' : 'Parcelamento encerrado.');
+      });
+    },
+    actions: fechado ? [{ label: 'Fechar' }] : [{ label: 'Fechar' }, { label: 'Adicionar', kind: 'primary', keepOpen: true, onClick: async (md) => {
+      const desc = md.$('#pc_d').value.trim(), total = C.round2(C.num(md.$('#pc_t').value)), n = Math.floor(C.num(md.$('#pc_n').value)), inicio = md.$('#pc_i').value;
+      const err = !(total > 0) ? 'Informe o valor total.' : !(n >= 1 && n <= 60) ? 'Informe em quantas vezes (1 a 60).' : !/^\d{4}-\d{2}$/.test(inicio) ? 'Escolha a 1ª folha.'
+        : fechadoEntre(inicio, C.addMonths(inicio, n - 1)) ? 'Alguma dessas folhas já está fechada — escolha a 1ª folha a partir de um mês aberto.' : '';
+      md.$('#pc_err').textContent = err; if (err) return false;
+      lista = [...lista, { id: 'pc' + Date.now().toString(36), desc, total, n, inicio, criadoEm: new Date().toISOString(), criadoPor: S.user?.id || '' }];
+      await D.saveEmployee({ ...emp, parcelamentos: lista }); Object.assign(emp, { parcelamentos: lista });
+      ['#pc_d', '#pc_t', '#pc_n'].forEach((s) => { md.$(s).value = ''; }); md.$('#pc_prev').textContent = '';
+      md.$('#pc_lista').innerHTML = tabela(); render(root, mk); toast('Desconto parcelado lançado.');
+    } }],
+  });
+  return m;
 }

@@ -218,3 +218,15 @@ table.hs.hl td .hl-it small{display:inline;font-size:11px;margin:0}
 .lg.fe{background:#fef3c7;color:#92400e;padding:0 3px;font-weight:700}
 /* v1.29.1: horario do quadro quebra em 2 linhas (entrada / saida) quando a coluna e estreita, sem invadir a vizinha */
 table.hs td b.hs-h{white-space:normal;line-height:1.2}table.hs td b.hs-h span{white-space:nowrap;display:inline-block}
+/* v1.31: descontos parcelados */
+td.da-cel{white-space:nowrap}
+.da-parc{display:block;margin:2px 0 0 auto;border:1px dashed var(--line,#d1d5db);background:transparent;color:var(--muted,#6b7280);border-radius:6px;font-size:11px;padding:0 5px;cursor:pointer;font-variant-numeric:tabular-nums;white-space:nowrap}
+.da-parc.has{border-style:solid;border-color:#c7d2fe;background:#eef2ff;color:#3730a3}
+.da-parc small{font-size:10px;opacity:.8}
+.parc-form{display:grid;grid-template-columns:2fr 1fr .6fr 1fr;gap:8px;align-items:end}
+.parc-form label{display:flex;flex-direction:column;gap:2px;font-size:12px}
+.parc-h{margin:14px 0 6px}
+table.parc-tab td,table.parc-tab th{font-size:12px}
+@media (max-width:600px){.parc-form{grid-template-columns:1fr 1fr}}
+.da-parc.novo{display:inline-block;margin:0 0 0 3px;vertical-align:middle;border-style:dashed;padding:0 4px;line-height:1.4}
+td.da-cel input.money{vertical-align:middle}

@@ -1070,3 +1070,34 @@ export function feriadosNacionais(y) {
     [`${y}-11-20`, 'Consciência Negra'], [`${y}-12-25`, 'Natal'],
   ].map(([date, nome]) => ({ date, nome })).sort((a, b) => a.date.localeCompare(b.date));
 }
+
+// ---------- descontos parcelados (v1.31) ----------
+// Emprestimo/compra no cartao da loja que o funcionario paga em N folhas. Fica no cadastro do funcionario
+// (emp.parcelamentos = [{id, desc, total, n, inicio: 'AAAA-MM' (1a folha), encerradoEm?: 'AAAA-MM', criadoEm, criadoPor}])
+// e entra sozinho no "Descontos Adicionais" de cada folha, da 1a ate a ultima parcela.
+/** Diferenca em meses entre duas chaves AAAA-MM (b - a). */
+export const mesesEntre = (a, b) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + (Number(b.slice(5, 7)) - Number(a.slice(5, 7)));
+/** Valor de cada parcela: total / n em centavos; a ultima acerta os centavos que sobram. */
+export function valoresParcelas(total, n) {
+  const t = Math.round(num(total) * 100), q = Math.max(1, Math.floor(num(n)) || 1);
+  const base = Math.floor(t / q);
+  return Array.from({ length: q }, (_, i) => (i === q - 1 ? t - base * (q - 1) : base) / 100);
+}
+/** Folha (AAAA-MM) da ultima parcela. */
+export const ultimaFolha = (p) => addMonths(p.inicio, Math.max(1, Math.floor(num(p.n)) || 1) - 1);
+/** Parcelas de um funcionario que caem na folha mk: [{id, desc, k, n, valor}]. Encerrado = para antes do mes encerradoEm. */
+export function parcelasDoMes(emp, mk) {
+  const out = [];
+  for (const p of (emp && emp.parcelamentos) || []) {
+    if (!p || !/^\d{4}-\d{2}$/.test(p.inicio || '')) continue;
+    const n = Math.max(1, Math.floor(num(p.n)) || 1), k = mesesEntre(p.inicio, mk) + 1;
+    if (k < 1 || k > n) continue;
+    if (p.encerradoEm && mk >= p.encerradoEm) continue;
+    out.push({ id: p.id, desc: p.desc || '', k, n, valor: valoresParcelas(p.total, n)[k - 1] });
+  }
+  return out;
+}
+/** Descontos Adicionais do mes = desconto avulso digitado + parcelas que caem nesta folha. */
+export const descAdicTotal = (emp, e, mk) => round2(num(e && e.descAdic) + parcelasDoMes(emp, mk).reduce((s, x) => s + x.valor, 0));
+/** Texto curto das parcelas do mes (vai na observacao do e-mail da contabilidade). */
+export const textoParcelas = (emp, mk) => parcelasDoMes(emp, mk).map((x) => `${x.desc || 'Desconto parcelado'} ${x.k}/${x.n}`).join('; ');
