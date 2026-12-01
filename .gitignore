@@ -16,3 +16,6 @@ __pycache__/
 *.csv
 *.ods
 .env*
+
+# Dados fictícios da versão de teste (gerados na hora da prévia)
+public/demo-seed.json

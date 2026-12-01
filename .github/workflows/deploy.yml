@@ -1,8 +1,10 @@
 name: Deploy (Firebase Hosting)
 
+# main  = versão oficial (https://rh-rei-do-gado.web.app) — só muda quando o pacote de melhorias é fechado.
+# teste = versão de teste (prévia com dados fictícios, sem tocar no Firebase de verdade) — recebe as melhorias do dia.
 on:
   push:
-    branches: [main]
+    branches: [main, teste]
   workflow_dispatch: {}
 
 jobs:
@@ -18,8 +20,8 @@ jobs:
       - run: npm ci
       - run: npm test
         env:
-          # compara com o que estava publicado antes deste envio (versão e gravação)
-          BASE_REF: ${{ github.event.before }}
+          # main: compara com o que estava publicado antes deste envio; teste: compara com a versão oficial
+          BASE_REF: ${{ github.ref_name == 'teste' && 'origin/main' || github.event.before }}
 
   # Mede todas as abas (390 e 1440 px, dados fictícios) no Chrome do GitHub e guarda as fotos.
   # Fica vermelho se alguma aba der erro ou passar da tela, mas não segura a publicação.
@@ -45,6 +47,7 @@ jobs:
 
   deploy:
     needs: test
+    if: github.ref_name == 'main'
     # Ubuntu fixo: o ubuntu-latest passou a migrar para o Ubuntu 26 em out/2026
     runs-on: ubuntu-24.04
     permissions:
@@ -74,3 +77,36 @@ jobs:
             ( tail -n 60 firebase-debug.log 2>/dev/null || echo "sem firebase-debug.log" ) | sed -E 's/(private_key[^:]*:).*/\1 ***/';
             echo '```'; } > erro.md
           gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" -F body=@erro.md || true
+
+  # Versão de TESTE: publica no canal de prévia "teste" (endereço próprio, vale 30 dias, renova a cada envio).
+  # Abre sempre em modo demonstração com dados fictícios — login admin / admin.
+  previa:
+    needs: test
+    if: github.ref_name == 'teste'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # para deixar o link da prévia no commit
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Gerar dados fictícios da prévia
+        run: node ferramentas/gerar-demo-seed.mjs
+      - name: Publicar a versão de teste
+        id: previa
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: '${{ secrets.GITHUB_TOKEN }}'
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}'
+          projectId: motoboy-ddefa
+          channelId: teste
+          expires: 30d
+          firebaseToolsVersion: '13.35.1'
+      - name: Deixar o link da versão de teste no commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          URL: ${{ steps.previa.outputs.details_url }}
+        run: |
+          echo "Versão de teste: $URL (login admin / admin, dados fictícios)" >> "$GITHUB_STEP_SUMMARY"
+          gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" -f body="Versão de TESTE publicada: $URL — login admin / admin, dados fictícios (nada vai para o Firebase)." || true

@@ -8,10 +8,23 @@ novas não enxergam as anteriores, só os documentos do Projeto.
 Quando o Marcelo pedir melhoria/alteração/correção, faça tudo sem pedir confirmação.
 A fonte da verdade é o GitHub. Não existe mais cópia do código no Mac (a antiga saiu de Downloads em 28/11/2026).
 
+### Regra de publicação (30/11/2026): melhorias vão para o TESTE; a oficial sobe uma vez só
+O Marcelo não quer publicar cada melhoria na hora (gasta leituras/gravações e publicações).
+- **Ramo `teste`** = versão de teste. Todas as melhorias do dia vão para ele. Cada envio publica uma
+  **prévia** (canal de prévia `teste` do Firebase Hosting, endereço `rh-rei-do-gado--teste-....web.app`,
+  vale 30 dias) que abre SEMPRE em modo demonstração com dados fictícios na memória (login admin / admin) —
+  não lê nem grava nada no Firestore. O link fica num comentário no commit (`gh api repos/.../commits/<sha>/comments`).
+- **Ramo `main`** = versão oficial (https://rh-rei-do-gado.web.app). Só recebe o pacote fechado, num envio só.
+- **Fechar o pacote**: quando o Marcelo disser que terminou ("pode subir", "fecha o pacote", "terminamos por hoje")
+  e o `teste` estiver com os testes verdes, junte `teste` no `main` e envie UMA vez, sem pedir confirmação.
+- Exceção: erro que trava o uso da versão oficial pode ir direto para o `main` (depois junte o `main` no `teste`).
+
 1. Tudo na NUVEM (desde 28/11/2026 nada depende do Mac): anexe o repositório à sessão com
    `add_repo` (owner `marcelomreidogado-cmd`, repo `rh-rei-do-gado`, access `push`), depois
    `git clone --depth 1 https://github.com/marcelomreidogado-cmd/rh-rei-do-gado /home/claude/rh-rei-do-gado`
    e `git config user.name Claude && git config user.email noreply@anthropic.com`.
+   Depois pegue o ramo de teste: `git fetch --depth=50 origin teste main && git checkout -B teste origin/teste`
+   (se ainda não existir, `git checkout -b teste`).
    Se o `add_repo` for recusado, diga ao Marcelo que falta a autorização e peça um "pode enviar" — não use token.
 2. Leia o código relevante em `public/` (JS puro, sem build) e faça a alteração.
 3. `npm ci && npm test` (testes de regra + medição de todas as abas com dados FICTÍCIOS; Chromium em
@@ -19,12 +32,14 @@ A fonte da verdade é o GitHub. Não existe mais cópia do código no Mac (a ant
    E2E com dados reais é opcional e só se o Mac estiver ligado: stage
    `/Users/marcelomaiasilva/Downloads/dados-iniciais-REI-DO-GADO.json` e rode
    `SEED_JSON=<caminho> node --test tests/e2e.test.js` (`FERIAS_IMG=<foto>` testa o relatório de férias).
-4. Atualize o README.md se a funcionalidade mudou. `git commit` (mensagem em pt-BR).
-5. ENVIO direto da nuvem: `git -c push.negotiate=true push origin main`.
+4. Atualize o README.md se a funcionalidade mudou. `git commit` (mensagem em pt-BR). A versão (`APP_VERSION`)
+   é comparada com o `main`: basta subir uma vez por pacote (`node ferramentas/versao.mjs`).
+5. ENVIO direto da nuvem para o TESTE: `git -c push.negotiate=true push origin teste`.
+   Ao fechar o pacote: `git fetch --depth=50 origin main && git checkout -B main origin/main && git merge --no-ff teste -m "Pacote de melhorias <data>" && git -c push.negotiate=true push origin main`.
    O caminho antigo pelo Mac (patch + token no device_bash) NÃO funciona mais: o ambiente do Mac
    só deixa baixar do GitHub, não enviar (bloqueado em 28/11/2026). Nunca grave token no repositório.
-6. O GitHub Actions testa e publica sozinho em https://rh-rei-do-gado.web.app
-   (1–3 min). Responda em 1–2 frases o que mudou.
+6. O GitHub Actions testa e publica sozinho: `teste` → prévia; `main` → https://rh-rei-do-gado.web.app
+   (1–3 min). Responda em 1–2 frases o que mudou e mande o link da prévia.
 
 Só pergunte antes se a mudança APAGAR dados no Firestore ou mexer em
 `firestore.rules.rh` / login / permissões. Em qualquer outro caso, decida e siga.

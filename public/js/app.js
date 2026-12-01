@@ -12,7 +12,10 @@ import * as Func from './views/funcionarios.js';
 import * as Ferias from './views/ferias.js';
 import * as Ajustes from './views/ajustes.js';
 
-const DEMO = new URLSearchParams(location.search).has('demo') && ['localhost', '127.0.0.1'].includes(location.hostname);
+// Versão de TESTE (prévia do ramo `teste`, endereço rh-rei-do-gado--teste-....web.app): sempre em modo demonstração,
+// com dados fictícios na memória — não lê nem grava nada no Firebase de verdade.
+const PREVIA = /^rh-rei-do-gado--/.test(location.hostname);
+const DEMO = PREVIA || (new URLSearchParams(location.search).has('demo') && ['localhost', '127.0.0.1'].includes(location.hostname));
 const ALL_VIEWS = [['folha', 'Folha de pagamento', true], ['contracheques', 'Contracheques', true], ['escala', 'Escala de domingo', true], ['escala5x2', 'Escala 5x2', true], ['ferias', 'Férias', false], ['funcionarios', 'Funcionários', false], ['config', 'Configurações', false], ['historico', 'Histórico', false]];
 let VIEWS = ALL_VIEWS;
 const IDLE_MS = 30 * 60 * 1000;
@@ -121,7 +124,7 @@ function showShell() {
   app().innerHTML = `<header class="top"><div class="brand"><span class="logo">RH</span><div><b>Folha de Pagamento</b><small>Rei do Gado</small></div></div>
     <nav id="nav">${VIEWS.map(([k, l]) => `<a href="#${k}" data-v="${k}">${l}${k === 'ferias' ? '<span class="navbadge" id="ferbadge" hidden></span>' : ''}</a>`).join('')}</nav>
     <div class="user"><span>${esc(S.user.id)}</span><button class="btn sm" id="logout">Sair</button></div></header>
-    <div id="monthbar" class="monthbar"></div><main id="main"></main><footer class="foot">v${APP_VERSION} · dados protegidos por login · ${DEMO ? 'MODO DEMONSTRAÇÃO (memória)' : 'Firebase'}</footer>`;
+    <div id="monthbar" class="monthbar"></div><main id="main"></main><footer class="foot">v${APP_VERSION} · dados protegidos por login · ${PREVIA ? 'VERSÃO DE TESTE · dados fictícios, nada vai para o Firebase' : DEMO ? 'MODO DEMONSTRAÇÃO (memória)' : 'Firebase'}</footer>`;
   $('#logout').onclick = () => auth.signOut();
   $('#nav').onclick = (ev) => { const a = ev.target.closest('a'); if (a) { ev.preventDefault(); go(a.dataset.v, month); } };
   window.onhashchange = () => { const h = location.hash.replace('#', '').split('/'); if (VIEWS.some((v) => v[0] === h[0]) && (h[0] !== view || h[1] !== month)) { view = h[0]; if (/^\d{4}-\d{2}$/.test(h[1] || '')) month = h[1]; route(); } };

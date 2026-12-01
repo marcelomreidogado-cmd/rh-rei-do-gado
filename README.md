@@ -299,11 +299,19 @@ baixe a chave JSON e cole o conteúdo dela num secret do GitHub chamado
 `FIREBASE_SERVICE_ACCOUNT` (em *Settings → Secrets and variables → Actions*
 do repositório).
 
-### 3. Publicar
+### 3. Publicar (teste primeiro, oficial uma vez por pacote)
 
 ```bash
-git push origin main
+git push origin teste   # melhorias do dia → versão de TESTE (prévia, dados fictícios)
+git push origin main    # pacote fechado → versão oficial
 ```
+
+- **Ramo `teste`**: cada envio publica uma prévia em `rh-rei-do-gado--teste-....web.app`
+  (o link fica num comentário do commit). A prévia abre sempre em modo
+  demonstração (login `admin` / `admin`) com dados **fictícios** na memória —
+  não lê nem grava nada no Firestore.
+- **Ramo `main`**: versão oficial em https://rh-rei-do-gado.web.app. Recebe as
+  melhorias de uma vez só, quando o pacote do dia é fechado (junta `teste` no `main`).
 
 O primeiro administrador (veja o próximo passo) precisa existir **antes** de
 alguém conseguir logar no site publicado.
