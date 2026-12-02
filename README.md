@@ -417,6 +417,8 @@ Nenhum arquivo do funcionário ou contracheque sai do navegador: a leitura
 
 Página separada do RH (`public/contas-a-pagar.html`), com o mesmo login (ID e senha do RH, perfil total).
 Os dados ficam em `rh_config/contas_pagar_rei` e não há nenhum dado real no arquivo.
+Na versão de teste (prévia do ramo `teste`) e com `?demo` local, abre sem login, com dados fictícios na memória,
+sem ler nem gravar no Firebase — igual ao RH.
 
 - **Agenda:** uma semana por vez, com as vendas que pagam a semana (sex→qui), as despesas (sáb→sex),
   o resultado, o teto de compras (meta − fixos − outras) e o caixa dia a dia. Embaixo, a visão do mês.
@@ -429,5 +431,12 @@ Os dados ficam em `rh_config/contas_pagar_rei` e não há nenhum dado real no ar
   vendas realizadas + projeção, pagamentos, resultado e a curva acumulada de vendas × pagamentos.
 - **Pagamentos:** pelo dia em que são pagos, dia a dia, por semana (sáb→sex) e próximos 30 dias,
   com filtro fixos/compras/outras, naturezas e fornecedores.
+- **DRE:** DRE gerencial em regime de caixa (vendas pelo dia vendido, títulos pelo dia pago) por loja ou total —
+  receita bruta, impostos e taxa de cartão, CMV (compras), margem de contribuição, gastos fixos, outras despesas,
+  resultado operacional, empréstimos e resultado; ponto de equilíbrio e o dia em que a loja se paga; markup realizado
+  × markup mínimo para o lucro desejado. Matriz/gerais rateados pela venda da loja (pode desligar).
+  CMV pela compra efetiva do sistema de Compras/Estoque (nota + transferência recebida − enviada, só leitura de
+  `compras_gerencial_v3/operations`) ou pelas compras pagas (títulos); quadro "Operação das lojas" com perdas × meta,
+  inventário, transferências e produção ao lado da margem e do resultado de cada loja.
 - **Títulos e Ajustes:** importação do .xls de contas a pagar, grupos (fixo, compra, outra),
   valores estimados e metas.
