@@ -224,6 +224,25 @@ tfoot td{font-weight:800;border-top:2px solid var(--line)}
 .vtbl td.lb2{white-space:nowrap}
 .vtbl .top1{color:var(--ink2);font-size:12px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media print{header.top{display:none!important}main{padding:0}}
+/* DRE */
+.dre td,.dre th{padding:7px 10px}
+.dre tr.tot td{font-weight:800;background:var(--surface);border-top:1px solid var(--line)}
+.dre tr.tot.res td{background:#f3f1ec}
+.dre tr.grp{cursor:pointer}
+.dre tr.grp td:first-child::before{content:'▸ ';color:var(--ink3)}
+.dre tr.grp.open td:first-child::before{content:'▾ '}
+.dre tr.det td{font-size:12.5px;color:var(--ink2);background:#fcfbf9}
+.dre tr.det td:first-child{padding-left:30px}
+.dre td.av{color:var(--ink3);font-size:12px}
+.dre tr.kpi-l td{font-size:12.5px;color:var(--ink2);font-style:italic}
+@media(max-width:700px){.dre th:first-child,.dre td:first-child{position:sticky;left:0;z-index:1;background:var(--card);min-width:170px;max-width:190px;white-space:normal}.dre tr.tot td:first-child{background:var(--surface)}.dre tr.det td:first-child{background:#fcfbf9}}
+.chk-inline{display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--ink2);white-space:nowrap}
+.dq{border:1px solid #f1d9a6;background:var(--warn-bg);color:#5d3a00;border-radius:10px;padding:10px 14px;font-size:13px;margin-bottom:12px}
+.dq ul{margin:4px 0 0;padding-left:18px}.dq li{margin:2px 0}
+.mk{display:grid;grid-template-columns:1fr auto;gap:6px 14px;font-size:13.5px;align-items:baseline}
+.mk span{color:var(--ink2)}.mk b{text-align:right;font-variant-numeric:tabular-nums}
+.mk .hr{grid-column:1/-1;border-top:1px solid var(--line);margin:4px 0}
+.mk input{width:70px;text-align:right;border:1px solid var(--line);border-radius:7px;padding:4px 6px;font-weight:700}
 /* revisão 01/12/2026: classes no lugar de estilo solto */
 .bg-gF{background:var(--gF)}.bg-gC{background:var(--gC)}.bg-gO{background:var(--gO)}.bg-s1{background:var(--s1)}
 .c-ink2{color:var(--ink2)}.mt20{margin-top:20px}.m006{margin:0 0 6px}.m0{margin:0}.h3-pad{margin:2px 4px 8px}.pad-r{padding:12px 12px 6px}
@@ -257,6 +276,7 @@ tfoot td{font-weight:800;border-top:2px solid var(--line)}
     <button data-t="mes">🗓️ Mês</button>
     <button data-t="vendas">🛒 Vendas</button>
     <button data-t="pag">📤 Pagamentos</button>
+    <button data-t="dre">📑 DRE</button>
     <button data-t="titulos">📄 Títulos</button>
     <button data-t="config">⚙️ Ajustes</button>
   </nav>
@@ -352,6 +372,26 @@ tfoot td{font-weight:800;border-top:2px solid var(--line)}
       <div class="card"><h3>Por natureza <span class="sub" id="pgNatSub"></span></h3><div id="pgNat"></div></div>
       <div class="card"><h3>Maiores fornecedores <span class="sub" id="pgForSub"></span></h3><div id="pgFor"></div></div>
     </div>
+  </section>
+
+  <!-- DRE -->
+  <section class="tab" id="t-dre">
+    <h2 class="sec" id="dTitle"></h2>
+    <div class="vbar">
+      <div class="lojas" id="dLojas"></div>
+      <div class="vbar-r">
+        <div class="seg" id="dModo"><button data-m="proj" class="on">Mês fechado (real + projeção)</button><button data-m="real">Só o realizado até hoje</button></div>
+        <label class="chk-inline"><input type="checkbox" id="dRateio"> Ratear matriz/gerais pela venda</label>
+      </div>
+    </div>
+    <div id="dAvisos"></div>
+    <div class="grid kpis" id="kpiDre"></div>
+    <div class="card mt tight"><table class="vtbl dre" id="dreTbl"></table></div>
+    <div class="grid two mt">
+      <div class="card"><h3>Quando a loja se paga</h3><div class="legend-row"><span><span class="sw bg-s1"></span>Margem de contribuição acumulada</span><span><span class="sw sw-p"></span>Gastos fixos + outras + empréstimos do mês</span></div><div id="dPe"></div><div class="sub mt6" id="dPeNote"></div></div>
+      <div class="card"><h3>Markup e preço</h3><div id="dMk"></div></div>
+    </div>
+    <div class="note" id="dNote"></div>
   </section>
 
   <!-- TITULOS -->
@@ -452,17 +492,18 @@ function demoSeed(){
   }
   const cp=[], forn={CARNES:['FRIGORIFICO SERRA AZUL','CARNES VALE VERDE','FRIGOMAX ALIMENTOS'],FRANGO:['AVICOLA BOA VISTA'],BEBIDAS:['DISTRIBUIDORA RIO CLARO'],
     CARVAO:['CARVOARIA BOA BRASA'],QUEIJO:['LATICINIOS MONTE CLARO'],EMBALAGEM:['EMBALA FACIL'],LINGUICA:['EMBUTIDOS SAO JORGE']};
-  const add=(d,f,val,nat,forma)=>cp.push([ymd_(d),f,String(1000+cp.length),Math.round(val*100)/100,nat,forma,'FILIAL CORONEL',ymd_(new Date(d.getTime()-21*864e5)),'Aberto']);
-  for(let mm=m; mm<=m+1; mm++){
-    const nd=new Date(y,mm+1,0).getDate(), lim=mm===m?nd:4;
+  const emps=['FILIAL CORONEL','FILIAL CORONEL','FILIAL CORREAS','FILIAL BINGEN','MATRIZ'];
+  const add=(d,f,val,nat,forma)=>cp.push([ymd_(d),f,String(1000+cp.length),Math.round(val*100)/100,nat,forma,emps[cp.length%emps.length],ymd_(new Date(d.getTime()-21*864e5)),'Aberto']);
+  for(let mm=m-1; mm<=m+1; mm++){
+    const nd=new Date(y,mm+1,0).getDate(), lim=mm<=m?nd:4;
     [['ALUGUEL + IPTU','IMOBILIARIA CENTRO',10,9800],['ALUGUEL + IPTU','IMOBILIARIA SERRA',10,7600],['EMPRESTIMOS','BANCO EXEMPLO',5,6400],['SISTEMA','SISTEMA DE GESTAO',15,890],
      ['CONTADOR','ESCRITORIO CONTABIL',20,2300],['INTERNET','PROVEDOR NET',12,420],['ENERGIA','CONCESSIONARIA LUZ',18,5200],['SEGUROS','SEGURADORA BRASIL',25,760]]
       .forEach(([nat,f,dia,v])=>{ if(dia<=lim) add(new Date(y,mm,dia),f,v,nat,'BOLETO'); });
     for(let dia=1; dia<=lim; dia++){
       const d=new Date(y,mm,dia); if(d.getDay()===0) continue;
-      const n=1+Math.floor(rnd()*4);
+      const n=1+Math.floor(rnd()*2);
       for(let k=0;k<n;k++){ const nats=Object.keys(forn), nat=rnd()<0.55?'CARNES':nats[Math.floor(rnd()*nats.length)], fs=forn[nat];
-        add(d,fs[Math.floor(rnd()*fs.length)],(nat==='CARNES'?2500+rnd()*6500:300+rnd()*1800),nat,rnd()<0.8?'BOLETO':'PIX'); }
+        add(d,fs[Math.floor(rnd()*fs.length)],(nat==='CARNES'?2500+rnd()*3500:300+rnd()*1500),nat,rnd()<0.8?'BOLETO':'PIX'); }
       if(rnd()<0.25) add(d,'MANUTENCAO GERAL',150+rnd()*900,'MANUTENCAO EQUIPAMENTOS','PIX');
     }
   }
@@ -472,7 +513,7 @@ const G_FIXO = ['ALUGUEL + IPTU','EMPRESTIMOS','SALARIO','SISTEMA','JURIDICO','S
 const G_COMPRA = ['CARNES','FRANGO','BACON','LINGUICA','QUEIJO','PAO HAMBURGUER','PAO DE ALHO','MOLHO','ACOMPANHAMENTO','BATATA','BEBIDAS','CARVAO','ACESSORIOS','EMBALAGEM','ETIQUETA'];
 const GNAME = {F:'Gastos fixos',C:'Compras',O:'Outras despesas'};
 const GCOL = {F:'var(--gF)',C:'var(--gC)',O:'var(--gO)'};
-const DEF_CFG = {month:null,meta:55000,metas:{},reserva:0,fixExtra:0,saldoInicial:0,growth:0,taxa:0,grupos:{},estim:{}};
+const DEF_CFG = {month:null,meta:55000,metas:{},reserva:0,fixExtra:0,saldoInicial:0,growth:0,taxa:0,grupos:{},estim:{},rateio:true,lucroAlvo:10};
 const DOW = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
 const DOW_L = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
 const MES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
@@ -870,6 +911,129 @@ $('#pgGrp').onclick=e=>{ const b=e.target.closest('button[data-g]'); if(b){ PGG=
 $('#pgTbl').addEventListener('click',e=>{ const r=e.target.closest('tr[data-d]'); if(!r) return; const d=r.dataset.d, l=RECS.filter(x=>x.pay===d);
   openDrawer(`${DOW_L[dowOf(d)]}, ${dmyy(d)}`,`Pagamentos do dia: <b>${brl(l.reduce((a,x)=>a+x.val,0))}</b> · ${l.length} títulos`,itemsTable(l,false)); });
 
+/* ================= DRE gerencial (regime de caixa) =================
+   Receita = vendas pelo dia vendido (real importado; no modo "mês fechado" os dias futuros são projeção).
+   Despesas = títulos pelo dia em que são pagos. Linhas pela natureza de lançamento:
+   impostos sobre venda (IMPOSTO…) · CMV = grupo Compras · empréstimos = EMPRESTIMOS · fixos = grupo Fixos · outras = grupo Outras.
+   Por loja: título da filial entra 100%; matriz/sem filial/compras previstas/folha manual entram pela participação na venda (rateio). */
+let DMODO='proj', DLOJA='TODAS', DOPEN=new Set();
+const lojaDoTitulo = r => { const e=String(r.emp||'').toUpperCase().replace(/^FILIAL\s+/,'').trim(); return e&&e!=='MATRIZ'?e:null; };
+function dreLinha(r){ if(/IMPOSTO|SIMPLES|DAS\b/.test(r.nat)) return 'imp'; if(/EMPRESTIMO|FINANCIAMENTO|JUROS/.test(r.nat)) return 'fin'; return r.g==='C'?'cmv':r.g==='F'?'fix':'out'; }
+function vendaDia(d,loja){
+  const t=S.data.sales[d.slice(0,7)]; const real=t&&t[d]!=null;
+  if(loja==='TODAS'){ const x=M.sm.get(d); return {v:x.v,real:x.real}; }
+  const l=SL()[d]; if(real&&l&&l[loja]!=null) return {v:+l[loja],real:true};
+  const b=M.sm.base, g=1+(+S.cfg.growth||0)/100; if(!b) return {v:0,real:false};
+  const ds=monthDays(b).filter(x=>dowOf(x)===dowOf(d)&&SL()[x]&&SL()[x][loja]!=null);
+  return {v:ds.length?ds.reduce((a,x)=>a+(+SL()[x][loja]),0)/ds.length*g:0,real:false};
+}
+function dreCalc(m,loja,modo){
+  const today=M.today, dias=monthDays(m).filter(d=>modo!=='real'||d<=today);
+  const vd=dias.map(d=>({d,...vendaDia(d,loja)})).filter(x=>modo!=='real'||x.real);
+  const vb=vd.reduce((a,x)=>a+x.v,0), vReal=vd.filter(x=>x.real).reduce((a,x)=>a+x.v,0);
+  const tot=dias.reduce((a,d)=>a+vendaDia(d,'TODAS').v*(modo==='real'&&!vendaDia(d,'TODAS').real?0:1),0);
+  const share = loja==='TODAS'?1:(tot?vb/tot:0), rate=S.cfg.rateio!==false;
+  const L={imp:{},cmv:{},fix:{},out:{},fin:{}}, add=(k,n,v)=>{ L[k][n]=(L[k][n]||0)+v; };
+  RECS.forEach(r=>{ if(r.pay.slice(0,7)!==m || (modo==='real'&&r.pay>today)) return;
+    let f=1; if(loja!=='TODAS'){ const lj=lojaDoTitulo(r); f = lj ? (lj===loja?1:0) : (rate?share:0); }
+    if(f) add(dreLinha(r), r.nat+(r.prev?' (prevista)':''), r.val*f); });
+  const fx=(+S.cfg.fixExtra||0)*dias.filter(d=>dowOf(d)===5).length*(loja==='TODAS'?1:(rate?share:0)); if(fx) add('fix','FOLHA E FIXOS FORA DO ALTERDATA',fx);
+  const cartao=vb*(+S.cfg.taxa||0)/100; if(cartao) add('imp','TAXA DE CARTÃO ('+S.cfg.taxa+'%)',cartao);
+  const T=k=>Object.values(L[k]).reduce((a,v)=>a+v,0);
+  const R={m,loja,modo,vb,vReal,share,L,vd,nDias:dias.length,nReal:vd.filter(x=>x.real).length};
+  R.imp=T('imp'); R.rl=vb-R.imp; R.cmv=T('cmv'); R.mc=R.rl-R.cmv; R.fix=T('fix'); R.out=T('out'); R.op=R.mc-R.fix-R.out; R.fin=T('fin'); R.res=R.op-R.fin;
+  R.mcp=vb?R.mc/vb:0; R.custoFixo=R.fix+R.out+R.fin; R.pe=R.mcp>0?R.custoFixo/R.mcp:null; R.peOp=R.mcp>0?(R.fix+R.out)/R.mcp:null;
+  R.markup=R.cmv?vb/R.cmv:null; R.vazio=!vb&&!R.cmv&&!R.custoFixo;
+  return R;
+}
+function renderDre(){
+  const m=M.month, mn=monthLabel(m).split('/')[0], pm=prevMonth(m), lojas=lojasAll();
+  if(DLOJA!=='TODAS'&&!lojas.includes(DLOJA)) DLOJA='TODAS';
+  [...$('#dModo').children].forEach(b=>b.classList.toggle('on',b.dataset.m===DMODO));
+  $('#dRateio').checked=S.cfg.rateio!==false; $('#dRateio').disabled=DLOJA==='TODAS';
+  const R=dreCalc(m,DLOJA,DMODO), P=dreCalc(pm,DLOJA,'proj'), titP=RECS.some(r=>r.pay.slice(0,7)===pm), temP=P.vb>0&&titP;
+  const nome=DLOJA==='TODAS'?'todas as lojas':DLOJA.charAt(0)+DLOJA.slice(1).toLowerCase();
+  $('#dTitle').innerHTML=`DRE gerencial · ${monthLabel(m)} <span class="sub">· ${nome} · regime de caixa: vendas pelo dia vendido, despesas pelo dia pago${DMODO==='real'?` · só até ${dmy(M.today)}`:''}</span>`;
+  $('#dLojas').innerHTML=[['TODAS','👑','#151515','Todas as lojas'],...lojas.map(l=>[l,'🏪',lojaCor(l),l.charAt(0)+l.slice(1).toLowerCase()])].map(([k,ic,c,nm])=>{
+    const r=dreCalc(m,k,DMODO); return `<button data-l="${k}" class="${DLOJA===k?'on':''}"><span class="ic" style="background:${c}">${ic}</span><span>${esc(nm)}<small>resultado <span class="${r.res<0?'neg':'pos'}">${brl0(r.res)}</span></small></span></button>`; }).join('');
+  // ---- lacunas que mudam o resultado ----
+  const av=[], ph={}; S.data.cp.forEach(r=>{ const n=r[4]||''; if(+r[3]<=1 && r[0].slice(0,7)===m && !(+S.cfg.estim[n])) ph[n]=(ph[n]||0)+1; });
+  if(Object.keys(ph).length) av.push(`Contas que o Alterdata trouxe com R$ 0,01 e ainda estão <b>fora</b> da DRE: ${Object.keys(ph).sort().join(', ')}. Preencha o valor estimado em ⚙️ Ajustes.`);
+  if(!(+S.cfg.fixExtra) && Object.entries(R.L.fix).filter(([k])=>/SALARIO|FOLHA/.test(k)).reduce((a,[,v])=>a+v,0) < R.vb*0.05) av.push('A folha de pagamento quase não aparece nos títulos. Se ela é paga por fora do Alterdata, informe o valor semanal em ⚙️ Ajustes → "Gastos fixos que não estão no Alterdata".');
+  if(!(+S.cfg.taxa)) av.push('Taxa de cartão está em 0%. Informe a taxa média em ⚙️ Ajustes para a margem de contribuição ficar real.');
+  if(!titP) av.push(`Sem títulos de ${monthLabel(pm)} no arquivo importado (o Alterdata exporta só os títulos em aberto), por isso a coluna de ${monthLabel(pm).split('/')[0]} fica sem comparação.`);
+  if(DMODO==='proj' && R.nReal<R.nDias) av.push(`Vendas: ${R.nReal} de ${R.nDias} dias são reais; o restante é projeção pela média do mesmo dia da semana de ${M.sm.base?monthLabel(M.sm.base):'—'}.`);
+  $('#dAvisos').innerHTML = av.length?`<div class="dq"><b>O que ainda falta para a DRE ficar completa</b><ul>${av.map(t=>`<li>${t}</li>`).join('')}</ul></div>`:'';
+  // ---- indicadores ----
+  const vb=R.vb||1, dPE=diaPe(R);
+  $('#kpiDre').innerHTML=
+    kpi('Receita bruta', brl0(R.vb), P.vb?`${monthLabel(pm).slice(0,3)}: ${brl0(P.vb)} <span class="${varCls(P.vb?R.vb/P.vb-1:null)}">${varTxt(P.vb?R.vb/P.vb-1:null)}</span>`:'sem mês anterior')+
+    kpi('Margem de contribuição', pct(R.mcp), `${brl0(R.mc)} · cada R$ 100 vendidos deixam R$ ${(R.mcp*100).toLocaleString('pt-BR',{maximumFractionDigits:1})}`)+
+    kpi('Gastos fixos do mês', brl0(R.custoFixo), `fixos ${kfmt(R.fix)} · outras ${kfmt(R.out)} · empréstimos ${kfmt(R.fin)}`)+
+    kpi('Ponto de equilíbrio', R.pe==null?'—':brl0(R.pe), R.pe==null?'margem de contribuição negativa':(dPE?`a loja se paga no dia <b>${dmy(dPE)}</b>`:`não se paga no mês · faltam ${brl0(Math.max(0,R.pe-R.vb))} de venda`), R.pe!=null&&R.vb>=R.pe?'pos':'neg')+
+    kpi('Resultado', brl0(R.res), `margem líquida ${pct(R.vb?R.res/R.vb:0)} · markup ${R.markup?R.markup.toLocaleString('pt-BR',{maximumFractionDigits:2})+'×':'—'}`, R.res<0?'neg':'pos');
+  // ---- tabela DRE ----
+  const z=v=>Math.abs(v)<0.5?0:v, col=(v,base,ok=true)=>!ok?'<td class="r">—</td><td></td>':`<td class="r num">${v==null?'—':brl0(z(v))}</td><td class="r av">${v==null||!base||!z(v)?'':pct(z(v)/base)}</td>`;
+  const vr=(a,b)=>{ if(!temP) return '<td class="r">—</td><td class="r">—</td>'; const d=z(a-b); return `<td class="r num">${(d>0?'+':'')+brl0(d)}</td><td class="r num ${varCls(b?(a-b)/Math.abs(b):null)}">${b?varTxt((a-b)/Math.abs(b)):'—'}</td>`; };
+  const linha=(rot,a,b,cls='',neg=false,grp=null)=>{ const s=neg?-1:1; return `<tr class="${cls}${grp?' grp'+(DOPEN.has(grp)?' open':''):''}" ${grp?`data-g="${grp}"`:''}><td>${rot}</td>${col(a==null?null:s*a,R.vb)}${col(b==null?null:s*b,P.vb,temP)}${vr(s*a,s*(b||0))}</tr>`; };
+  const det=(k)=>{ if(!DOPEN.has(k)) return ''; const ns=[...new Set([...Object.keys(R.L[k]),...Object.keys(P.L[k])])].sort((x,y)=>(R.L[k][y]||0)-(R.L[k][x]||0));
+    return ns.map(n=>`<tr class="det"><td>${esc(n)}</td>${col(-(R.L[k][n]||0),R.vb)}${col(-(P.L[k][n]||0),P.vb,temP)}${vr(-(R.L[k][n]||0),-(P.L[k][n]||0))}</tr>`).join(''); };
+  const pmL=monthLabel(pm).split('/')[0];
+  $('#dreTbl').innerHTML=`<thead><tr><th>${DMODO==='real'?'Realizado até '+dmy(M.today):'Mês'}</th><th class="r">${mn}</th><th class="r">AV%</th><th class="r">${pmL}</th><th class="r">AV%</th><th class="r">Var. R$</th><th class="r">Var. %</th></tr></thead><tbody>`+
+    linha('Receita bruta de vendas',R.vb,P.vb,'tot')+
+    linha('(−) Impostos e taxas sobre a venda',R.imp,P.imp,'',true,'imp')+det('imp')+
+    linha('= Receita líquida',R.rl,P.rl,'tot')+
+    linha('(−) CMV — compras de mercadoria',R.cmv,P.cmv,'',true,'cmv')+det('cmv')+
+    linha('= Margem de contribuição',R.mc,P.mc,'tot')+
+    `<tr class="kpi-l"><td>margem de contribuição %</td><td class="r num">${pct(R.mcp)}</td><td></td><td class="r num">${temP?pct(P.mcp):'—'}</td><td></td><td class="r num">${temP?((R.mcp-P.mcp)*100>=0?'+':'')+((R.mcp-P.mcp)*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+' p.p.':'—'}</td><td></td></tr>`+
+    linha('(−) Gastos fixos',R.fix,P.fix,'',true,'fix')+det('fix')+
+    linha('(−) Outras despesas operacionais',R.out,P.out,'',true,'out')+det('out')+
+    linha('= Resultado operacional',R.op,P.op,'tot')+
+    linha('(−) Empréstimos (parcelas)',R.fin,P.fin,'',true,'fin')+det('fin')+
+    linha('= Resultado do mês',R.res,P.res,'tot res')+`</tbody>`;
+  // ---- quando a loja se paga ----
+  peChart($('#dPe'),R);
+  $('#dPeNote').innerHTML = R.pe==null ? 'A margem de contribuição está negativa: as compras e impostos já passam da venda, então nenhum volume de venda paga os fixos.'
+    : `Precisa vender <b>${brl0(R.pe)}</b> no mês para pagar fixos, outras despesas e empréstimos (${brl0(R.peOp)} sem os empréstimos). ${dPE?`A margem acumulada cobre tudo em <b>${DOW_L[dowOf(dPE)]} ${dmy(dPE)}</b>; daí em diante é lucro.`:`No mês ${DMODO==='real'?'até hoje':''} isso não acontece.`} Margem de segurança: <b class="${R.vb>=R.pe?'pos':'neg'}">${pct(R.vb?(R.vb-R.pe)/R.vb:0)}</b>.`;
+  // ---- markup ----
+  const alvo=+S.cfg.lucroAlvo||0, pImp=R.imp/vb, pFix=R.custoFixo/vb, cmvMax=1-pImp-pFix-alvo/100, mkNec=cmvMax>0?1/cmvMax:null;
+  $('#dMk').innerHTML=`<div class="mk">
+    <span>Markup realizado (venda ÷ compras)</span><b>${R.markup?R.markup.toLocaleString('pt-BR',{maximumFractionDigits:2})+'×':'—'}</b>
+    <span>CMV realizado (compras ÷ venda)</span><b>${pct(R.cmv/vb)}</b>
+    <i class="hr"></i>
+    <span>Impostos e taxas sobre a venda</span><b>${pct(pImp)}</b>
+    <span>Gastos fixos + outras + empréstimos</span><b>${pct(pFix)}</b>
+    <span>Lucro desejado <input id="dAlvo" class="num" type="number" step="1" value="${alvo}"> %</span><b>${pct(alvo/100)}</b>
+    <i class="hr"></i>
+    <span>CMV máximo para atingir o lucro</span><b class="${R.cmv/vb>cmvMax?'neg':'pos'}">${cmvMax>0?pct(cmvMax):'—'}</b>
+    <span>Markup mínimo necessário</span><b class="${R.markup&&mkNec&&R.markup<mkNec?'neg':'pos'}">${mkNec?mkNec.toLocaleString('pt-BR',{maximumFractionDigits:2})+'×':'impossível com esses fixos'}</b>
+  </div><div class="sub mt8">${mkNec&&R.markup?(R.markup>=mkNec?`O markup atual (${R.markup.toLocaleString('pt-BR',{maximumFractionDigits:2})}×) cobre fixos, impostos e o lucro de ${alvo}%.`:`Para ter ${alvo}% de lucro com esses fixos, cada R$ 1 de compra precisa virar R$ ${mkNec.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} de venda (hoje vira R$ ${R.markup.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}).`):''} Markup aqui é pela compra paga no mês, não pelo custo de cada produto.</div>`;
+  $('#dNote').innerHTML=`<b>Como ler:</b> DRE gerencial em regime de caixa. CMV = compras pagas no mês (sem controle de estoque, o mês que compra mais aparece com CMV maior). Impostos = naturezas de imposto (Simples) + taxa de cartão dos Ajustes. Clique numa linha com ▸ para abrir as naturezas. ${DLOJA!=='TODAS'?`Loja ${nome}: títulos da filial entram inteiros; matriz, gerais, compras previstas e folha manual ${S.cfg.rateio!==false?`entram pela participação da loja na venda (${pct(R.share)})`:'não entram (rateio desligado)'}.`:''}`;
+}
+function diaPe(R){ if(!(R.mcp>0)) return null; let a=0; for(const x of R.vd){ a+=x.v*R.mcp; if(a>=R.custoFixo) return x.d; } return null; }
+function peChart(el,R){
+  const days=monthDays(R.m), W=960,H=260,pl=62,pr=14,pt=14,pb=30, n=days.length, byD={}; R.vd.forEach(x=>byD[x.d]=x);
+  let a=0; const A=days.map(d=>{ const x=byD[d]; if(x) a+=x.v*R.mcp; return x?{v:a,real:x.real}:null; });
+  const max=niceMax(Math.max(1,R.custoFixo,...A.filter(Boolean).map(x=>x.v))), iw=W-pl-pr, ih=H-pt-pb, X=i=>pl+(n>1?i/(n-1)*iw:iw/2), Y=v=>pt+ih-(Math.max(0,v)/max)*ih;
+  let s=`<svg viewBox="0 0 ${W} ${H}" width="100%">`;
+  for(let i=0;i<=4;i++){ const v=max*i/4, yy=Y(v); s+=`<line x1="${pl}" x2="${W-pr}" y1="${yy}" y2="${yy}" stroke="${i?'var(--grid)':'var(--axis)'}"/><text x="${pl-6}" y="${yy+4}" text-anchor="end" font-size="11" fill="var(--ink3)">${kfmt(v)}</text>`; }
+  days.forEach((d,i)=>{ if(i%2===0||i===n-1) s+=`<text x="${X(i)}" y="${H-10}" text-anchor="middle" font-size="11" fill="var(--ink2)">${d.slice(8)}</text>`; });
+  s+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(R.custoFixo)}" y2="${Y(R.custoFixo)}" stroke="var(--s2)" stroke-width="2.5"/><text x="${W-pr}" y="${Y(R.custoFixo)-6}" text-anchor="end" font-size="12" font-weight="700" fill="var(--out)">fixos do mês ${kfmt(R.custoFixo)}</text>`;
+  const pts=A.map((x,i)=>x?{i,...x}:null).filter(Boolean), lr=pts.filter(p=>p.real).pop();
+  const pl_=arr=>arr.map(p=>X(p.i).toFixed(1)+','+Y(p.v).toFixed(1)).join(' ');
+  const pr_=pts.filter(p=>p.real), pp=pts.filter(p=>!p.real); if(lr&&pp.length) pp.unshift(lr);
+  if(pr_.length) s+=`<polyline points="${pl_(pr_)}" fill="none" stroke="var(--s1)" stroke-width="2.5"/>`;
+  if(pp.length) s+=`<polyline points="${pl_(pp)}" fill="none" stroke="var(--vproj)" stroke-width="2.5" stroke-dasharray="6 4"/>`;
+  const dp=diaPe(R); if(dp){ const i=days.indexOf(dp); s+=`<circle cx="${X(i)}" cy="${Y(R.custoFixo)}" r="6" fill="var(--s1)" stroke="#fff" stroke-width="2"/><text x="${X(i)}" y="${Y(R.custoFixo)+20}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--in)">se paga ${dmy(dp)}</text>`; }
+  const cw=iw/Math.max(1,n-1); days.forEach((d,i)=>{ const x=A[i]; s+=`<rect x="${X(i)-cw/2}" y="${pt}" width="${cw}" height="${ih}" fill="transparent" data-tip="<b>${DOW_L[dowOf(d)]} ${dmy(d)}</b><br>${x?`Margem acumulada: ${brl0(x.v)} ${x.real?'(real)':'(projeção)'}<br>Falta para pagar os fixos: ${brl0(Math.max(0,R.custoFixo-x.v))}`:'sem venda considerada'}"/>`; });
+  el.innerHTML=s+'</svg>';
+}
+$('#dModo').onclick=e=>{ const b=e.target.closest('button[data-m]'); if(b){ DMODO=b.dataset.m; renderDre(); } };
+$('#dLojas').onclick=e=>{ const b=e.target.closest('button[data-l]'); if(b){ DLOJA=b.dataset.l; renderDre(); } };
+$('#dRateio').onchange=e=>{ S.cfg.rateio=e.target.checked; commit(); };
+$('#dreTbl').addEventListener('click',e=>{ const r=e.target.closest('tr[data-g]'); if(!r) return; const g=r.dataset.g; DOPEN.has(g)?DOPEN.delete(g):DOPEN.add(g); renderDre(); });
+document.addEventListener('change',e=>{ if(e.target.id==='dAlvo'){ S.cfg.lucroAlvo=+e.target.value||0; commit(); } });
+
 /* ================= TÍTULOS ================= */
 let sortK='pay', sortDir=1;
 function fillFilters(){
@@ -1246,7 +1410,7 @@ function refresh(){
   const ms=[...new Set([...Object.keys(cnt),...Object.keys(S.data.sales).filter(m=>Object.keys(S.data.sales[m]).length)])].sort();
   if(!S.cfg.month||!ms.includes(S.cfg.month)) S.cfg.month=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0]?.[0]||ymd(new Date()).slice(0,7);
   renderMesBar(cnt);
-  buildRecs(); compute(); renderAgenda(); renderMes(); renderVendas(); renderPag(); fillFilters(); renderTitulos(); renderConfig();
+  buildRecs(); compute(); renderAgenda(); renderMes(); renderVendas(); renderPag(); renderDre(); fillFilters(); renderTitulos(); renderConfig();
 }
 function commit(dataChanged){ S.savedAt=Date.now(); saveLocal(); refresh(); cloudQueue(dataChanged?'data':'cfg'); }
 function renderMesBar(cnt){

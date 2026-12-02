@@ -431,5 +431,9 @@ sem ler nem gravar no Firebase — igual ao RH.
   vendas realizadas + projeção, pagamentos, resultado e a curva acumulada de vendas × pagamentos.
 - **Pagamentos:** pelo dia em que são pagos, dia a dia, por semana (sáb→sex) e próximos 30 dias,
   com filtro fixos/compras/outras, naturezas e fornecedores.
+- **DRE:** DRE gerencial em regime de caixa (vendas pelo dia vendido, títulos pelo dia pago) por loja ou total —
+  receita bruta, impostos e taxa de cartão, CMV (compras), margem de contribuição, gastos fixos, outras despesas,
+  resultado operacional, empréstimos e resultado; ponto de equilíbrio e o dia em que a loja se paga; markup realizado
+  × markup mínimo para o lucro desejado. Matriz/gerais rateados pela venda da loja (pode desligar).
 - **Títulos e Ajustes:** importação do .xls de contas a pagar, grupos (fixo, compra, outra),
   valores estimados e metas.
