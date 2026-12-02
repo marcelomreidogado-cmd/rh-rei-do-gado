@@ -417,6 +417,8 @@ Nenhum arquivo do funcionário ou contracheque sai do navegador: a leitura
 
 Página separada do RH (`public/contas-a-pagar.html`), com o mesmo login (ID e senha do RH, perfil total).
 Os dados ficam em `rh_config/contas_pagar_rei` e não há nenhum dado real no arquivo.
+Na versão de teste (prévia do ramo `teste`) e com `?demo` local, abre sem login, com dados fictícios na memória,
+sem ler nem gravar no Firebase — igual ao RH.
 
 - **Agenda:** uma semana por vez, com as vendas que pagam a semana (sex→qui), as despesas (sáb→sex),
   o resultado, o teto de compras (meta − fixos − outras) e o caixa dia a dia. Embaixo, a visão do mês.
