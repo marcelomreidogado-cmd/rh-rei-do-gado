@@ -1,5 +1,5 @@
 // REGRAS PUBLICADAS NO FIRESTORE DO PROJETO motoboy-ddefa (arquivo inteiro, como está no console).
-// Publicado pelo GitHub Actions (workflow "Publicar regras do Firestore", manual).
+// Publicado em 02/12/2026 pelo console (o workflow manual "Publicar regras do Firestore" precisa do papel Firebase Rules Admin).
 // Parte do RH: igual ao que estava no console em 02/12/2026. Parte do Gerador de Escala 5x2: firestore.rules.escala.
 rules_version = '2';
 service cloud.firestore {

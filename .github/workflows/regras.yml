@@ -1,11 +1,10 @@
 name: Publicar regras do Firestore
 
-# Publica o arquivo firestore.rules (inteiro: RH + Gerador de Escala 5x2) no projeto motoboy-ddefa
-# quando ele muda no main, ou à mão (Actions → Publicar regras do Firestore → Run workflow).
+# Publica o arquivo firestore.rules (inteiro: RH + Gerador de Escala 5x2) no projeto motoboy-ddefa, à mão
+# (Actions → Publicar regras do Firestore → Run workflow). Em 02/12/2026 a conta de serviço do deploy NÃO tinha
+# permissão de regras (403 em firebaserules.googleapis.com) — as regras foram publicadas pelo console.
+# Para funcionar: no Google Cloud (IAM) dar à conta de serviço do deploy o papel "Firebase Rules Admin".
 on:
-  push:
-    branches: [main]
-    paths: [firestore.rules]
   workflow_dispatch: {}
 
 jobs:
