@@ -435,5 +435,8 @@ sem ler nem gravar no Firebase — igual ao RH.
   receita bruta, impostos e taxa de cartão, CMV (compras), margem de contribuição, gastos fixos, outras despesas,
   resultado operacional, empréstimos e resultado; ponto de equilíbrio e o dia em que a loja se paga; markup realizado
   × markup mínimo para o lucro desejado. Matriz/gerais rateados pela venda da loja (pode desligar).
+  CMV pela compra efetiva do sistema de Compras/Estoque (nota + transferência recebida − enviada, só leitura de
+  `compras_gerencial_v3/operations`) ou pelas compras pagas (títulos); quadro "Operação das lojas" com perdas × meta,
+  inventário, transferências e produção ao lado da margem e do resultado de cada loja.
 - **Títulos e Ajustes:** importação do .xls de contas a pagar, grupos (fixo, compra, outra),
   valores estimados e metas.

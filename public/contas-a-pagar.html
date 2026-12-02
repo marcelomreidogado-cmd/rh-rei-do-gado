@@ -381,12 +381,14 @@ tfoot td{font-weight:800;border-top:2px solid var(--line)}
       <div class="lojas" id="dLojas"></div>
       <div class="vbar-r">
         <div class="seg" id="dModo"><button data-m="proj" class="on">Mês fechado (real + projeção)</button><button data-m="real">Só o realizado até hoje</button></div>
+        <div class="seg" id="dCmv" title="De onde vem o custo da mercadoria"><button data-c="estoque">CMV: compra efetiva (Estoque)</button><button data-c="titulos">CMV: compras pagas (títulos)</button></div>
         <label class="chk-inline"><input type="checkbox" id="dRateio"> Ratear matriz/gerais pela venda</label>
       </div>
     </div>
     <div id="dAvisos"></div>
     <div class="grid kpis" id="kpiDre"></div>
     <div class="card mt tight"><table class="vtbl dre" id="dreTbl"></table></div>
+    <div class="card mt tight"><h3 class="h3-pad">Operação das lojas <span class="sub" id="dOpSub"></span></h3><table class="vtbl" id="dOpTbl"></table></div>
     <div class="grid two mt">
       <div class="card"><h3>Quando a loja se paga</h3><div class="legend-row"><span><span class="sw bg-s1"></span>Margem de contribuição acumulada</span><span><span class="sw sw-p"></span>Gastos fixos + outras + empréstimos do mês</span></div><div id="dPe"></div><div class="sub mt6" id="dPeNote"></div></div>
       <div class="card"><h3>Markup e preço</h3><div id="dMk"></div></div>
@@ -911,12 +913,66 @@ $('#pgGrp').onclick=e=>{ const b=e.target.closest('button[data-g]'); if(b){ PGG=
 $('#pgTbl').addEventListener('click',e=>{ const r=e.target.closest('tr[data-d]'); if(!r) return; const d=r.dataset.d, l=RECS.filter(x=>x.pay===d);
   openDrawer(`${DOW_L[dowOf(d)]}, ${dmyy(d)}`,`Pagamentos do dia: <b>${brl(l.reduce((a,x)=>a+x.val,0))}</b> · ${l.length} títulos`,itemsTable(l,false)); });
 
+/* ================= ESTOQUE (sistema Compras Rei do Gado) — SÓ LEITURA =================
+   Realtime Database compras_gerencial_v3: operations/<loja 001|002|003>/<AAAA-MM>/rows = [dia,código,operação,qtd,preço,valor,doc,calculada],
+   operationNames (nomes extras) e core/settings/lossTargets (meta de perda por loja, em %). Mesmas regras de soma da aba Operações:
+   compra efetiva = compra com nota (sem devolução) + transferência recebida (000134) − transferência enviada (000135). */
+const EST_DB='https://motoboy-ddefa-default-rtdb.firebaseio.com/compras_gerencial_v3', EST_LOJA={'001':'CORONEL','002':'CORREAS','003':'BINGEN'};
+const EST={meses:{},status:{},metas:{},nomes:null,erro:''};
+const estNorm=t=>String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+function estCategoria(c,nome){ const n=estNorm(nome);
+  if(['000044','000058','000076','000096','000108','000109','000110','000111','000113','000125','000126','000151','000152','000153'].includes(c)||/limpeza|sangue|liquido|estragado|vencido|perda/.test(n)) return 'loss';
+  if(['000094','000097'].includes(c)||/ajusteinventario/.test(n)) return 'inventory';
+  if(['000006','000140','000141','000142','000143','000144'].includes(c)||/compra|devolucao|produtosemnota/.test(n)) return 'entry';
+  if(['000134','000135'].includes(c)||/transfer/.test(n)) return 'transfer';
+  if(['000042','000071','000080','000081','000083','000088','000115','000119','000120','000131','000132','000137','000138','000150','000154','000156','000158','000159','000160'].includes(c)||/producao|subproduto|hamburguer|burger|evento|gordura/.test(n)) return 'production';
+  if(['000003','000019','000116'].includes(c)||/venda/.test(n)) return 'sale';
+  return 'other'; }
+const EST_NOMES={'000006':'DEVOLUÇÃO DE MERCADORIA'};
+function estSomar(rows,mes){ /* → {dia:{sale,entry,tin,tout,loss,invIn,invOut,prod}} */
+  const out={};
+  (rows||[]).forEach(r=>{ const [dia,,op,,,valor]=r, v=Math.abs(+valor||0), nome=(EST.nomes&&EST.nomes[op])||EST_NOMES[op]||'', cat=estCategoria(op,nome), d=mes+'-'+String(dia).padStart(2,'0');
+    const t=out[d]||(out[d]={sale:0,entry:0,tin:0,tout:0,loss:0,invIn:0,invOut:0,prod:0});
+    if(cat==='sale') t.sale+=v; else if(cat==='entry'){ if(!/devolu/i.test(nome)&&op!=='000006') t.entry+=v; }
+    else if(cat==='loss') t.loss+=v; else if(op==='000097') t.invIn+=v; else if(op==='000094') t.invOut+=v;
+    else if(op==='000134') t.tin+=v; else if(op==='000135') t.tout+=v; else if(cat==='production') t.prod+=v; });
+  return out; }
+async function estCarregar(meses){
+  const falta=meses.filter(m=>!EST.status[m]); if(!falta.length) return;
+  falta.forEach(m=>EST.status[m]='carregando');
+  if(DEMO){ falta.forEach(m=>{ EST.meses[m]=estDemo(m); EST.status[m]='ok'; }); return; }
+  try{
+    const t=await token(), get=async p=>{ const r=await fetch(`${EST_DB}/${p}.json?auth=${t}`); if(!r.ok) throw new Error(r.status===401||r.status===403?'sem permissão para ler o sistema de Compras':'HTTP '+r.status); return r.json(); };
+    if(!EST.nomes){ EST.nomes=await get('operationNames').catch(()=>({}))||{}; const lt=await get('core/settings/lossTargets').catch(()=>null); EST.metas=lt||{}; }
+    for(const m of falta){ const lojas={};
+      for(const [id,nome] of Object.entries(EST_LOJA)){ const b=await get(`operations/${id}/${m}/rows`); if(b) lojas[nome]=estSomar(Array.isArray(b)?b:Object.values(b),m); }
+      EST.meses[m]=lojas; EST.status[m]=Object.keys(lojas).length?'ok':'vazio'; }
+    EST.erro='';
+  }catch(e){ falta.forEach(m=>EST.status[m]='erro'); EST.erro=e.message; }
+}
+function estDemo(m){ /* movimentações fictícias a partir das vendas fictícias */
+  const lojas={}; let x=+m.replace('-','');
+  const rnd=()=>{ x=(x*1103515245+12345)%2147483648; return x/2147483648; };
+  ['CORONEL','CORREAS','BINGEN'].forEach((l,i)=>{ const dias={};
+    monthDays(m).forEach(d=>{ const v=(SL()[d]&&SL()[d][l])||0; if(!v) return;
+      dias[d]={sale:v*0.97,entry:v*(i===0?0.62:0.34)*(0.8+rnd()*0.4),tin:i?v*0.14:0,tout:i?0:v*0.2,loss:v*(0.012+rnd()*0.016),invIn:v*0.01*rnd(),invOut:v*0.012*rnd(),prod:v*0.1}; });
+    lojas[l]=dias; });
+  return lojas; }
+function estTotais(m,loja,ate){ /* soma por loja (ou todas) até a data */
+  const L=EST.meses[m]; if(!L) return null;
+  const t={sale:0,entry:0,tin:0,tout:0,loss:0,invIn:0,invOut:0,prod:0,dias:0,ultimo:''};
+  Object.entries(L).forEach(([l,dias])=>{ if(loja!=='TODAS'&&l!==loja) return;
+    Object.entries(dias).forEach(([d,v])=>{ if(ate&&d>ate) return; Object.keys(v).forEach(k=>t[k]+=v[k]); if(d>t.ultimo) t.ultimo=d; }); });
+  t.efetiva=t.entry+t.tin-t.tout; t.invNet=t.invIn-t.invOut; t.dias=new Set(Object.values(L).flatMap(o=>Object.keys(o)).filter(d=>!ate||d<=ate)).size;
+  return t; }
+const estMeta=l=>{ const id=Object.keys(EST_LOJA).find(k=>EST_LOJA[k]===l); const v=+((EST.metas||{})[id]); return v>0&&v<50?v/100:0.025; };
+
 /* ================= DRE gerencial (regime de caixa) =================
    Receita = vendas pelo dia vendido (real importado; no modo "mês fechado" os dias futuros são projeção).
    Despesas = títulos pelo dia em que são pagos. Linhas pela natureza de lançamento:
    impostos sobre venda (IMPOSTO…) · CMV = grupo Compras · empréstimos = EMPRESTIMOS · fixos = grupo Fixos · outras = grupo Outras.
    Por loja: título da filial entra 100%; matriz/sem filial/compras previstas/folha manual entram pela participação na venda (rateio). */
-let DMODO='proj', DLOJA='TODAS', DOPEN=new Set();
+let DMODO='proj', DLOJA='TODAS', DOPEN=new Set(), DCMV='estoque';
 const lojaDoTitulo = r => { const e=String(r.emp||'').toUpperCase().replace(/^FILIAL\s+/,'').trim(); return e&&e!=='MATRIZ'?e:null; };
 function dreLinha(r){ if(/IMPOSTO|SIMPLES|DAS\b/.test(r.nat)) return 'imp'; if(/EMPRESTIMO|FINANCIAMENTO|JUROS/.test(r.nat)) return 'fin'; return r.g==='C'?'cmv':r.g==='F'?'fix':'out'; }
 function vendaDia(d,loja){
@@ -934,13 +990,16 @@ function dreCalc(m,loja,modo){
   const tot=dias.reduce((a,d)=>a+vendaDia(d,'TODAS').v*(modo==='real'&&!vendaDia(d,'TODAS').real?0:1),0);
   const share = loja==='TODAS'?1:(tot?vb/tot:0), rate=S.cfg.rateio!==false;
   const L={imp:{},cmv:{},fix:{},out:{},fin:{}}, add=(k,n,v)=>{ L[k][n]=(L[k][n]||0)+v; };
+  const est = DCMV==='estoque' && EST.status[m]==='ok' ? estTotais(m,loja,modo==='real'?today:null) : null;
   RECS.forEach(r=>{ if(r.pay.slice(0,7)!==m || (modo==='real'&&r.pay>today)) return;
+    if(est && r.g==='C') return; /* CMV vem do Estoque: as compras dos títulos não entram de novo */
     let f=1; if(loja!=='TODAS'){ const lj=lojaDoTitulo(r); f = lj ? (lj===loja?1:0) : (rate?share:0); }
     if(f) add(dreLinha(r), r.nat+(r.prev?' (prevista)':''), r.val*f); });
   const fx=(+S.cfg.fixExtra||0)*dias.filter(d=>dowOf(d)===5).length*(loja==='TODAS'?1:(rate?share:0)); if(fx) add('fix','FOLHA E FIXOS FORA DO ALTERDATA',fx);
   const cartao=vb*(+S.cfg.taxa||0)/100; if(cartao) add('imp','TAXA DE CARTÃO ('+S.cfg.taxa+'%)',cartao);
+  if(est){ add('cmv','Compra com nota',est.entry); if(est.tin) add('cmv','Transferência recebida',est.tin); if(est.tout) add('cmv','Transferência enviada (sai do custo da loja)',-est.tout); }
   const T=k=>Object.values(L[k]).reduce((a,v)=>a+v,0);
-  const R={m,loja,modo,vb,vReal,share,L,vd,nDias:dias.length,nReal:vd.filter(x=>x.real).length};
+  const R={m,loja,modo,vb,vReal,share,L,vd,est,cmvFonte:est?'estoque':'titulos',nDias:dias.length,nReal:vd.filter(x=>x.real).length};
   R.imp=T('imp'); R.rl=vb-R.imp; R.cmv=T('cmv'); R.mc=R.rl-R.cmv; R.fix=T('fix'); R.out=T('out'); R.op=R.mc-R.fix-R.out; R.fin=T('fin'); R.res=R.op-R.fin;
   R.mcp=vb?R.mc/vb:0; R.custoFixo=R.fix+R.out+R.fin; R.pe=R.mcp>0?R.custoFixo/R.mcp:null; R.peOp=R.mcp>0?(R.fix+R.out)/R.mcp:null;
   R.markup=R.cmv?vb/R.cmv:null; R.vazio=!vb&&!R.cmv&&!R.custoFixo;
@@ -951,6 +1010,8 @@ function renderDre(){
   if(DLOJA!=='TODAS'&&!lojas.includes(DLOJA)) DLOJA='TODAS';
   [...$('#dModo').children].forEach(b=>b.classList.toggle('on',b.dataset.m===DMODO));
   $('#dRateio').checked=S.cfg.rateio!==false; $('#dRateio').disabled=DLOJA==='TODAS';
+  [...$('#dCmv').children].forEach(b=>b.classList.toggle('on',b.dataset.c===DCMV));
+  if(DCMV==='estoque' && [m,pm].some(x=>!EST.status[x])) estCarregar([m,pm]).then(()=>{ if($('#t-dre').classList.contains('on')||DEMO) renderDre(); });
   const R=dreCalc(m,DLOJA,DMODO), P=dreCalc(pm,DLOJA,'proj'), titP=RECS.some(r=>r.pay.slice(0,7)===pm), temP=P.vb>0&&titP;
   const nome=DLOJA==='TODAS'?'todas as lojas':DLOJA.charAt(0)+DLOJA.slice(1).toLowerCase();
   $('#dTitle').innerHTML=`DRE gerencial · ${monthLabel(m)} <span class="sub">· ${nome} · regime de caixa: vendas pelo dia vendido, despesas pelo dia pago${DMODO==='real'?` · só até ${dmy(M.today)}`:''}</span>`;
@@ -961,6 +1022,11 @@ function renderDre(){
   if(Object.keys(ph).length) av.push(`Contas que o Alterdata trouxe com R$ 0,01 e ainda estão <b>fora</b> da DRE: ${Object.keys(ph).sort().join(', ')}. Preencha o valor estimado em ⚙️ Ajustes.`);
   if(!(+S.cfg.fixExtra) && Object.entries(R.L.fix).filter(([k])=>/SALARIO|FOLHA/.test(k)).reduce((a,[,v])=>a+v,0) < R.vb*0.05) av.push('A folha de pagamento quase não aparece nos títulos. Se ela é paga por fora do Alterdata, informe o valor semanal em ⚙️ Ajustes → "Gastos fixos que não estão no Alterdata".');
   if(!(+S.cfg.taxa)) av.push('Taxa de cartão está em 0%. Informe a taxa média em ⚙️ Ajustes para a margem de contribuição ficar real.');
+  if(DCMV==='estoque'){ const st=EST.status[m];
+    if(st==='carregando') av.push('Carregando compras, transferências e perdas do sistema de Compras/Estoque…');
+    else if(st==='erro') av.push(`Não foi possível ler o sistema de Compras/Estoque (${esc(EST.erro)}). O CMV voltou para as compras pagas (títulos).`);
+    else if(st==='vazio') av.push(`O sistema de Compras/Estoque não tem extrato de ${monthLabel(m)}. O CMV usa as compras pagas (títulos) até o extrato ser importado lá.`);
+    else if(R.est && R.est.ultimo && R.est.ultimo<monthDays(m).slice(-1)[0] && DMODO==='proj') av.push(`O extrato do Estoque vai até ${dmy(R.est.ultimo)}; a compra efetiva dos dias seguintes ainda não entrou, então o CMV do mês fechado está incompleto (compare com "Só o realizado até hoje").`); }
   if(!titP) av.push(`Sem títulos de ${monthLabel(pm)} no arquivo importado (o Alterdata exporta só os títulos em aberto), por isso a coluna de ${monthLabel(pm).split('/')[0]} fica sem comparação.`);
   if(DMODO==='proj' && R.nReal<R.nDias) av.push(`Vendas: ${R.nReal} de ${R.nDias} dias são reais; o restante é projeção pela média do mesmo dia da semana de ${M.sm.base?monthLabel(M.sm.base):'—'}.`);
   $('#dAvisos').innerHTML = av.length?`<div class="dq"><b>O que ainda falta para a DRE ficar completa</b><ul>${av.map(t=>`<li>${t}</li>`).join('')}</ul></div>`:'';
@@ -1007,8 +1073,23 @@ function renderDre(){
     <i class="hr"></i>
     <span>CMV máximo para atingir o lucro</span><b class="${R.cmv/vb>cmvMax?'neg':'pos'}">${cmvMax>0?pct(cmvMax):'—'}</b>
     <span>Markup mínimo necessário</span><b class="${R.markup&&mkNec&&R.markup<mkNec?'neg':'pos'}">${mkNec?mkNec.toLocaleString('pt-BR',{maximumFractionDigits:2})+'×':'impossível com esses fixos'}</b>
-  </div><div class="sub mt8">${mkNec&&R.markup?(R.markup>=mkNec?`O markup atual (${R.markup.toLocaleString('pt-BR',{maximumFractionDigits:2})}×) cobre fixos, impostos e o lucro de ${alvo}%.`:`Para ter ${alvo}% de lucro com esses fixos, cada R$ 1 de compra precisa virar R$ ${mkNec.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} de venda (hoje vira R$ ${R.markup.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}).`):''} Markup aqui é pela compra paga no mês, não pelo custo de cada produto.</div>`;
-  $('#dNote').innerHTML=`<b>Como ler:</b> DRE gerencial em regime de caixa. CMV = compras pagas no mês (sem controle de estoque, o mês que compra mais aparece com CMV maior). Impostos = naturezas de imposto (Simples) + taxa de cartão dos Ajustes. Clique numa linha com ▸ para abrir as naturezas. ${DLOJA!=='TODAS'?`Loja ${nome}: títulos da filial entram inteiros; matriz, gerais, compras previstas e folha manual ${S.cfg.rateio!==false?`entram pela participação da loja na venda (${pct(R.share)})`:'não entram (rateio desligado)'}.`:''}`;
+  </div><div class="sub mt8">${mkNec&&R.markup?(R.markup>=mkNec?`O markup atual (${R.markup.toLocaleString('pt-BR',{maximumFractionDigits:2})}×) cobre fixos, impostos e o lucro de ${alvo}%.`:`Para ter ${alvo}% de lucro com esses fixos, cada R$ 1 de compra precisa virar R$ ${mkNec.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} de venda (hoje vira R$ ${R.markup.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}).`):''} Markup aqui é pela ${R.cmvFonte==='estoque'?'compra efetiva do mês (Estoque)':'compra paga no mês (títulos)'}, não pelo custo de cada produto.</div>`;
+  renderDreOperacao(m,DMODO);
+  $('#dNote').innerHTML=`<b>Como ler:</b> DRE gerencial em regime de caixa. ${R.cmvFonte==='estoque'?'CMV = compra efetiva do sistema de Compras/Estoque (nota + transferência recebida − enviada, pela data do extrato); as compras dos títulos não entram de novo.':'CMV = compras pagas no mês pelos títulos (sem estoque, o mês que compra mais aparece com CMV maior).'} Impostos = naturezas de imposto (Simples) + taxa de cartão dos Ajustes. Clique numa linha com ▸ para abrir as naturezas. ${DLOJA!=='TODAS'?`Loja ${nome}: títulos da filial entram inteiros; matriz, gerais, compras previstas e folha manual ${S.cfg.rateio!==false?`entram pela participação da loja na venda (${pct(R.share)})`:'não entram (rateio desligado)'}.`:''}`;
+}
+function renderDreOperacao(m,modo){
+  const ate=modo==='real'?M.today:null, ok=EST.status[m]==='ok';
+  $('#dOpSub').textContent = ok ? `· ${monthLabel(m)} · sistema de Compras/Estoque${ate?' até '+dmy(ate):''} · clique na loja para a DRE dela` : `· ${EST.status[m]==='carregando'?'carregando…':'sem dados do sistema de Compras/Estoque neste mês'}`;
+  if(!ok){ $('#dOpTbl').innerHTML=''; return; }
+  const lojas=['CORONEL','CORREAS','BINGEN'], fx=v=>v?brl0(v):'—';
+  const row=(l,nome)=>{ const t=estTotais(m,l,ate), R=dreCalc(m,l,modo), meta=l==='TODAS'?null:estMeta(l), lp=t.sale?t.loss/t.sale:null;
+    return `<tr data-l="${l}" class="clicavel ${DLOJA===l?'today':''}"><td class="lb2">${l==='TODAS'?'<b>Total Rei do Gado</b>':`<span class="sw" style="background:${lojaCor(l)}"></span><b>${nome}</b>`}</td>
+      <td class="r num">${brl0(R.vb)}</td><td class="r num">${fx(t.sale)}</td><td class="r num"><b>${brl0(t.efetiva)}</b><div class="sub">nota ${kfmt(t.entry)}</div></td><td class="r num">${pct(R.vb?t.efetiva/R.vb:0)}</td>
+      <td class="r num">${fx(t.loss)}</td><td class="r num ${lp!=null&&meta!=null&&lp>meta?'neg':'pos'}">${lp==null?'—':(meta!=null?(lp>meta?'✗ ':'✓ '):'')+pct(lp)}${meta!=null?`<div class="sub">meta ${pct(meta)}</div>`:''}</td>
+      <td class="r num ${t.invNet<0?'neg':''}">${t.invNet?brl0(t.invNet):'—'}</td><td class="r num">${t.tin||t.tout?brl0(t.tin-t.tout):'—'}</td><td class="r num">${fx(t.prod)}</td>
+      <td class="r num"><b>${pct(R.mcp)}</b></td><td class="r num ${R.res<0?'neg':'pos'}"><b>${brl0(R.res)}</b></td></tr>`; };
+  $('#dOpTbl').innerHTML=`<thead><tr><th>Loja</th><th class="r">Vendas (quadro)</th><th class="r">Vendas (extrato)</th><th class="r">Compra efetiva</th><th class="r">Compra ÷ venda</th><th class="r">Perdas e limpeza</th><th class="r">% perda</th><th class="r">Saldo inventário</th><th class="r">Transf. líquida</th><th class="r">Produção</th><th class="r">Margem contrib.</th><th class="r">Resultado</th></tr></thead><tbody>`+
+    lojas.map(l=>row(l,l.charAt(0)+l.slice(1).toLowerCase())).join('')+`</tbody><tfoot>${row('TODAS','Total')}</tfoot>`;
 }
 function diaPe(R){ if(!(R.mcp>0)) return null; let a=0; for(const x of R.vd){ a+=x.v*R.mcp; if(a>=R.custoFixo) return x.d; } return null; }
 function peChart(el,R){
@@ -1028,6 +1109,8 @@ function peChart(el,R){
   const cw=iw/Math.max(1,n-1); days.forEach((d,i)=>{ const x=A[i]; s+=`<rect x="${X(i)-cw/2}" y="${pt}" width="${cw}" height="${ih}" fill="transparent" data-tip="<b>${DOW_L[dowOf(d)]} ${dmy(d)}</b><br>${x?`Margem acumulada: ${brl0(x.v)} ${x.real?'(real)':'(projeção)'}<br>Falta para pagar os fixos: ${brl0(Math.max(0,R.custoFixo-x.v))}`:'sem venda considerada'}"/>`; });
   el.innerHTML=s+'</svg>';
 }
+$('#dCmv').onclick=e=>{ const b=e.target.closest('button[data-c]'); if(b){ DCMV=b.dataset.c; renderDre(); } };
+$('#dOpTbl').addEventListener('click',e=>{ const r=e.target.closest('tr[data-l]'); if(r){ DLOJA=r.dataset.l; renderDre(); } });
 $('#dModo').onclick=e=>{ const b=e.target.closest('button[data-m]'); if(b){ DMODO=b.dataset.m; renderDre(); } };
 $('#dLojas').onclick=e=>{ const b=e.target.closest('button[data-l]'); if(b){ DLOJA=b.dataset.l; renderDre(); } };
 $('#dRateio').onchange=e=>{ S.cfg.rateio=e.target.checked; commit(); };
