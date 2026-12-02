@@ -440,3 +440,28 @@ sem ler nem gravar no Firebase — igual ao RH.
   inventário, transferências e produção ao lado da margem e do resultado de cada loja.
 - **Títulos e Ajustes:** importação do .xls de contas a pagar, grupos (fixo, compra, outra),
   valores estimados e metas.
+
+## Gerador de Escala 5x2 (`gerador-escala/`, site https://gerador-escala-5x2.web.app)
+Site **separado da folha** para gerentes de qualquer negócio (restaurante, hamburgueria…) montarem a escala 5x2.
+Mesmo projeto Firebase, mas login, telas e coleções próprios (`esc_usuarios`, `esc_unidades`, `esc_escalas`).
+- **Acesso:** administrador = ID `admin`, senha `admin` (a conta é criada no primeiro login). Em *Usuários* ele cria
+  o login de cada gerente (senha padrão `admin`) e marca as unidades que ele vê. Gerente vê e altera só as unidades
+  dele e pode criar unidade nova. A senha digitada ganha um complemento fixo antes de ir ao Firebase (que exige 6+).
+- **Jornada única:** 8h24 por dia (42h por semana) em todas as escalas. **Compensação** (Configurar): *na semana*
+  (cada semana fecha 42h) ou *no mês* (vale o total do mês). Horário por dia da pessoa (botão **Dias** na Equipe)
+  para compensar: dia mais longo / mais curto, máximo 10h.
+- **Unidade (Configurar):** horário de funcionamento por dia (dia fechado conta como folga), datas fechadas, almoço,
+  funções e **pares/grupos**.
+- **Equipe:** nome, função, par/grupo, Folga 1 e Folga 2 (dia fixo ou "Gira"), entrada e saída. O horário é
+  **sugerido pelo funcionamento** (em cada função: abertura, fechamento, intermediário; 8h24 + almoço; dia curto =
+  horário da loja) e muda sozinho quando o funcionamento muda, menos de quem foi ajustado à mão. "Sugerir horários"
+  refaz todos. Mudar a entrada recalcula a saída (8h24 + almoço).
+- **Escala:** gera o mês (2 folgas por semana; par/grupo nunca folga junto; cada função com alguém em todo dia
+  aberto; quem gira muda de dia; a semana que começou no mês anterior é copiada da escala anterior). Clique no dia
+  troca trabalho/folga; confere regras e horas (semana e mês). Copiar para WhatsApp e imprimir.
+- **Motor:** `gerador-escala/public/js/motor.js` (testes em `tests/gerador-motor.test.js`); telas em
+  `tests/gerador-telas.test.js` (390/1440 px, dados fictícios).
+- **Regras do Firestore:** `firestore.rules` é o arquivo inteiro publicado (RH + gerador); o workflow
+  *Publicar regras do Firestore* publica quando ele muda no `main`. `firestore.rules.escala` = só o bloco do gerador.
+- **Publicação:** junto com o RH (GitHub Actions). O passo `ferramentas/garantir-site-gerador.sh` cria o site se
+  ainda não existir. Na prévia do ramo `teste` abre em demonstração (admin/admin ou gerente/gerente).
