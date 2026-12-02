@@ -440,3 +440,23 @@ sem ler nem gravar no Firebase — igual ao RH.
   inventário, transferências e produção ao lado da margem e do resultado de cada loja.
 - **Títulos e Ajustes:** importação do .xls de contas a pagar, grupos (fixo, compra, outra),
   valores estimados e metas.
+
+## Gerador de Escala 5x2 (`gerador-escala/`, site https://gerador-escala-5x2.web.app)
+Site **separado da folha** para gerentes de qualquer negócio (restaurante, hamburgueria…) montarem a escala 5x2.
+Mesmo projeto Firebase, mas login, telas e coleções próprios (`esc_usuarios`, `esc_unidades`, `esc_escalas`).
+- **Acesso:** administrador = ID `marcelo` (no 1º acesso, "Primeiro acesso do administrador" cria a senha). Em
+  *Usuários* ele cria o login de cada gerente e marca as unidades que ele vê. Gerente vê e altera só as unidades
+  dele e pode criar unidade nova.
+- **Unidade (Configurar):** horário de funcionamento por dia (dia fechado conta como folga), datas fechadas,
+  jornada (automática 42h → 40h a partir de 15/12/2027, ou fixa), almoço, funções e **pares/grupos**.
+- **Equipe:** nome, função, par/grupo, Folga 1 e Folga 2 (dia fixo ou "Gira"), entrada e saída (↺ sugere a saída
+  que fecha a jornada: 8h24 + almoço com 42h), ativo.
+- **Escala:** gera o mês (2 folgas por semana; par/grupo nunca folga junto; cada função com alguém em todo dia
+  aberto; quem gira muda de dia; a semana que começou no mês anterior é copiada da escala anterior). Clique no dia
+  troca trabalho/folga; o quadro confere as regras e as horas por semana. Copiar para WhatsApp e imprimir.
+- **Motor:** `gerador-escala/public/js/motor.js` (testes em `tests/gerador-motor.test.js`); telas em
+  `tests/gerador-telas.test.js` (390/1440 px, dados fictícios).
+- **Regras do Firestore:** `firestore.rules.escala` — colar no console junto com as do RH (não substitui nada).
+- **Publicação:** junto com o RH (GitHub Actions). O passo `ferramentas/garantir-site-gerador.sh` cria o site se
+  ainda não existir. Na prévia do ramo `teste` abre em demonstração (admin/admin ou gerente/gerente, nada vai
+  para o banco).

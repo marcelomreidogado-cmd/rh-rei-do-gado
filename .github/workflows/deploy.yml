@@ -57,6 +57,11 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}'
+      - name: Garantir o site do Gerador de Escala 5x2
+        run: bash ferramentas/garantir-site-gerador.sh
       - name: Deploy to Firebase Hosting
         id: deploy
         uses: FirebaseExtended/action-hosting-deploy@v0
@@ -93,6 +98,11 @@ jobs:
           node-version: 22
       - name: Gerar dados fictícios da prévia
         run: node ferramentas/gerar-demo-seed.mjs
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}'
+      - name: Garantir o site do Gerador de Escala 5x2
+        run: bash ferramentas/garantir-site-gerador.sh
       - name: Publicar a versão de teste
         id: previa
         uses: FirebaseExtended/action-hosting-deploy@v0

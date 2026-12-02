@@ -1,0 +1,53 @@
+// ============================================================================
+// REGRAS DO GERADOR DE ESCALA 5x2 (site gerador-escala-5x2.web.app) — coleções esc_*.
+// Cole este bloco dentro do firestore.rules do projeto motoboy-ddefa, dentro de
+// `match /databases/{database}/documents { ... AQUI ... }`, junto com as regras do RH,
+// do Caixa e do Compras. NÃO apague nada que já existe.
+//
+// Quem é quem:
+//   - administrador: o ID "marcelo" (marcelo@escala.reidogado.app) ou quem tiver papel "admin" em esc_usuarios;
+//     vê e altera todas as unidades e cria os gerentes;
+//   - gerente: tem documento em esc_usuarios; vê e altera só as unidades em que o uid dele está em "membros";
+//     pode criar unidade nova (já entra como membro dela).
+// Nenhuma outra coleção do projeto é afetada.
+// ============================================================================
+
+function escLogado() { return request.auth != null; }
+function escAdminFixo() { return escLogado() && request.auth.token.email == 'marcelo@escala.reidogado.app'; }
+function escUsuario() { return escLogado() && exists(/databases/$(database)/documents/esc_usuarios/$(request.auth.uid)); }
+function escAdmin() {
+  return escAdminFixo()
+    || (escUsuario() && get(/databases/$(database)/documents/esc_usuarios/$(request.auth.uid)).data.papel == 'admin');
+}
+function escMembroDe(unidadeId) {
+  return escUsuario()
+    && request.auth.uid in get(/databases/$(database)/documents/esc_unidades/$(unidadeId)).data.membros;
+}
+
+match /esc_usuarios/{uid} {
+  allow get: if escLogado() && (request.auth.uid == uid || escAdmin());
+  allow list: if escAdmin();
+  // o administrador fixo cria o próprio cadastro no primeiro acesso
+  allow create: if escAdmin() || (escAdminFixo() && request.auth.uid == uid);
+  allow update: if escAdmin() && request.resource.data.papel in ['admin', 'gerente'];
+  allow delete: if escAdmin() && request.auth.uid != uid;
+}
+
+match /esc_unidades/{id} {
+  allow read: if escAdmin() || (escUsuario() && request.auth.uid in resource.data.membros);
+  allow create: if escAdmin() || (escUsuario() && request.auth.uid in request.resource.data.membros);
+  // gerente altera a unidade, mas não muda quem acessa
+  allow update: if escAdmin()
+    || (escUsuario() && request.auth.uid in resource.data.membros && request.resource.data.membros == resource.data.membros);
+  allow delete: if escAdmin();
+}
+
+// id da escala: <unidade>_<AAAA-MM>; "membros" é cópia da unidade (para a leitura não precisar abrir a unidade)
+match /esc_escalas/{id} {
+  allow get: if escAdmin() || (escUsuario() && (resource == null || request.auth.uid in resource.data.membros));
+  allow list: if escAdmin();
+  allow create, update: if escAdmin()
+    || (escMembroDe(request.resource.data.unidade)
+        && request.resource.data.membros == get(/databases/$(database)/documents/esc_unidades/$(request.resource.data.unidade)).data.membros);
+  allow delete: if escAdmin();
+}
