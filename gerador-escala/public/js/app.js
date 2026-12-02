@@ -123,9 +123,11 @@ async function rota() {
 // ---------- unidades ----------
 function telaUnidades() {
   const main = $('#main');
-  main.innerHTML = `<div class="toolbar"><h2>Unidades</h2><span class="spacer"></span><button class="btn primary" id="nova">＋ Nova unidade</button></div>
+  main.innerHTML = `<div class="toolbar"><h2>Unidades</h2><span class="spacer"></span>${S.unidades.length ? '<button class="btn" id="bkp" title="Baixa um arquivo com todas as unidades, equipes e escalas">Baixar cópia</button>' : ''}${admin() ? '<label class="btn" title="Volta os dados de um arquivo de cópia">Restaurar cópia<input type="file" id="rest" accept=".json,application/json" hidden></label>' : ''}<button class="btn primary" id="nova">＋ Nova unidade</button></div>
     ${S.unidades.length ? `<div class="cards">${S.unidades.map((u) => `<a class="ucard" href="#u/${u.id}/escala/${S.mk}"><b>${esc(u.nome)}</b><small>${esc(u.negocio || '')}</small><span class="muted small">${M.ativos(u).length} pessoa${M.ativos(u).length === 1 ? '' : 's'} · ${(u.meses || []).length} escala${(u.meses || []).length === 1 ? '' : 's'}</span></a>`).join('')}</div>`
     : '<div class="empty"><p>Nenhuma unidade ainda.</p><p class="muted small">Crie a unidade (ex.: Restaurante Centro), cadastre a equipe e gere a escala.</p></div>'}`;
+  if ($('#bkp')) $('#bkp').onclick = baixarCopia;
+  if ($('#rest')) $('#rest').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) restaurarCopia(f); };
   $('#nova').onclick = () => modal('Nova unidade', '<label>Nome da unidade<input class="in" id="nnome" placeholder="Ex.: Restaurante Centro" maxlength="60"></label><label>Negócio (opcional)<input class="in" id="nneg" placeholder="Ex.: Restaurante, Hamburgueria" maxlength="60"></label>', [
     { txt: 'Cancelar' },
     { txt: 'Criar', cls: 'primary', fn: async (ov) => {
@@ -154,7 +156,7 @@ async function telaEscala() {
 function desenharEscala() {
   const un = S.un, mk = S.mk, pessoas = ordenar(M.ativos(un)), main = $('#main');
   const barra = `<div class="toolbar"><div class="mesnav"><button class="btn sm" id="ant" aria-label="Mês anterior">‹</button><b>${nomeMes(mk)}</b><button class="btn sm" id="prox" aria-label="Próximo mês">›</button></div><span class="spacer"></span>
-    ${S.escala ? '<button class="btn" id="copiar">Copiar para WhatsApp</button><button class="btn" id="imprimir">Imprimir</button><button class="btn" id="gerar">Gerar de novo</button>' : ''}</div>`;
+    ${S.escala ? '<button class="btn" id="copiar">Copiar para WhatsApp</button><button class="btn" id="planilha" title="Salva a escala no computador (abre no Excel)">Baixar planilha</button><button class="btn" id="imprimir" title="Imprimir ou salvar em PDF">Imprimir / PDF</button><button class="btn" id="gerar">Gerar de novo</button>' : ''}</div>`;
   if (!pessoas.length) { main.innerHTML = barra + `<div class="empty"><p>Cadastre a equipe antes de gerar a escala.</p><a class="btn primary" href="#u/${un.id}/equipe">Cadastrar equipe</a></div>`; return ligarMes(); }
   if (!S.escala) { main.innerHTML = barra + `<div class="empty"><p>Ainda não tem escala de ${nomeMes(mk)}.</p><button class="btn primary" id="gerar1">Gerar escala de ${nomeMes(mk)}</button><p class="muted small">${pessoas.length} pessoas · 5 dias de trabalho e 2 folgas por semana${S.anterior ? ' · continua o rodízio de ' + nomeMes(M.addMeses(mk, -1)) : ''}.</p></div>`; $('#gerar1').onclick = gerarEscala; return ligarMes(); }
 
@@ -178,7 +180,7 @@ function desenharEscala() {
   const offPorDia = dias.map((d) => (M.fechadoNoDia(un, d) ? `<td class="d fe${M.dow(d) === 1 ? ' ini' : ''}"></td>` : `<td class="d tot${M.dow(d) === 1 ? ' ini' : ''}">${pessoas.filter((p) => !(folgas[p.id] || []).includes(d)).length}</td>`)).join('');
   const horas = pessoas.map((p) => `<tr><td class="c-nome">${esc(p.nome)}<small>${esc(p.entrada || '?')}–${esc(p.saida || '?')}</small></td>${M.horasSemanas(un, mk, p, folgas[p.id]).map((s) => `<td class="num ${un.compensacao === 'mes' ? 'hx-neutro' : s.minutos > s.meta ? 'hx-mais' : s.minutos < s.meta ? 'hx-menos' : 'hx-ok'}" title="${s.trabalhados} dias · jornada ${M.fmtMin(s.meta)}">${M.fmtMin(s.minutos)}</td>`).join('')}${(() => { const m = M.horasMes(un, mk, p, folgas[p.id]); return `<td class="num mes ${m.minutos > m.meta ? 'hx-mais' : m.minutos < m.meta ? 'hx-menos' : 'hx-ok'}" title="jornada do mês ${M.fmtMin(m.meta)}">${M.fmtMin(m.minutos)}</td>`; })()}</tr>`).join('');
   const lista = (l, cls) => l.map((c) => `<li class="${cls}">${esc(c.texto)}</li>`).join('');
-  main.innerHTML = barra + `
+  main.innerHTML = barra + `<div class="print-head"><b>Escala 5x2 — ${esc(un.nome)}</b><span>${nomeMes(mk)} · jornada 8h24 por dia · F = folga · Fe = fechado</span></div>
     ${erros.length || avisos.length ? `<details class="conf ${erros.length ? 'tem-erro' : ''}" ${erros.length ? 'open' : ''}><summary>${erros.length ? `<b>${erros.length} regra${erros.length === 1 ? '' : 's'} quebrada${erros.length === 1 ? '' : 's'}</b>` : '<b>Regras OK</b>'}${avisos.length ? ` · ${avisos.length} aviso${avisos.length === 1 ? '' : 's'}` : ''}</summary><ul>${lista(erros, 'e')}${lista(avisos, 'a')}</ul></details>` : '<p class="ok-line">✓ Todas as regras conferidas: 2 folgas por semana, pares em dias diferentes, horários dentro da jornada.</p>'}
     <div class="table-wrap"><table class="grid esc"><thead><tr><th class="c-nome">${pessoas.length} pessoas</th>${cab}</tr></thead><tbody>${linhas}<tr class="tot-l"><td class="c-nome">Trabalhando</td>${offPorDia}</tr></tbody></table></div>
     <p class="legenda small"><span class="lg f">F</span> folga <span class="lg fe">Fe</span> unidade fechada <span class="lg bad">F</span> par folgando junto · clique num dia para trocar trabalho/folga.</p>
@@ -188,6 +190,7 @@ function desenharEscala() {
   ligarMes();
   $('#gerar').onclick = async () => { if (await confirmar('Gerar de novo?', `A escala de ${nomeMes(mk)} será refeita do zero e as trocas feitas à mão serão perdidas.`, 'Gerar de novo')) gerarEscala(); };
   $('#imprimir').onclick = () => window.print();
+  $('#planilha').onclick = () => baixar(`escala-${nomeArquivo(un.nome)}-${mk}.csv`, '\ufeff' + M.planilha(un, mk, folgas), 'text/csv;charset=utf-8');
   $('#copiar').onclick = () => copiar(M.textoWhatsapp(un, mk, folgas));
   $('table.esc').onclick = (e) => { const td = e.target.closest('td[data-p]'); if (td) trocarDia(td.dataset.p, td.dataset.d); };
 }
@@ -390,6 +393,48 @@ async function telaUsuarios() {
     for (const un of S.unidades.filter((x) => (x.membros || []).includes(u.id))) await mudarMembros(un, un.membros.filter((m) => m !== u.id));
     await store.del(COL.usuarios, u.id); toast('Acesso retirado.'); telaUsuarios();
   }; });
+}
+
+// ---------- cópia de segurança e arquivos ----------
+const nomeArquivo = (t) => String(t || 'unidade').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'unidade';
+function baixar(nome, conteudo, tipo = 'application/json') {
+  const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
+  const a = document.createElement('a'); a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+/** Baixa tudo o que o usuário enxerga: unidades (com equipe), escalas de todos os meses e, para o admin, os usuários. */
+async function baixarCopia() {
+  const b = $('#bkp'); if (b) b.disabled = true;
+  try {
+    await carregarUnidades();
+    const escalas = {};
+    for (const u of S.unidades) for (const mk of u.meses || []) { const e = await store.get(COL.escalas, `${u.id}_${mk}`); if (e) { const { id, ...d } = e; escalas[id] = d; } }
+    const dados = {
+      tipo: 'gerador-escala-5x2', versao: 1, geradoEm: new Date().toISOString(), geradoPor: S.user.id,
+      unidades: Object.fromEntries(S.unidades.map(({ id, ...d }) => [id, d])), escalas,
+      usuarios: admin() ? Object.fromEntries((await store.list(COL.usuarios)).map(({ id, ...d }) => [id, d])) : {},
+    };
+    const d = new Date(), hoje = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    baixar(`copia-escalas-${hoje}.json`, JSON.stringify(dados, null, 1));
+    toast(`Cópia baixada: ${S.unidades.length} unidade(s), ${Object.keys(escalas).length} escala(s).`);
+  } catch (e) { toast('Não foi possível gerar a cópia: ' + e.message, true); }
+  if (b) b.disabled = false;
+}
+
+/** Volta os dados de um arquivo de cópia (só admin). Regrava unidades, escalas e usuários do arquivo; não apaga o que não está nele. */
+async function restaurarCopia(arquivo) {
+  let dados;
+  try { dados = JSON.parse(await arquivo.text()); } catch (e) { return toast('Arquivo inválido.', true); }
+  if (!dados || dados.tipo !== 'gerador-escala-5x2') return toast('Esse arquivo não é uma cópia do Gerador de Escala.', true);
+  const nU = Object.keys(dados.unidades || {}).length, nE = Object.keys(dados.escalas || {}).length, nP = Object.keys(dados.usuarios || {}).length;
+  if (!(await confirmar('Restaurar cópia?', `Cópia de ${esc(String(dados.geradoEm || '').slice(0, 10).split('-').reverse().join('/'))}: ${nU} unidade(s), ${nE} escala(s) e ${nP} usuário(s). O que estiver no arquivo volta como estava nele (substitui a versão atual dessas unidades e escalas). O resto não muda.`, 'Restaurar'))) return;
+  try {
+    for (const [id, d] of Object.entries(dados.usuarios || {})) await store.set(COL.usuarios, id, d);
+    for (const [id, d] of Object.entries(dados.unidades || {})) await store.set(COL.unidades, id, d);
+    for (const [id, d] of Object.entries(dados.escalas || {})) await store.set(COL.escalas, id, d);
+    toast('Cópia restaurada.'); await carregarUnidades(); telaUnidades();
+  } catch (e) { toast('Parou no meio: ' + e.message, true); }
 }
 
 // ---------- demonstração (dados fictícios) ----------

@@ -89,11 +89,16 @@ table{border-collapse:collapse;width:100%}
   .mini .in.hr{width:96px}.mini th,.mini td{padding:4px 5px}
   .toolbar .spacer{display:none}.toolbar .btn{padding:5px 9px;font-size:13px}.toolbar>.muted{flex-basis:100%}
 }
-/* impressão: só a escala */
+/* impressão / PDF: título, escala e horas */
+.print-head{display:none}
 @media print{
-  .top,.foot,.toolbar .btn,.conf,.ok-line,.legenda,.sub,.grid.horas,.horas+p,main>p.muted{display:none!important}
-  body{background:#fff}main{padding:0;max-width:none}.table-wrap{box-shadow:none;overflow:visible}
-  .grid.esc td.d{height:22px}.grid td.c-nome,.grid th{position:static}
+  .top,.foot,.toolbar,.conf,.ok-line,.legenda,main>p.muted,.toast,.overlay{display:none!important}
+  .print-head{display:flex;justify-content:space-between;gap:12px;align-items:baseline;margin:0 0 6px;font-size:13px}.print-head b{font-size:15px}
+  body{background:#fff;font-size:11px}main{padding:0;max-width:none}.table-wrap{box-shadow:none;overflow:visible;display:block}
+  .grid.esc td.d{height:20px;min-width:0}.grid.esc th:not(.c-nome){min-width:0;padding:2px 1px}.grid td.c-nome,.grid th{position:static}
+  .grid.esc td.d.f{background:#fee2e2!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .grid.esc td.d.fe{background:#eceef1!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .sub{margin-top:10px}.grid.horas{page-break-inside:avoid}
   @page{size:landscape;margin:8mm}
 }
 /* 02/12: horário por dia, turno sugerido, coluna do mês */

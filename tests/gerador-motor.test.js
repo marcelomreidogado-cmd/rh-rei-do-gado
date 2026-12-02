@@ -115,3 +115,14 @@ test('compensação no mês: confere o total do mês em vez de cada semana', () 
   const c = M.conferir(un, '2027-02', f).filter((x) => x.pessoa === 'c1');
   assert.ok(!c.some((x) => /semana/.test(x.texto)), 'no mês não confere semana a semana');
 });
+
+test('planilha da escala: uma linha por pessoa, F/Fe/horário por dia, horas da semana e do mês', () => {
+  const un = restaurante(), f = M.gerar(un, '2026-12');
+  const linhas = M.planilha(un, '2026-12', f).split('\r\n');
+  const cab = linhas[2].split(';');
+  assert.equal(cab.length, 3 + 31 + M.semanasDoMes('2026-12').length + 1);
+  const c1 = linhas.find((l) => l.startsWith('Cozinheiro 1;')).split(';');
+  assert.equal(c1[3 + 6], 'Fe'); // 07/12 segunda fechada
+  assert.ok(c1.slice(3, 34).filter((x) => x === 'F').length >= 4);
+  assert.ok(c1.slice(3, 34).includes('10:00-19:24'));
+});

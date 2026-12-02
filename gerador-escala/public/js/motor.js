@@ -307,3 +307,20 @@ export function textoWhatsapp(un, mk, folgas) {
   }
   return linhas.join('\n');
 }
+
+/** Planilha da escala (CSV com ";" — abre no Excel em português): uma linha por pessoa, um dia por coluna
+ *  (F = folga, Fe = fechado, senão o horário do dia), horas de cada semana e do mês. */
+export function planilha(un, mk, folgas) {
+  const pessoas = ativos(un), dias = diasDoMes(mk), semanas = semanasDoMes(mk);
+  const cel = (v) => { const t = String(v == null ? '' : v); return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const linhas = [[`Escala 5x2 — ${un.nome || ''} — ${mk.slice(5, 7)}/${mk.slice(0, 4)}`], [],
+    ['Nome', 'Função', 'Par/grupo', ...dias.map((d) => `${ddmm(d)} ${DIAS[dow(d)]}`), ...semanas.map((s) => `Semana ${ddmm(s[0])}`), 'Mês']];
+  for (const p of pessoas) {
+    const set = new Set((folgas && folgas[p.id]) || []);
+    linhas.push([p.nome, p.funcao || '', p.grupo || '',
+      ...dias.map((d) => { if (fechadoNoDia(un, d)) return 'Fe'; if (set.has(d)) return 'F'; const h = horarioDo(p, dow(d)); return h.entrada && h.saida ? `${h.entrada}-${h.saida}` : ''; }),
+      ...horasSemanas(un, mk, p, folgas && folgas[p.id]).map((s) => fmtMin(s.minutos)), fmtMin(horasMes(un, mk, p, folgas && folgas[p.id]).minutos)]);
+  }
+  linhas.push([], ['Trabalhando no dia', '', '', ...dias.map((d) => (fechadoNoDia(un, d) ? '' : pessoas.filter((p) => !((folgas && folgas[p.id]) || []).includes(d)).length))]);
+  return linhas.map((l) => l.map(cel).join(';')).join('\r\n');
+}
