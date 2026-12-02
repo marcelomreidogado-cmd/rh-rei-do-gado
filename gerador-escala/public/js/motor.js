@@ -5,8 +5,7 @@
 //  - quem está no mesmo PAR/GRUPO nunca folga no mesmo dia;
 //  - cada função fica com pelo menos 1 pessoa trabalhando em todo dia aberto (quando dá);
 //  - folgas espalhadas pelos dias da semana (sem dia com todo mundo de folga);
-//  - horas: jornada semanal (42h até 14/12/2027, 40h a partir de 15/12/2027, ou o número que a unidade escolher),
-//    proporcional aos dias trabalhados na semana; almoço descontado em turno acima de 6h; dia acima de 10h é aviso.
+//  - horas: jornada única de 8h24 por dia (42h por semana); compensação conferida na semana ou no mês (escolha da unidade); almoço descontado em turno acima de 6h; dia acima de 10h é aviso.
 
 export const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 export const ORDEM_SEMANA = [1, 2, 3, 4, 5, 6, 0];
@@ -36,26 +35,78 @@ export function semanasDoMes(mk) {
 export const toMin = (h) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(h || '').trim()); return m ? +m[1] * 60 + +m[2] : NaN; };
 export const fmtMin = (m) => { m = Math.round(m); const s = m < 0 ? '-' : ''; m = Math.abs(m); return `${s}${Math.floor(m / 60)}h${pad(m % 60)}`; };
 export const hhmm = (m) => { m = ((Math.round(m) % 1440) + 1440) % 1440; return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`; };
-/** Jornada semanal (minutos) da unidade na semana que começa em `seg`. */
-export function metaSemanal(un, seg) {
-  const n = Number(un && un.jornadaHoras);
-  if (n > 0) return Math.round(n * 60);
-  return seg >= '2027-12-15' ? 40 * 60 : 42 * 60;
-}
+/** Jornada única de todas as escalas: 8h24 por dia = 42h por semana (decisão do Marcelo, 02/12/2026). */
+export const JORNADA_DIA = 8 * 60 + 24;
+export const metaSemanal = () => JORNADA_DIA * 5;
 /** Intervalo descontado: almoço da unidade em turno acima de 6h; 15 min de 4h a 6h. */
 export const intervalo = (un, bruto) => (bruto > 360 ? Number(un && un.almocoMin != null ? un.almocoMin : 60) : bruto > 240 ? 15 : 0);
-/** Minutos trabalhados num dia normal da pessoa (saída − entrada − intervalo). */
-export function horasDia(p, un) {
-  const e = toMin(p.entrada), s = toMin(p.saida);
+/** Minutos por dia da jornada (8h24). */
+export const jornadaDia = () => JORNADA_DIA;
+/** Horário da pessoa no dia da semana `dw` (0=dom): o do dia, se tiver, senão o padrão. */
+export function horarioDo(p, dw) {
+  const h = dw != null && p.horarios && p.horarios[dw];
+  return h && h.entrada && h.saida ? { entrada: h.entrada, saida: h.saida } : { entrada: p.entrada, saida: p.saida };
+}
+/** Minutos trabalhados num dia (saída − entrada − intervalo). `dw` = dia da semana (usa o horário do dia). */
+export function horasDia(p, un, dw) {
+  const h = horarioDo(p, dw), e = toMin(h.entrada), s = toMin(h.saida);
   if (Number.isNaN(e) || Number.isNaN(s)) return 0;
   let t = s - e; if (t <= 0) t += 1440;
   return t - intervalo(un, t);
 }
-/** Saída sugerida para fechar a jornada em 5 dias (ex.: 42h → 8h24 + almoço). */
+/** Saída sugerida para fechar a jornada do dia (ex.: 42h → 8h24 + almoço). */
 export function sugerirSaida(entrada, un, seg) {
   const e = toMin(entrada); if (Number.isNaN(e)) return '';
-  const dia = Math.round(metaSemanal(un, seg) / 5);
+  const dia = jornadaDia(un, seg);
   return hhmm(e + dia + intervalo(un, dia + 61));
+}
+const r5 = (m) => Math.round(m / 5) * 5;
+/**
+ * Sugere o horário de cada pessoa a partir do horário de funcionamento:
+ * dentro de cada função, abertura → fechamento → intermediário (e repete); turno = jornada do dia + almoço.
+ * Dia em que a unidade abre menos que um turno: trabalha o horário da loja (chega até 2h antes se fechar a jornada).
+ * Devolve a equipe nova (só muda quem tem horarioAuto !== false, a não ser com todos=true).
+ */
+export function sugerirHorarios(un, seg, todos = false) {
+  const dur = jornadaDia(un, seg), brutoDur = dur + intervalo(un, dur + 61);
+  const abertos = [0, 1, 2, 3, 4, 5, 6].filter((d) => { const h = un.horario && un.horario[d]; return h && !h.fechado && !Number.isNaN(toMin(h.abre)) && !Number.isNaN(toMin(h.fecha)); });
+  if (!abertos.length) return (un.equipe || []).slice();
+  const span = (d) => { const h = un.horario[d], a = toMin(h.abre); let f = toMin(h.fecha); if (f <= a) f += 1440; return [a, f]; };
+  // dia de referência: o horário de funcionamento mais comum
+  const cont = {};
+  for (const d of abertos) { const k = span(d).join('-'); cont[k] = (cont[k] || 0) + 1; }
+  const refKey = Object.entries(cont).sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]))[0][0];
+  const ref = abertos.find((d) => span(d).join('-') === refKey);
+  const turno = (d, tipo, extra = 0) => {
+    const [a, f] = span(d), sp = f - a;
+    if (sp <= brutoDur) {
+      if (brutoDur - sp <= 120) return [f - brutoDur, f]; // chega mais cedo para fechar a jornada
+      return [a, f]; // dia curto: horário da loja
+    }
+    if (tipo === 'abertura') return [a, Math.min(a + brutoDur + extra, a + 600 + intervalo(un, 601))];
+    if (tipo === 'fechamento') return [Math.max(f - brutoDur - extra, f - 600 - intervalo(un, 601)), f];
+    const meio = r5(a + (sp - brutoDur) / 2); return [meio, meio + brutoDur + extra];
+  };
+  const extra = 0;
+  const ordemTipos = ['abertura', 'fechamento', 'intermediario'];
+  const porFuncao = {};
+  for (const p of (un.equipe || []).filter((x) => x.ativo !== false && String(x.nome || '').trim())) (porFuncao[p.funcao || ''] ||= []).push(p);
+  const novo = new Map();
+  for (const lista of Object.values(porFuncao)) {
+    lista.sort((a, b) => String(a.grupo || 'zz').localeCompare(String(b.grupo || 'zz')) || String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+    lista.forEach((p, i) => {
+      if (!todos && p.horarioAuto === false) return;
+      const tipo = ordemTipos[i % (lista.length >= 3 ? 3 : 2)];
+      const [e0, s0] = turno(ref, tipo, extra);
+      const horarios = {};
+      for (const d of abertos) {
+        const [e, s] = turno(d, tipo, extra);
+        if (e !== e0 || s !== s0) horarios[d] = { entrada: hhmm(e), saida: hhmm(s) };
+      }
+      novo.set(p.id, { ...p, entrada: hhmm(e0), saida: hhmm(s0), horarios, turno: tipo, horarioAuto: true });
+    });
+  }
+  return (un.equipe || []).map((p) => novo.get(p.id) || p);
 }
 
 // ---------- unidade ----------
@@ -179,10 +230,17 @@ export function gerar(un, mk, opts = {}) {
 export function horasSemanas(un, mk, p, folgasP) {
   const set = new Set(folgasP || []);
   return semanasDoMes(mk).map((sem) => {
-    const trabalhados = sem.filter((d) => !fechadoNoDia(un, d) && !set.has(d)).length;
-    const meta = Math.round(metaSemanal(un, sem[0]) * Math.min(5, trabalhados) / 5);
-    return { seg: sem[0], trabalhados, minutos: trabalhados * horasDia(p, un), meta };
+    const dias = sem.filter((d) => !fechadoNoDia(un, d) && !set.has(d)), trabalhados = dias.length;
+    const meta = jornadaDia(un, sem[0]) * Math.min(5, trabalhados);
+    return { seg: sem[0], trabalhados, minutos: dias.reduce((t, d) => t + horasDia(p, un, dow(d)), 0), meta };
   });
+}
+
+/** Horas da pessoa no mês (só os dias do mês): {trabalhados, minutos, meta}. */
+export function horasMes(un, mk, p, folgasP) {
+  const set = new Set(folgasP || []);
+  const dias = diasDoMes(mk).filter((d) => !fechadoNoDia(un, d) && !set.has(d));
+  return { trabalhados: dias.length, minutos: dias.reduce((t, d) => t + horasDia(p, un, dow(d)), 0), meta: dias.reduce((t, d) => t + jornadaDia(un, d), 0) };
 }
 
 /** Conferência da escala. Devolve lista de {tipo, texto, pessoa?, data?} — tipo 'erro' (regra quebrada) ou 'aviso'. */
@@ -206,15 +264,20 @@ export function conferir(un, mk, folgas) {
       for (const [grupo, nomes] of Object.entries(g)) if (nomes.length > 1) out.push({ tipo: 'erro', data: d, texto: `${DIAS[dow(d)]} ${ddmm(d)}: ${nomes.join(' e ')} (${grupo}) folgam juntos` });
       for (const [f, lista] of Object.entries(porFuncao)) if (f && lista.every((p) => of(p).has(d))) out.push({ tipo: 'aviso', data: d, texto: `${DIAS[dow(d)]} ${ddmm(d)}: ninguém de ${f} trabalhando` });
       const h = un.horario && un.horario[dow(d)], abre = toMin(h && h.abre), fecha = toMin(h && h.fecha);
-      const trab = pessoas.filter((p) => !of(p).has(d) && !Number.isNaN(toMin(p.entrada)));
-      if (trab.length && !Number.isNaN(abre) && !trab.some((p) => toMin(p.entrada) <= abre)) out.push({ tipo: 'aviso', data: d, texto: `${DIAS[dow(d)]} ${ddmm(d)}: ninguém chega até a abertura (${h.abre})` });
-      if (trab.length && !Number.isNaN(fecha) && !trab.some((p) => { const e = toMin(p.entrada), s = toMin(p.saida); return (s <= e ? s + 1440 : s) >= (fecha <= abre ? fecha + 1440 : fecha); })) out.push({ tipo: 'aviso', data: d, texto: `${DIAS[dow(d)]} ${ddmm(d)}: ninguém fica até o fechamento (${h.fecha})` });
+      const trab = pessoas.filter((p) => !of(p).has(d) && !Number.isNaN(toMin(horarioDo(p, dow(d)).entrada))).map((p) => horarioDo(p, dow(d)));
+      if (trab.length && !Number.isNaN(abre) && !trab.some((h) => toMin(h.entrada) <= abre)) out.push({ tipo: 'aviso', data: d, texto: `${DIAS[dow(d)]} ${ddmm(d)}: ninguém chega até a abertura (${h.abre})` });
+      if (trab.length && !Number.isNaN(fecha) && !trab.some((h) => { const e = toMin(h.entrada), s = toMin(h.saida); return (s <= e ? s + 1440 : s) >= (fecha <= abre ? fecha + 1440 : fecha); })) out.push({ tipo: 'aviso', data: d, texto: `${DIAS[dow(d)]} ${ddmm(d)}: ninguém fica até o fechamento (${h.fecha})` });
     }
   }
   for (const p of pessoas) {
-    const hd = horasDia(p, un);
-    if (!hd) { out.push({ tipo: 'aviso', pessoa: p.id, texto: `${p.nome}: sem horário de entrada e saída` }); continue; }
-    if (hd > 600) out.push({ tipo: 'erro', pessoa: p.id, texto: `${p.nome}: ${fmtMin(hd)} por dia (máximo 10h)` });
+    if (!horasDia(p, un)) { out.push({ tipo: 'aviso', pessoa: p.id, texto: `${p.nome}: sem horário de entrada e saída` }); continue; }
+    for (let d = 0; d < 7; d++) { const hd = horasDia(p, un, d); if (hd > 600 && !(un.horario && un.horario[d] && un.horario[d].fechado)) out.push({ tipo: 'erro', pessoa: p.id, texto: `${p.nome}: ${fmtMin(hd)} na ${DIAS[d]} (máximo 10h por dia)` }); }
+    if (un.compensacao === 'mes') {
+      const m = horasMes(un, mk, p, folgas && folgas[p.id]);
+      if (m.minutos > m.meta) out.push({ tipo: 'erro', pessoa: p.id, texto: `${p.nome}: ${fmtMin(m.minutos)} no mês — passa da jornada do mês (${fmtMin(m.meta)})` });
+      else if (m.minutos < m.meta) out.push({ tipo: 'aviso', pessoa: p.id, texto: `${p.nome}: ${fmtMin(m.minutos)} no mês — faltam ${fmtMin(m.meta - m.minutos)} para ${fmtMin(m.meta)}` });
+      continue;
+    }
     for (const s of horasSemanas(un, mk, p, folgas && folgas[p.id])) {
       if (s.minutos > s.meta) out.push({ tipo: 'erro', pessoa: p.id, texto: `${p.nome}: ${fmtMin(s.minutos)} na semana de ${ddmm(s.seg)} — passa da jornada (${fmtMin(s.meta)})` });
       else if (s.minutos < s.meta) out.push({ tipo: 'aviso', pessoa: p.id, texto: `${p.nome}: ${fmtMin(s.minutos)} na semana de ${ddmm(s.seg)} — faltam ${fmtMin(s.meta - s.minutos)} para ${fmtMin(s.meta)}` });
@@ -238,6 +301,9 @@ export function textoWhatsapp(un, mk, folgas) {
     }
   }
   linhas.push('', '*Horário*');
-  for (const p of pessoas) linhas.push(`${p.nome}${p.funcao ? ` (${p.funcao})` : ''}: ${p.entrada || '?'} às ${p.saida || '?'}`);
+  for (const p of pessoas) {
+    const ex = Object.entries(p.horarios || {}).filter(([, h]) => h && h.entrada && h.saida).map(([d, h]) => `${DIAS[d]} ${h.entrada} às ${h.saida}`);
+    linhas.push(`${p.nome}${p.funcao ? ` (${p.funcao})` : ''}: ${p.entrada || '?'} às ${p.saida || '?'}${ex.length ? ` (${ex.join('; ')})` : ''}`);
+  }
   return linhas.join('\n');
 }

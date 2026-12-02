@@ -68,7 +68,7 @@ table{border-collapse:collapse;width:100%}
 .conf.tem-erro{border-left-color:var(--red)}.conf summary{cursor:pointer}.conf ul{margin:8px 0 2px 18px;padding:0;max-height:220px;overflow:auto}.conf li{margin:2px 0}.conf li.e{color:var(--red2)}.conf li.a{color:#78350f}
 .ok-line{background:#f0fdf4;color:#166534;border-radius:10px;padding:8px 12px;margin:0 0 10px}
 /* equipe */
-.grid.eq td .in{padding:4px 6px}.grid.eq td.c-nome .in{min-width:150px;font-weight:600}.grid.eq select.in{min-width:108px}.grid.eq .in.hr{width:92px}
+.grid.eq td .in{padding:4px 6px}.grid.eq td.c-nome .in{min-width:150px;font-weight:600}.grid.eq select.in{min-width:108px}.grid.eq .in.hr{width:108px}
 .grid.eq td.nw{white-space:nowrap}.grid.eq td.nw .in.hr{display:inline-block;vertical-align:middle}.sug{margin-left:4px;vertical-align:middle}
 /* configurar */
 .cfg{max-width:860px}.mini{font-size:13px;width:auto}.mini th,.mini td{padding:4px 8px;border-bottom:1px solid var(--line);text-align:left}.mini .in.hr{width:110px}
@@ -96,3 +96,8 @@ table{border-collapse:collapse;width:100%}
   .grid.esc td.d{height:22px}.grid td.c-nome,.grid th{position:static}
   @page{size:landscape;margin:8mm}
 }
+/* 02/12: horário por dia, turno sugerido, coluna do mês */
+.hx-neutro{color:var(--muted)}.grid.horas th.mes,.grid.horas td.mes{border-left:2px solid var(--line)}
+.grid.eq td small.tn{display:block;font-size:10.5px;color:var(--muted);line-height:1.1}
+.sug.has{border-color:var(--blue);color:var(--blue)}
+.mini tr.off td{opacity:.55}

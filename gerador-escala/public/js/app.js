@@ -16,7 +16,7 @@ const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d
 const proximoMes = () => M.addMeses(hoje(), new Date().getDate() >= 15 ? 1 : 0);
 const FUNCOES_PADRAO = ['Cozinheiro', 'Auxiliar de cozinha', 'Atendente'];
 const novaUnidade = (nome, uid) => ({
-  nome, negocio: '', membros: [uid], meses: [], almocoMin: 60, jornadaHoras: null, fechados: [], funcoes: FUNCOES_PADRAO.slice(), grupos: ['Par 1', 'Par 2'], equipe: [],
+  nome, negocio: '', membros: [uid], meses: [], almocoMin: 60, compensacao: 'semana', fechados: [], funcoes: FUNCOES_PADRAO.slice(), grupos: ['Par 1', 'Par 2'], equipe: [],
   horario: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, { abre: '11:00', fecha: '23:00', fechado: false }])),
 });
 
@@ -56,7 +56,7 @@ async function boot() {
     if (!u) return telaLogin();
     try {
       let p = await store.get(COL.usuarios, u.uid);
-      if (!p && u.id === ADMIN_ID) { p = { login: u.id, nome: 'Marcelo', papel: 'admin', ...carimbo() }; await store.set(COL.usuarios, u.uid, p); }
+      if (!p && u.id === ADMIN_ID) { p = { login: u.id, nome: 'Administrador', papel: 'admin', ...carimbo() }; await store.set(COL.usuarios, u.uid, p); }
       if (!p) return telaSemAcesso();
       S.perfil = p;
       await carregarUnidades();
@@ -65,24 +65,18 @@ async function boot() {
   });
 }
 
-function telaLogin(primeiro = false) {
+function telaLogin() {
   app().innerHTML = `<div class="login"><form class="card" id="flogin" autocomplete="on">
     <div class="brand big"><span class="logo">5x2</span><div><h1>Gerador de Escala</h1><small>Escala 5x2 por unidade</small></div></div>
-    ${primeiro ? `<p class="muted small">Primeiro acesso do administrador: o ID é <b>${ADMIN_ID}</b>. Escolha a senha (mínimo 6 caracteres).</p>` : ''}
-    <label>ID<input class="in" id="lid" autocomplete="username" value="${primeiro ? ADMIN_ID : ''}" ${primeiro ? 'readonly' : ''} required></label>
-    <label>Senha<input class="in" id="lpw" type="password" autocomplete="${primeiro ? 'new-password' : 'current-password'}" required></label>
-    ${primeiro ? '<label>Repita a senha<input class="in" id="lpw2" type="password" autocomplete="new-password" required></label>' : ''}
-    <button class="btn primary block" id="lgo">${primeiro ? 'Criar acesso' : 'Entrar'}</button>
+    <label>ID<input class="in" id="lid" autocomplete="username" required></label>
+    <label>Senha<input class="in" id="lpw" type="password" autocomplete="current-password" required></label>
+    <button class="btn primary block" id="lgo">Entrar</button>
     <p class="lerr" id="lerr" role="alert"></p>
-    ${DEMO ? `<p class="muted small">${PREVIA ? 'Versão de teste' : 'Demonstração'}: dados fictícios, nada vai para o banco. Entre com <b>admin / admin</b> (ou gerente / gerente).</p>` : primeiro ? '<a href="#" id="lalt" class="small">Voltar</a>' : '<a href="#" id="lalt" class="small">Primeiro acesso do administrador</a>'}
+    ${DEMO ? `<p class="muted small">${PREVIA ? 'Versão de teste' : 'Demonstração'}: dados fictícios, nada vai para o banco. Entre com <b>admin / admin</b> (ou gerente / gerente).</p>` : ''}
   </form></div>`;
-  const alt = $('#lalt'); if (alt) alt.onclick = (e) => { e.preventDefault(); telaLogin(!primeiro); };
   $('#flogin').onsubmit = async (e) => {
     e.preventDefault(); const b = $('#lgo'); b.disabled = true; $('#lerr').textContent = '';
-    try {
-      if (primeiro) { if ($('#lpw').value !== $('#lpw2').value) throw new Error('As senhas não são iguais.'); await auth.primeiroAcesso(ADMIN_ID, $('#lpw').value); }
-      else await auth.signIn($('#lid').value, $('#lpw').value);
-    } catch (err) { $('#lerr').textContent = err.message; b.disabled = false; }
+    try { await auth.signIn($('#lid').value, $('#lpw').value); } catch (err) { $('#lerr').textContent = err.message; b.disabled = false; }
   };
 }
 function telaSemAcesso() {
@@ -182,15 +176,15 @@ function desenharEscala() {
     }).join('')}</tr>`;
   }).join('');
   const offPorDia = dias.map((d) => (M.fechadoNoDia(un, d) ? `<td class="d fe${M.dow(d) === 1 ? ' ini' : ''}"></td>` : `<td class="d tot${M.dow(d) === 1 ? ' ini' : ''}">${pessoas.filter((p) => !(folgas[p.id] || []).includes(d)).length}</td>`)).join('');
-  const horas = pessoas.map((p) => `<tr><td class="c-nome">${esc(p.nome)}<small>${M.fmtMin(M.horasDia(p, un))}/dia</small></td>${M.horasSemanas(un, mk, p, folgas[p.id]).map((s) => `<td class="num ${s.minutos > s.meta ? 'hx-mais' : s.minutos < s.meta ? 'hx-menos' : 'hx-ok'}" title="${s.trabalhados} dias · jornada ${M.fmtMin(s.meta)}">${M.fmtMin(s.minutos)}</td>`).join('')}</tr>`).join('');
+  const horas = pessoas.map((p) => `<tr><td class="c-nome">${esc(p.nome)}<small>${esc(p.entrada || '?')}–${esc(p.saida || '?')}</small></td>${M.horasSemanas(un, mk, p, folgas[p.id]).map((s) => `<td class="num ${un.compensacao === 'mes' ? 'hx-neutro' : s.minutos > s.meta ? 'hx-mais' : s.minutos < s.meta ? 'hx-menos' : 'hx-ok'}" title="${s.trabalhados} dias · jornada ${M.fmtMin(s.meta)}">${M.fmtMin(s.minutos)}</td>`).join('')}${(() => { const m = M.horasMes(un, mk, p, folgas[p.id]); return `<td class="num mes ${m.minutos > m.meta ? 'hx-mais' : m.minutos < m.meta ? 'hx-menos' : 'hx-ok'}" title="jornada do mês ${M.fmtMin(m.meta)}">${M.fmtMin(m.minutos)}</td>`; })()}</tr>`).join('');
   const lista = (l, cls) => l.map((c) => `<li class="${cls}">${esc(c.texto)}</li>`).join('');
   main.innerHTML = barra + `
     ${erros.length || avisos.length ? `<details class="conf ${erros.length ? 'tem-erro' : ''}" ${erros.length ? 'open' : ''}><summary>${erros.length ? `<b>${erros.length} regra${erros.length === 1 ? '' : 's'} quebrada${erros.length === 1 ? '' : 's'}</b>` : '<b>Regras OK</b>'}${avisos.length ? ` · ${avisos.length} aviso${avisos.length === 1 ? '' : 's'}` : ''}</summary><ul>${lista(erros, 'e')}${lista(avisos, 'a')}</ul></details>` : '<p class="ok-line">✓ Todas as regras conferidas: 2 folgas por semana, pares em dias diferentes, horários dentro da jornada.</p>'}
     <div class="table-wrap"><table class="grid esc"><thead><tr><th class="c-nome">${pessoas.length} pessoas</th>${cab}</tr></thead><tbody>${linhas}<tr class="tot-l"><td class="c-nome">Trabalhando</td>${offPorDia}</tr></tbody></table></div>
     <p class="legenda small"><span class="lg f">F</span> folga <span class="lg fe">Fe</span> unidade fechada <span class="lg bad">F</span> par folgando junto · clique num dia para trocar trabalho/folga.</p>
     <h3 class="sub">Horas por semana</h3>
-    <div class="table-wrap fit"><table class="grid horas"><thead><tr><th class="c-nome">Pessoa</th>${semanas.map((s) => `<th class="num">${M.ddmm(s[0])}</th>`).join('')}</tr></thead><tbody>${horas}</tbody></table></div>
-    <p class="muted small">Jornada: ${un.jornadaHoras ? un.jornadaHoras + 'h por semana' : '42h por semana (40h a partir de 15/12/2027)'}; semana com dia fechado tem jornada proporcional. Verde = fecha a jornada · laranja = falta · vermelho = passa.</p>`;
+    <div class="table-wrap fit"><table class="grid horas"><thead><tr><th class="c-nome">Pessoa</th>${semanas.map((s) => `<th class="num">${M.ddmm(s[0])}</th>`).join('')}<th class="num mes">Mês</th></tr></thead><tbody>${horas}</tbody></table></div>
+    <p class="muted small">Jornada: 8h24 por dia (42h por semana) · compensação ${un.compensacao === 'mes' ? '<b>no mês</b> (vale o total do mês)' : '<b>na semana</b>'}; semana com dia fechado tem jornada proporcional. Verde = fecha a jornada · laranja = falta · vermelho = passa.</p>`;
   ligarMes();
   $('#gerar').onclick = async () => { if (await confirmar('Gerar de novo?', `A escala de ${nomeMes(mk)} será refeita do zero e as trocas feitas à mão serão perdidas.`, 'Gerar de novo')) gerarEscala(); };
   $('#imprimir').onclick = () => window.print();
@@ -238,11 +232,19 @@ async function copiar(txt) {
 // ---------- equipe ----------
 const opcoesFolga = (v) => `<option value="gira"${!v || v === 'gira' ? ' selected' : ''}>Gira</option>${M.ORDEM_SEMANA.map((d) => `<option value="${d}"${String(v) === String(d) ? ' selected' : ''}>${M.DIAS[d]}</option>`).join('')}`;
 const opcoes = (lista, v, vazio) => `${vazio != null ? `<option value="">${vazio}</option>` : ''}${lista.map((x) => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('')}${v && !lista.includes(v) ? `<option selected>${esc(v)}</option>` : ''}`;
+const TURNO = { abertura: 'abertura', fechamento: 'fechamento', intermediario: 'intermediário' };
+const temDias = (p) => Object.values(p.horarios || {}).some((h) => h && h.entrada && h.saida);
+
+/** Horários sugeridos pelo funcionamento: atualiza quem está no automático (ou todos). */
+async function aplicarSugestao(todos = false) {
+  const seg = M.semanasDoMes(S.mk)[1][0];
+  await salvarUnidade({ equipe: M.sugerirHorarios(S.un, seg, todos) });
+}
 
 function telaEquipe() {
   const un = S.un, eq = un.equipe || [];
   const seg = M.semanasDoMes(S.mk)[1][0];
-  $('#main').innerHTML = `<div class="toolbar"><h2>Equipe</h2><span class="muted small">Pares/grupos nunca folgam no mesmo dia. Folga fixa: escolha o dia; "Gira" muda toda semana.</span><span class="spacer"></span><button class="btn primary" id="add">＋ Pessoa</button></div>
+  $('#main').innerHTML = `<div class="toolbar"><h2>Equipe</h2><span class="muted small">Jornada 8h24 por dia. Pares/grupos nunca folgam no mesmo dia. Folga fixa: escolha o dia; "Gira" muda toda semana.</span><span class="spacer"></span><button class="btn" id="sugall" title="Refaz o horário de todos pelo horário de funcionamento">Sugerir horários</button><button class="btn primary" id="add">＋ Pessoa</button></div>
     ${eq.length ? `<div class="table-wrap"><table class="grid eq"><thead><tr><th class="c-nome">Nome</th><th>Função</th><th>Par / grupo</th><th>Folga 1</th><th>Folga 2</th><th>Entrada</th><th>Saída</th><th class="num">Por dia</th><th>Ativo</th><th></th></tr></thead><tbody>
     ${eq.map((p, i) => `<tr data-i="${i}" class="${p.ativo === false ? 'off' : ''}"><td class="c-nome"><input class="in" data-k="nome" value="${esc(p.nome)}" placeholder="Nome" maxlength="40"></td>
       <td><select class="in" data-k="funcao">${opcoes(un.funcoes || [], p.funcao)}</select></td>
@@ -250,34 +252,54 @@ function telaEquipe() {
       <td><select class="in" data-k="folga1">${opcoesFolga(p.folga1)}</select></td>
       <td><select class="in" data-k="folga2">${opcoesFolga(p.folga2)}</select></td>
       <td><input class="in hr" type="time" data-k="entrada" value="${esc(p.entrada || '')}"></td>
-      <td class="nw"><input class="in hr" type="time" data-k="saida" value="${esc(p.saida || '')}"><button class="btn sm sug" data-sug title="Saída para fechar a jornada (${M.fmtMin(M.metaSemanal(un, seg) / 5)} por dia + intervalo)">↺</button></td>
-      <td class="num">${M.horasDia(p, un) ? M.fmtMin(M.horasDia(p, un)) : '—'}</td>
+      <td class="nw"><input class="in hr" type="time" data-k="saida" value="${esc(p.saida || '')}"><button class="btn sm sug${temDias(p) ? ' has' : ''}" data-dias title="Horário de cada dia da semana${temDias(p) ? ' (tem dia diferente)' : ''}">Dias</button></td>
+      <td class="num">${M.horasDia(p, un) ? M.fmtMin(M.horasDia(p, un)) : '—'}${p.horarioAuto !== false && p.turno ? `<small class="tn">${TURNO[p.turno] || ''}</small>` : ''}</td>
       <td><input type="checkbox" data-k="ativo" ${p.ativo === false ? '' : 'checked'} aria-label="Ativo"></td>
       <td><button class="row-x" data-del title="Remover">✕</button></td></tr>`).join('')}</tbody></table></div>`
     : '<div class="empty"><p>Nenhuma pessoa cadastrada.</p><p class="muted small">Ex.: Cozinheiro 1 e Auxiliar 1 no "Par 1", Cozinheiro 2 e Auxiliar 2 no "Par 2", atendentes sem par.</p></div>'}
-    <p class="muted small">Funções e pares/grupos são criados em <a href="#u/${un.id}/config">Configurar</a>. Mudou a equipe? Gere a escala do mês de novo.</p>`;
+    <p class="muted small">O horário de cada pessoa é sugerido pelo horário de funcionamento (abertura, fechamento e intermediário em cada função) e muda sozinho quando o funcionamento muda — até você mexer no horário dela à mão. Funções e pares em <a href="#u/${un.id}/config">Configurar</a>. Mudou a equipe? Gere a escala do mês de novo.</p>`;
+  $('#sugall').onclick = async () => { if (await confirmar('Sugerir horários?', 'O horário de todos (inclusive os ajustados à mão) será refeito pelo horário de funcionamento, com 8h24 por dia.', 'Sugerir')) { await aplicarSugestao(true); telaEquipe(); toast('Horários sugeridos.'); } };
   $('#add').onclick = async () => {
-    const n = eq.filter((p) => p.ativo !== false).length + 1;
-    eq.push({ id: store.novoId(COL.unidades), nome: '', funcao: (un.funcoes || [])[0] || '', grupo: '', folga1: 'gira', folga2: 'gira', entrada: '', saida: '', ativo: true, ordem: n });
+    eq.push({ id: store.novoId(COL.unidades), nome: '', funcao: (un.funcoes || [])[0] || '', grupo: '', folga1: 'gira', folga2: 'gira', entrada: '', saida: '', ativo: true, horarioAuto: true });
     await salvarUnidade({ equipe: eq }); telaEquipe();
     const ins = document.querySelectorAll('table.eq [data-k=nome]'); if (ins.length) ins[ins.length - 1].focus();
   };
   const tab = $('table.eq'); if (!tab) return;
-  tab.addEventListener('change', (e) => {
+  tab.addEventListener('change', async (e) => {
     const tr = e.target.closest('tr[data-i]'), k = e.target.dataset.k; if (!tr || !k) return;
     const p = eq[+tr.dataset.i];
     p[k] = k === 'ativo' ? e.target.checked : e.target.value;
-    if (k === 'entrada' && p.entrada && !p.saida) { p.saida = M.sugerirSaida(p.entrada, un, seg); $('[data-k=saida]', tr).value = p.saida; }
-    tr.cells[7].textContent = M.horasDia(p, un) ? M.fmtMin(M.horasDia(p, un)) : '—';
+    if (k === 'entrada' || k === 'saida') { p.horarioAuto = false; p.turno = null; if (k === 'entrada' && p.entrada) { p.saida = M.sugerirSaida(p.entrada, un, seg); $('[data-k=saida]', tr).value = p.saida; } }
+    // nome novo, função ou ativo mudaram → quem está no automático ganha o horário sugerido
+    if ((k === 'nome' || k === 'funcao' || k === 'ativo') && p.horarioAuto !== false) { await aplicarSugestao(); return telaEquipe(); }
+    tr.cells[7].firstChild.textContent = M.horasDia(p, un) ? M.fmtMin(M.horasDia(p, un)) : '—';
     tr.classList.toggle('off', p.ativo === false);
     salvando('equipe', () => salvarUnidade({ equipe: eq }), 300);
   });
   tab.addEventListener('click', async (e) => {
     const tr = e.target.closest('tr[data-i]'); if (!tr) return;
-    const p = eq[+tr.dataset.i];
-    if (e.target.closest('[data-sug]')) { if (!p.entrada) return toast('Coloque a entrada primeiro.', true); p.saida = M.sugerirSaida(p.entrada, un, seg); $('[data-k=saida]', tr).value = p.saida; tr.cells[7].textContent = M.fmtMin(M.horasDia(p, un)); salvando('equipe', () => salvarUnidade({ equipe: eq }), 300); }
-    if (e.target.closest('[data-del]')) { if (await confirmar('Remover pessoa?', `${esc(p.nome || 'Sem nome')} sai da equipe. As escalas já geradas continuam como estão. Para só tirar das próximas, desmarque "Ativo".`, 'Remover')) { eq.splice(+tr.dataset.i, 1); await salvarUnidade({ equipe: eq }); telaEquipe(); } }
+    const i = +tr.dataset.i, p = eq[i];
+    if (e.target.closest('[data-dias]')) return horarioDias(p);
+    if (e.target.closest('[data-del]')) { if (await confirmar('Remover pessoa?', `${esc(p.nome || 'Sem nome')} sai da equipe. As escalas já geradas continuam como estão. Para só tirar das próximas, desmarque "Ativo".`, 'Remover')) { eq.splice(i, 1); await salvarUnidade({ equipe: eq }); telaEquipe(); } }
   });
+}
+
+/** Horário de cada dia da semana da pessoa (para compensar dentro da semana ou do mês). */
+function horarioDias(p) {
+  const un = S.un, h = p.horarios || {};
+  const linhas = M.ORDEM_SEMANA.map((d) => { const x = h[d] || {}, fech = un.horario && un.horario[d] && un.horario[d].fechado; return `<tr data-d="${d}" class="${fech ? 'off' : ''}"><td>${M.DIAS[d]}${fech ? ' <small>fechado</small>' : ''}</td><td><input class="in hr" type="time" data-k="entrada" value="${esc(x.entrada || '')}" placeholder="${esc(p.entrada || '')}"></td><td><input class="in hr" type="time" data-k="saida" value="${esc(x.saida || '')}"></td><td class="num" data-h></td></tr>`; }).join('');
+  const ov = modal(`Horário por dia — ${p.nome || 'sem nome'}`, `<p class="muted small">Vazio = horário padrão (${esc(p.entrada || '?')} às ${esc(p.saida || '?')}). Use para compensar: um dia mais longo, outro mais curto (máximo 10h por dia).</p>
+    <table class="mini hor"><thead><tr><th>Dia</th><th>Entrada</th><th>Saída</th><th class="num">Horas</th></tr></thead><tbody>${linhas}</tbody></table>`, [
+    { txt: 'Limpar dias', fn: async () => { p.horarios = {}; p.horarioAuto = false; await salvarUnidade({ equipe: S.un.equipe }); telaEquipe(); } },
+    { txt: 'Salvar', cls: 'primary', fn: async (o) => {
+      const novo = {};
+      o.querySelectorAll('tr[data-d]').forEach((tr) => { const e = $('[data-k=entrada]', tr).value, s2 = $('[data-k=saida]', tr).value; if (e && s2) novo[tr.dataset.d] = { entrada: e, saida: s2 }; });
+      p.horarios = novo; p.horarioAuto = false; p.turno = null;
+      await salvarUnidade({ equipe: S.un.equipe }); telaEquipe(); toast('Horário por dia salvo.');
+    } },
+  ]);
+  const conta = () => ov.querySelectorAll('tr[data-d]').forEach((tr) => { const e = $('[data-k=entrada]', tr).value, s2 = $('[data-k=saida]', tr).value; const m = M.horasDia({ entrada: e || p.entrada, saida: s2 || p.saida }, un); $('[data-h]', tr).textContent = m ? M.fmtMin(m) : '—'; $('[data-h]', tr).className = 'num' + (m > 600 ? ' hx-mais' : ''); });
+  ov.addEventListener('input', conta); conta();
 }
 
 // ---------- configurar ----------
@@ -289,21 +311,21 @@ async function telaConfig() {
     <section class="card"><h3>Unidade</h3><div class="grid2"><label>Nome<input class="in" id="cnome" value="${esc(un.nome)}" maxlength="60"></label><label>Negócio<input class="in" id="cneg" value="${esc(un.negocio || '')}" maxlength="60" placeholder="Ex.: Restaurante"></label></div></section>
     <section class="card"><h3>Horário de funcionamento</h3><table class="mini hor"><thead><tr><th>Dia</th><th>Abre</th><th>Fecha</th><th>Fechado</th></tr></thead><tbody>
       ${M.ORDEM_SEMANA.map((d) => { const x = h[d] || {}; return `<tr data-d="${d}"><td>${M.DIAS[d]}</td><td><input class="in hr" type="time" data-k="abre" value="${esc(x.abre || '')}" ${x.fechado ? 'disabled' : ''}></td><td><input class="in hr" type="time" data-k="fecha" value="${esc(x.fecha || '')}" ${x.fechado ? 'disabled' : ''}></td><td><input type="checkbox" data-k="fechado" ${x.fechado ? 'checked' : ''} aria-label="Fechado ${M.DIAS[d]}"></td></tr>`; }).join('')}
-    </tbody></table><p class="row wrap"><button class="btn sm" id="rep" title="Copiar o horário de segunda para os outros dias abertos">⇉ repetir o horário de segunda</button><span class="muted small">Dia fechado conta como uma das 2 folgas da semana.</span></p>
+    </tbody></table><p class="muted small">Mudou o funcionamento? O horário sugerido da equipe muda junto (menos de quem foi ajustado à mão).</p><p class="row wrap"><button class="btn sm" id="rep" title="Copiar o horário de segunda para os outros dias abertos">⇉ repetir o horário de segunda</button><span class="muted small">Dia fechado conta como uma das 2 folgas da semana.</span></p>
     <div class="row wrap"><label class="grow">Datas fechadas (feriados)<span class="row"><input class="in" type="date" id="fdata"><button class="btn" id="fadd">Adicionar</button></span></label></div>
     <div class="chips-row">${(un.fechados || []).slice().sort().map((d, i) => `<span class="chip">${M.ddmm(d)}/${d.slice(0, 4)}<button class="chip-x" data-rmdata="${esc(d)}" aria-label="Remover ${M.ddmm(d)}">✕</button></span>`).join('') || '<span class="muted small">nenhuma</span>'}</div></section>
-    <section class="card"><h3>Jornada</h3><div class="grid2"><label>Horas por semana<select class="in" id="cjor"><option value="">Automática: 42h (40h a partir de 15/12/2027)</option>${[44, 42, 40, 36, 30].map((n) => `<option value="${n}"${Number(un.jornadaHoras) === n ? ' selected' : ''}>${n}h por semana</option>`).join('')}</select></label>
+    <section class="card"><h3>Jornada</h3><p class="muted small">Jornada única: <b>8h24 por dia</b> (42h por semana) em todas as escalas.</p><div class="grid2"><label>Compensação de horas<select class="in" id="ccomp"><option value="semana"${un.compensacao !== 'mes' ? ' selected' : ''}>Na semana — cada semana fecha 42h</option><option value="mes"${un.compensacao === 'mes' ? ' selected' : ''}>No mês — vale o total do mês</option></select></label>
       <label>Almoço (minutos, turno acima de 6h)<input class="in" type="number" min="0" max="120" step="5" id="calm" value="${un.almocoMin != null ? un.almocoMin : 60}"></label></div></section>
     <section class="card"><h3>Funções</h3><div class="chips-row">${chips(un.funcoes, 'funcoes')}</div><div class="row"><input class="in" id="nfun" placeholder="Nova função (ex.: Chapeiro)" maxlength="30"><button class="btn" id="afun">Adicionar</button></div></section>
     <section class="card"><h3>Pares e grupos</h3><p class="muted small">Quem está no mesmo par/grupo nunca folga no mesmo dia (ex.: cozinheiro e auxiliar do mesmo par).</p><div class="chips-row">${chips(un.grupos, 'grupos')}</div><div class="row"><input class="in" id="ngru" placeholder="Novo par/grupo (ex.: Par 3)" maxlength="30"><button class="btn" id="agru">Adicionar</button></div></section>
     ${admin() ? `<section class="card"><h3>Quem acessa esta unidade</h3>${usuarios.length ? `<div class="checklist">${usuarios.map((u) => `<label><input type="checkbox" data-uid="${esc(u.id)}" ${(un.membros || []).includes(u.id) ? 'checked' : ''}> ${esc(u.nome || u.login)} <small>(${esc(u.login)})</small></label>`).join('')}</div>` : '<p class="muted small">Nenhum gerente cadastrado. Crie em <a href="#usuarios">Usuários</a>.</p>'}</section>
     <section class="card danger-zone"><h3>Excluir unidade</h3><p class="muted small">Apaga a unidade, a equipe e todas as escalas dela.</p><button class="btn danger" id="cdel">Excluir unidade</button></section>` : ''}
   </div>`;
-  const salvarH = () => salvando('cfg', () => salvarUnidade({ horario: h }), 300);
+  const salvarH = () => salvando('cfg', async () => { await salvarUnidade({ horario: h }); await aplicarSugestao(); }, 400);
   $('#cnome').onchange = (e) => { const v = e.target.value.trim(); if (v) { salvarUnidade({ nome: v }); $('#subt').textContent = v; } };
   $('#cneg').onchange = (e) => salvarUnidade({ negocio: e.target.value.trim() });
-  $('#cjor').onchange = (e) => salvarUnidade({ jornadaHoras: e.target.value ? Number(e.target.value) : null });
-  $('#calm').onchange = (e) => salvarUnidade({ almocoMin: Math.max(0, Math.min(120, Number(e.target.value) || 0)) });
+  $('#ccomp').onchange = (e) => salvarUnidade({ compensacao: e.target.value === 'mes' ? 'mes' : 'semana' });
+  $('#calm').onchange = async (e) => { await salvarUnidade({ almocoMin: Math.max(0, Math.min(120, Number(e.target.value) || 0)) }); await aplicarSugestao(); };
   $('table.hor').addEventListener('change', (e) => {
     const tr = e.target.closest('tr[data-d]'), k = e.target.dataset.k; if (!tr || !k) return;
     const d = tr.dataset.d, x = (h[d] ||= {});
@@ -311,7 +333,7 @@ async function telaConfig() {
     if (k === 'fechado') tr.querySelectorAll('input[type=time]').forEach((i) => { i.disabled = e.target.checked; });
     salvarH();
   });
-  $('#rep').onclick = () => { const s = h[1] || {}; for (const d of [2, 3, 4, 5, 6, 0]) if (!(h[d] || {}).fechado) h[d] = { ...(h[d] || {}), abre: s.abre, fecha: s.fecha }; salvarUnidade({ horario: h }).then(telaConfig); };
+  $('#rep').onclick = () => { const s = h[1] || {}; for (const d of [2, 3, 4, 5, 6, 0]) if (!(h[d] || {}).fechado) h[d] = { ...(h[d] || {}), abre: s.abre, fecha: s.fecha }; salvarUnidade({ horario: h }).then(() => aplicarSugestao()).then(telaConfig); };
   $('#fadd').onclick = () => { const v = $('#fdata').value; if (!v) return; const l = new Set(un.fechados || []); l.add(v); salvarUnidade({ fechados: [...l].sort() }).then(telaConfig); };
   const addChip = (inp, k) => { const v = $(inp).value.trim(); if (!v) return; const l = un[k] || []; if (!l.includes(v)) l.push(v); salvarUnidade({ [k]: l }).then(telaConfig); };
   $('#afun').onclick = () => addChip('#nfun', 'funcoes'); $('#agru').onclick = () => addChip('#ngru', 'grupos');
@@ -343,7 +365,7 @@ async function telaUsuarios() {
   const [usuarios] = await Promise.all([store.list(COL.usuarios), carregarUnidades()]);
   const nomesUn = (uid) => S.unidades.filter((u) => (u.membros || []).includes(uid)).map((u) => u.nome).join(', ') || '—';
   $('#main').innerHTML = `<div class="toolbar"><h2>Usuários</h2><span class="muted small">Cada gerente entra com o próprio ID e senha e vê só as unidades liberadas.</span></div>
-    <section class="card"><h3>Novo gerente</h3><div class="grid3"><label>Nome<input class="in" id="unome" maxlength="40" placeholder="Ex.: Ana (gerente)"></label><label>ID de acesso<input class="in" id="ulogin" maxlength="30" placeholder="Ex.: ana.centro" autocomplete="off"></label><label>Senha (mín. 6)<input class="in" id="usenha" type="password" autocomplete="new-password"></label></div>
+    <section class="card"><h3>Novo gerente</h3><div class="grid3"><label>Nome<input class="in" id="unome" maxlength="40" placeholder="Ex.: Ana (gerente)"></label><label>ID de acesso<input class="in" id="ulogin" maxlength="30" placeholder="Ex.: ana.centro" autocomplete="off"></label><label>Senha<input class="in" id="usenha" value="admin" autocomplete="off"></label></div>
       ${S.unidades.length ? `<p class="small">Unidades que ele acessa:</p><div class="checklist">${S.unidades.map((u) => `<label><input type="checkbox" data-un="${u.id}"> ${esc(u.nome)}</label>`).join('')}</div>` : ''}
       <button class="btn primary" id="ucriar">Criar acesso</button></section>
     <div class="table-wrap"><table class="grid"><thead><tr><th class="c-nome">Nome</th><th>ID</th><th>Perfil</th><th>Unidades</th><th></th></tr></thead><tbody>
@@ -381,6 +403,7 @@ function seedDemo() {
     ['Cozinheiro 2', 'Cozinheiro', 'Par 2', '14:00', '23:24'], ['Auxiliar 2', 'Auxiliar de cozinha', 'Par 2', '14:00', '23:24'],
     ['Atendente 1', 'Atendente', '', '10:30', '19:54'], ['Atendente 2', 'Atendente', '', '14:00', '23:24'], ['Atendente 3', 'Atendente', '', '14:00', '23:24'],
   ].map(([nome, funcao, grupo, entrada, saida], i) => ({ id: 'p' + (i + 1), nome, funcao, grupo, entrada, saida, folga1: 'gira', folga2: 'gira', ativo: true }));
+  un.equipe = M.sugerirHorarios(un, '2027-01-04', true);
   return {
     [COL.usuarios]: { 'demo-admin': { login: 'admin', nome: 'Administrador', papel: 'admin' }, 'demo-gerente': { login: 'gerente', nome: 'Gerente do restaurante', papel: 'gerente' } },
     [COL.unidades]: { 'un-demo': un },

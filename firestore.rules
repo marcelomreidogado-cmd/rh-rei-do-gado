@@ -1,0 +1,79 @@
+// REGRAS PUBLICADAS NO FIRESTORE DO PROJETO motoboy-ddefa (arquivo inteiro, como está no console).
+// Publicado pelo GitHub Actions (workflow "Publicar regras do Firestore", manual).
+// Parte do RH: igual ao que estava no console em 02/12/2026. Parte do Gerador de Escala 5x2: firestore.rules.escala.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isRhUser() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/rh_admins/$(request.auth.uid));
+    }
+    function isRhAdmin() {
+      return isRhUser()
+        && get(/databases/$(database)/documents/rh_admins/$(request.auth.uid)).data.get('perfil', 'total') == 'total';
+    }
+
+    match /rh_admins/{uid} {
+      allow get: if request.auth != null && (request.auth.uid == uid || isRhAdmin());
+      allow list, create: if isRhAdmin();
+      allow update, delete: if isRhAdmin() && request.auth.uid != uid;
+    }
+
+    // so acesso total: folha, cadastro completo (salario, CPF), contracheques
+    match /rh_employees/{doc} { allow read, write: if isRhAdmin(); }
+    match /rh_entries/{doc} { allow read, write: if isRhAdmin(); }
+    match /rh_months/{doc} { allow read, write: if isRhAdmin(); }
+    match /rh_payslips/{doc} { allow read, write: if isRhAdmin(); }
+    match /rh_payslip_imgs/{doc} { allow read, write: if isRhAdmin(); }
+
+    // Escala e Ferias: os dois tipos de acesso
+    match /rh_equipe/{doc} { allow read: if isRhUser(); allow write: if isRhAdmin(); }
+    match /rh_ferias/{doc} { allow read, write: if isRhUser(); }
+    match /rh_sundays/{doc} { allow read, write: if isRhUser(); }
+    match /rh_leaves/{doc} { allow read: if isRhUser(); allow write: if isRhAdmin(); }
+    match /rh_config/{doc} { allow read: if isRhUser(); allow write: if isRhAdmin(); }
+    match /rh_log/{doc} { allow create: if isRhUser(); allow read, update, delete: if isRhAdmin(); }
+
+    // ---- Gerador de Escala 5x2 (gerador-escala-5x2.web.app) — coleções esc_* ----
+    function escLogado() { return request.auth != null; }
+    function escAdminFixo() { return escLogado() && request.auth.token.email == 'admin@escala.reidogado.app'; }
+    function escUsuario() { return escLogado() && exists(/databases/$(database)/documents/esc_usuarios/$(request.auth.uid)); }
+    function escAdmin() {
+      return escAdminFixo()
+        || (escUsuario() && get(/databases/$(database)/documents/esc_usuarios/$(request.auth.uid)).data.papel == 'admin');
+    }
+    function escMembroDe(unidadeId) {
+      return escUsuario()
+        && request.auth.uid in get(/databases/$(database)/documents/esc_unidades/$(unidadeId)).data.membros;
+    }
+
+    match /esc_usuarios/{uid} {
+      allow get: if escLogado() && (request.auth.uid == uid || escAdmin());
+      allow list: if escAdmin();
+      // o administrador fixo cria o próprio cadastro no primeiro acesso
+      allow create: if escAdmin() || (escAdminFixo() && request.auth.uid == uid);
+      allow update: if escAdmin() && request.resource.data.papel in ['admin', 'gerente'];
+      allow delete: if escAdmin() && request.auth.uid != uid;
+    }
+
+    match /esc_unidades/{id} {
+      allow read: if escAdmin() || (escUsuario() && request.auth.uid in resource.data.membros);
+      allow create: if escAdmin() || (escUsuario() && request.auth.uid in request.resource.data.membros);
+      // gerente altera a unidade, mas não muda quem acessa
+      allow update: if escAdmin()
+        || (escUsuario() && request.auth.uid in resource.data.membros && request.resource.data.membros == resource.data.membros);
+      allow delete: if escAdmin();
+    }
+
+    // id da escala: <unidade>_<AAAA-MM>; "membros" é cópia da unidade (para a leitura não precisar abrir a unidade)
+    match /esc_escalas/{id} {
+      allow get: if escAdmin() || (escUsuario() && (resource == null || request.auth.uid in resource.data.membros));
+      allow list: if escAdmin();
+      allow create, update: if escAdmin()
+        || (escMembroDe(request.resource.data.unidade)
+            && request.resource.data.membros == get(/databases/$(database)/documents/esc_unidades/$(request.resource.data.unidade)).data.membros);
+      allow delete: if escAdmin();
+    }
+  }
+}

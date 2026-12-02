@@ -1,7 +1,10 @@
 // Gerador de escala 5x2 — gravação. Só as coleções esc_* (o Firebase motoboy-ddefa é dividido com RH, Caixa e Compras).
 export const COL = { usuarios: 'esc_usuarios', unidades: 'esc_unidades', escalas: 'esc_escalas' };
 export const DOMINIO = 'escala.reidogado.app';
-export const ADMIN_ID = 'marcelo';
+export const ADMIN_ID = 'admin';
+// O Firebase exige 6+ caracteres; o Marcelo quer "admin" para todos (02/12/2026). O texto digitado ganha um
+// complemento fixo antes de ir para o Firebase — igual no login e no cadastro.
+const comp = (s) => `${String(s)}#5x2`;
 export const idToEmail = (id) => `${String(id).trim().toLowerCase().replace(/[^a-z0-9._-]/g, '')}@${DOMINIO}`;
 
 const clean = (o) => JSON.parse(JSON.stringify(o, (k, v) => (v === undefined ? null : v)));
@@ -48,8 +51,17 @@ export function firebaseAuth(fb) {
   const auth = fb.auth();
   return {
     async init() { try { await auth.setPersistence(fb.auth.Auth.Persistence.LOCAL); } catch (e) { /* segue */ } },
-    async signIn(id, pass) { try { await auth.signInWithEmailAndPassword(idToEmail(id), pass); } catch (e) { throw erro(e); } },
-    async primeiroAcesso(id, pass) { try { await auth.createUserWithEmailAndPassword(idToEmail(id), pass); } catch (e) { throw erro(e); } },
+    async signIn(id, pass) {
+      try { await auth.signInWithEmailAndPassword(idToEmail(id), comp(pass)); }
+      catch (e) {
+        // 1º acesso do administrador: a conta "admin" ainda não existe → cria com o que foi digitado
+        if (String(id).trim().toLowerCase() === ADMIN_ID && ['auth/user-not-found', 'auth/invalid-credential', 'auth/invalid-login-credentials'].includes(e.code)) {
+          try { await auth.createUserWithEmailAndPassword(idToEmail(id), comp(pass)); return; }
+          catch (e2) { if (e2.code !== 'auth/email-already-in-use') throw erro(e2); }
+        }
+        throw erro(e);
+      }
+    },
     signOut() { return auth.signOut(); },
     onChange(cb) { return auth.onAuthStateChanged((u) => cb(u ? { uid: u.uid, id: (u.email || '').split('@')[0] } : null)); },
     /** Cria o login de um gerente sem derrubar a sessão atual. Se o ID já existe e a senha confere, devolve o uid (reativação). */
@@ -57,10 +69,10 @@ export function firebaseAuth(fb) {
       const app2 = fb.apps.find((a) => a.name === 'cadastro') || fb.initializeApp(fb.app().options, 'cadastro');
       const a2 = app2.auth();
       try { await a2.setPersistence(fb.auth.Auth.Persistence.NONE); } catch (e) { /* segue */ }
-      try { const r = await a2.createUserWithEmailAndPassword(idToEmail(id), pass); const uid = r.user.uid; await a2.signOut(); return uid; }
+      try { const r = await a2.createUserWithEmailAndPassword(idToEmail(id), comp(pass)); const uid = r.user.uid; await a2.signOut(); return uid; }
       catch (e) {
         if (e.code === 'auth/email-already-in-use') {
-          try { const r = await a2.signInWithEmailAndPassword(idToEmail(id), pass); const uid = r.user.uid; await a2.signOut(); return uid; }
+          try { const r = await a2.signInWithEmailAndPassword(idToEmail(id), comp(pass)); const uid = r.user.uid; await a2.signOut(); return uid; }
           catch (e2) { throw new Error('Esse ID já existe com outra senha. Use outro ID.'); }
         }
         throw erro(e);
@@ -75,8 +87,7 @@ export function memoryAuth() {
   return {
     async init() {},
     async signIn(id, pass) { const k = String(id).trim().toLowerCase(), u = users[k]; if (u && u.pass === pass) { cur = { uid: u.uid, id: k }; cb(cur); return; } throw new Error('ID ou senha incorretos.'); },
-    async primeiroAcesso() { throw new Error('No modo demonstração entre com admin / admin.'); },
-    async criarUsuario(id, pass) { const k = String(id).trim().toLowerCase(); if (String(pass).length < 6) throw new Error('Senha fraca: use pelo menos 6 caracteres.'); if (users[k]) { if (users[k].pass === pass) return users[k].uid; throw new Error('Esse ID já existe com outra senha. Use outro ID.'); } users[k] = { pass, uid: 'demo-' + k }; return users[k].uid; },
+    async criarUsuario(id, pass) { const k = String(id).trim().toLowerCase(); if (users[k]) { if (users[k].pass === pass) return users[k].uid; throw new Error('Esse ID já existe com outra senha. Use outro ID.'); } users[k] = { pass, uid: 'demo-' + k }; return users[k].uid; },
     async signOut() { cur = null; cb(null); },
     onChange(f) { cb = f; setTimeout(() => f(cur), 0); },
   };

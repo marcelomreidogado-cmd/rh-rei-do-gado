@@ -67,10 +67,10 @@ test('a semana que começou no mês anterior é copiada da escala anterior', () 
   for (const p of un.equipe) assert.deepEqual(dez[p.id].filter((d) => sem.includes(d)), nov[p.id].filter((d) => sem.includes(d)));
 });
 
-test('horas: 42h até 14/12/2027, 40h depois; saída sugerida; jornada passando é erro', () => {
+test('horas: jornada única 8h24 por dia (42h); saída sugerida; jornada passando é erro', () => {
   const un = restaurante();
   assert.equal(M.metaSemanal(un, '2027-12-13'), 42 * 60);
-  assert.equal(M.metaSemanal(un, '2027-12-20'), 40 * 60);
+  assert.equal(M.metaSemanal(un, '2028-01-03'), 42 * 60);
   assert.equal(M.sugerirSaida('10:00', un, '2027-01-04'), '19:24');
   assert.equal(M.horasDia({ entrada: '10:00', saida: '19:24' }, un), 504);
   const p = un.equipe[0];
@@ -86,4 +86,32 @@ test('data fechada (ex.: Natal) conta como folga e texto do WhatsApp sai', () =>
   const t = M.textoWhatsapp(un, '2026-12', f);
   assert.match(t, /Sex 25\/12: fechado/);
   assert.match(t, /Cozinheiro 1 \(Cozinha\): 10:00 às 19:24/);
+});
+
+test('sugestão de horário pelo funcionamento: abertura e fechamento por função, 8h24 + almoço, domingo curto', () => {
+  const un = restaurante();
+  for (const p of un.equipe) { delete p.entrada; delete p.saida; }
+  const eq = M.sugerirHorarios({ ...un }, '2027-01-04', true);
+  const por = Object.fromEntries(eq.map((p) => [p.id, p]));
+  // cozinha (mesma função "Cozinha"): 4 pessoas → abertura, fechamento, intermediário, abertura
+  const turnos = eq.filter((p) => p.funcao === 'Cozinha').map((p) => p.turno);
+  assert.ok(turnos.includes('abertura') && turnos.includes('fechamento'));
+  for (const p of eq) assert.equal(M.horasDia(p, un, 2), 504, `${p.nome} terça`);
+  const ab = eq.find((p) => p.turno === 'abertura'), fe = eq.find((p) => p.turno === 'fechamento');
+  assert.equal(ab.entrada, '11:00'); assert.equal(ab.saida, '20:24');
+  assert.equal(fe.entrada, '13:36'); assert.equal(fe.saida, '23:00');
+  // domingo 11h–17h: dia curto, trabalha o horário da loja
+  assert.deepEqual(por[ab.id].horarios[0], { entrada: '11:00', saida: '17:00' });
+  // quem foi ajustado à mão não muda (a não ser pedindo todos)
+  un.equipe[0].horarioAuto = false; un.equipe[0].entrada = '09:00'; un.equipe[0].saida = '18:24';
+  assert.equal(M.sugerirHorarios(un, '2027-01-04').find((p) => p.id === 'c1').entrada, '09:00');
+});
+
+test('compensação no mês: confere o total do mês em vez de cada semana', () => {
+  const un = restaurante(); un.horario[1] = H('11:00', '23:00');
+  const f = M.gerar(un, '2027-02');
+  un.compensacao = 'mes';
+  un.equipe[0].horarios = { 2: { entrada: '10:00', saida: '20:00' }, 3: { entrada: '10:00', saida: '17:48' } }; // terça +1h, quarta −1h
+  const c = M.conferir(un, '2027-02', f).filter((x) => x.pessoa === 'c1');
+  assert.ok(!c.some((x) => /semana/.test(x.texto)), 'no mês não confere semana a semana');
 });

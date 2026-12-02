@@ -5,7 +5,7 @@
 // do Caixa e do Compras. NÃO apague nada que já existe.
 //
 // Quem é quem:
-//   - administrador: o ID "marcelo" (marcelo@escala.reidogado.app) ou quem tiver papel "admin" em esc_usuarios;
+//   - administrador: o ID "admin" (admin@escala.reidogado.app) ou quem tiver papel "admin" em esc_usuarios;
 //     vê e altera todas as unidades e cria os gerentes;
 //   - gerente: tem documento em esc_usuarios; vê e altera só as unidades em que o uid dele está em "membros";
 //     pode criar unidade nova (já entra como membro dela).
@@ -13,7 +13,7 @@
 // ============================================================================
 
 function escLogado() { return request.auth != null; }
-function escAdminFixo() { return escLogado() && request.auth.token.email == 'marcelo@escala.reidogado.app'; }
+function escAdminFixo() { return escLogado() && request.auth.token.email == 'admin@escala.reidogado.app'; }
 function escUsuario() { return escLogado() && exists(/databases/$(database)/documents/esc_usuarios/$(request.auth.uid)); }
 function escAdmin() {
   return escAdminFixo()

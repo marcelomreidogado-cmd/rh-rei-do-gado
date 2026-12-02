@@ -1,0 +1,23 @@
+name: Publicar regras do Firestore
+
+# Publica o arquivo firestore.rules (inteiro: RH + Gerador de Escala 5x2) no projeto motoboy-ddefa
+# quando ele muda no main, ou à mão (Actions → Publicar regras do Firestore → Run workflow).
+on:
+  push:
+    branches: [main]
+    paths: [firestore.rules]
+  workflow_dispatch: {}
+
+jobs:
+  regras:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}'
+      - name: Publicar firestore.rules
+        run: npx -y firebase-tools@13.35.1 deploy --only firestore:rules --project motoboy-ddefa --non-interactive
