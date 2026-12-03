@@ -57,6 +57,11 @@ test('Gerador 5x2: telas sem erro e sem passar da tela; gerar, trocar folga, equ
       await page.waitForSelector('.conf.tem-erro');
       await page.locator('table.esc td.d.f').first().waitFor();
 
+      // salvar no computador: planilha da escala
+      const [pl] = await Promise.all([page.waitForEvent('download'), page.click('#planilha')]);
+      assert.match(pl.suggestedFilename(), /^escala-restaurante-exemplo-\d{4}-\d{2}\.csv$/);
+      const txt = fs.readFileSync(await pl.path(), 'utf8');
+      assert.match(txt, /Nome;Função;Par\/grupo;/); assert.match(txt, /Cozinheiro 1;Cozinheiro;Par 1;/);
       await page.click('#nav a:nth-child(2)');
       await page.waitForSelector('table.eq'); await foto('equipe');
       await page.click('#add');
@@ -70,6 +75,15 @@ test('Gerador 5x2: telas sem erro e sem passar da tela; gerar, trocar folga, equ
       await page.click('#nav a:nth-child(3)');
       await page.waitForSelector('table.hor'); await foto('configurar');
 
+      // cópia de segurança (todas as unidades e escalas)
+      await page.click('a.brand');
+      await page.waitForSelector('#bkp');
+      const [bk] = await Promise.all([page.waitForEvent('download'), page.click('#bkp')]);
+      const copia = JSON.parse(fs.readFileSync(await bk.path(), 'utf8'));
+      assert.equal(copia.tipo, 'gerador-escala-5x2');
+      assert.equal(Object.keys(copia.escalas).length, 1);
+      assert.ok(Object.keys(copia.usuarios).length >= 2);
+      await foto('unidades-copia');
       await page.click('a[href="#usuarios"]');
       await page.waitForSelector('#ucriar'); await foto('usuarios');
       await page.fill('#unome', 'Gerente Burger'); await page.fill('#ulogin', 'burger.centro'); await page.fill('#usenha', 'senha123');

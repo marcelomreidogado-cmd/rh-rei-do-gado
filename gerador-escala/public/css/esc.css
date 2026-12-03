@@ -29,7 +29,7 @@ label{display:grid;gap:3px;font-weight:500}
 .chips-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0 10px}
 .chip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 6px 3px 10px;font-size:12px}
 .chip-x{border:0;background:transparent;cursor:pointer;color:var(--muted);border-radius:999px;padding:0 4px}.chip-x:hover{background:#fee2e2;color:var(--red)}
-.checklist{display:grid;gap:4px;margin:6px 0 12px}.checklist label{display:flex;gap:6px;align-items:center;font-weight:400}
+.checklist{display:grid;gap:4px;margin:6px 0 12px}.checklist.dias-sf{display:flex;flex-wrap:wrap;gap:6px 14px}.checklist label{display:flex;gap:6px;align-items:center;font-weight:400}
 .empty{background:#fff;border-radius:12px;padding:28px;text-align:center;box-shadow:var(--shadow)}.empty p{margin:0 0 10px}
 .warn-box{background:#fffbeb;border:1px solid #fcd34d;color:#78350f;padding:8px 12px;border-radius:8px;margin:8px 0}
 /* unidades */
@@ -89,11 +89,16 @@ table{border-collapse:collapse;width:100%}
   .mini .in.hr{width:96px}.mini th,.mini td{padding:4px 5px}
   .toolbar .spacer{display:none}.toolbar .btn{padding:5px 9px;font-size:13px}.toolbar>.muted{flex-basis:100%}
 }
-/* impressão: só a escala */
+/* impressão / PDF: título, escala e horas */
+.print-head{display:none}
 @media print{
-  .top,.foot,.toolbar .btn,.conf,.ok-line,.legenda,.sub,.grid.horas,.horas+p,main>p.muted{display:none!important}
-  body{background:#fff}main{padding:0;max-width:none}.table-wrap{box-shadow:none;overflow:visible}
-  .grid.esc td.d{height:22px}.grid td.c-nome,.grid th{position:static}
+  .top,.foot,.toolbar,.conf,.ok-line,.legenda,main>p.muted,.toast,.overlay{display:none!important}
+  .print-head{display:flex;justify-content:space-between;gap:12px;align-items:baseline;margin:0 0 6px;font-size:13px}.print-head b{font-size:15px}
+  body{background:#fff;font-size:11px}main{padding:0;max-width:none}.table-wrap{box-shadow:none;overflow:visible;display:block}
+  .grid.esc td.d{height:20px;min-width:0}.grid.esc th:not(.c-nome){min-width:0;padding:2px 1px}.grid td.c-nome,.grid th{position:static}
+  .grid.esc td.d.f{background:#fee2e2!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .grid.esc td.d.fe{background:#eceef1!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .sub{margin-top:10px}.grid.horas{page-break-inside:avoid}
   @page{size:landscape;margin:8mm}
 }
 /* 02/12: horário por dia, turno sugerido, coluna do mês */

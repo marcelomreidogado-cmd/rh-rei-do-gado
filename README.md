@@ -452,6 +452,9 @@ Mesmo projeto Firebase, mas login, telas e coleções próprios (`esc_usuarios`,
   para compensar: dia mais longo / mais curto, máximo 10h.
 - **Unidade (Configurar):** horário de funcionamento por dia (dia fechado conta como folga), datas fechadas, almoço,
   funções e **pares/grupos**.
+- **Dias sem folga (Configurar, v1.3):** dias da semana em que ninguém folga — **sábado marcado por padrão** (vale também
+  para unidade antiga sem a configuração). A escala gerada não põe folga neles, a folga fixa nesses dias fica bloqueada na
+  Equipe e a conferência acusa (em vermelho) folga marcada à mão num dia sem folga.
 - **Equipe:** nome, função, par/grupo, Folga 1 e Folga 2 (dia fixo ou "Gira"), entrada e saída. O horário é
   **sugerido pelo funcionamento** (em cada função: abertura, fechamento, intermediário; 8h24 + almoço; dia curto =
   horário da loja) e muda sozinho quando o funcionamento muda, menos de quem foi ajustado à mão. "Sugerir horários"
@@ -459,6 +462,9 @@ Mesmo projeto Firebase, mas login, telas e coleções próprios (`esc_usuarios`,
 - **Escala:** gera o mês (2 folgas por semana; par/grupo nunca folga junto; cada função com alguém em todo dia
   aberto; quem gira muda de dia; a semana que começou no mês anterior é copiada da escala anterior). Clique no dia
   troca trabalho/folga; confere regras e horas (semana e mês). Copiar para WhatsApp e imprimir.
+- **Guardar:** tudo grava sozinho no Firebase. *Baixar cópia* (tela Unidades) salva no computador um arquivo com
+  unidades, equipes e escalas (admin: também os usuários); *Restaurar cópia* (admin) volta os dados do arquivo.
+  Na escala: *Baixar planilha* (CSV que abre no Excel) e *Imprimir / PDF* (com título, escala e horas).
 - **Motor:** `gerador-escala/public/js/motor.js` (testes em `tests/gerador-motor.test.js`); telas em
   `tests/gerador-telas.test.js` (390/1440 px, dados fictícios).
 - **Regras do Firestore:** `firestore.rules` é o arquivo inteiro publicado (RH + gerador); o workflow

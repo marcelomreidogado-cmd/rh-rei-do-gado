@@ -5,6 +5,7 @@
 //  - quem está no mesmo PAR/GRUPO nunca folga no mesmo dia;
 //  - cada função fica com pelo menos 1 pessoa trabalhando em todo dia aberto (quando dá);
 //  - folgas espalhadas pelos dias da semana (sem dia com todo mundo de folga);
+//  - dias sem folga (Configurar; padrão: sábado — decisão do Marcelo, 03/12/2026): ninguém folga nesses dias;
 //  - horas: jornada única de 8h24 por dia (42h por semana); compensação conferida na semana ou no mês (escolha da unidade); almoço descontado em turno acima de 6h; dia acima de 10h é aviso.
 
 export const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -112,6 +113,9 @@ export function sugerirHorarios(un, seg, todos = false) {
 // ---------- unidade ----------
 export const fechadoNoDia = (un, data) => !!((un.horario && un.horario[dow(data)] && un.horario[dow(data)].fechado) || (un.fechados || []).includes(data));
 export const ativos = (un) => (un.equipe || []).filter((p) => p.ativo !== false && String(p.nome || '').trim());
+/** Dias da semana (0=dom) em que ninguém folga. Sem configuração = sábado (decisão do Marcelo, 03/12/2026). */
+export const diasSemFolga = (un) => (Array.isArray(un && un.semFolga) ? un.semFolga : [6]).map(Number).filter((x) => x >= 0 && x <= 6);
+export const podeFolgar = (un, data) => !diasSemFolga(un).includes(dow(data));
 export const folgasFixas = (p) => [p.folga1, p.folga2].filter((x) => x !== undefined && x !== null && x !== '' && x !== 'gira').map(Number).filter((x) => x >= 0 && x <= 6);
 
 /** Quantas folgas a pessoa precisa nos dias abertos da semana (2 menos os dias fechados). */
@@ -164,11 +168,14 @@ function custoSemana(un, pessoas, abertos, escolha, prevDow) {
 function resolverSemana(un, pessoas, sem, prevDow, sorteio) {
   const abertos = sem.filter((d) => !fechadoNoDia(un, d));
   const need = precisa(un, sem);
+  // dias em que pode haver folga (sem os "dias sem folga"); se não sobrar o suficiente, usa todos os abertos
+  const livresSem = abertos.filter((d) => podeFolgar(un, d));
+  const candidatos = livresSem.length >= need ? livresSem : abertos;
   const opcoes = {};
   for (const p of pessoas) {
     const fixos = folgasFixas(p);
-    const forcados = abertos.filter((d) => fixos.includes(dow(d))).slice(0, need);
-    const livres = fixos.length >= 2 ? [] : abertos.filter((d) => !forcados.includes(d));
+    const forcados = candidatos.filter((d) => fixos.includes(dow(d))).slice(0, need);
+    const livres = fixos.length >= 2 && forcados.length >= need ? [] : candidatos.filter((d) => !forcados.includes(d));
     opcoes[p.id] = combinacoes(livres, need - forcados.length).map((c) => forcados.concat(c).sort());
     if (!opcoes[p.id].length) opcoes[p.id] = [forcados];
   }
@@ -259,6 +266,7 @@ export function conferir(un, mk, folgas) {
     for (const d of abertos) {
       if (!dias.has(d)) continue;
       const fora = pessoas.filter((p) => of(p).has(d));
+      if (!podeFolgar(un, d)) for (const p of fora) out.push({ tipo: 'erro', pessoa: p.id, data: d, texto: `${p.nome}: folga no ${DIAS[dow(d)]} ${ddmm(d)} — ${DIAS[dow(d)]} é dia sem folga` });
       const g = {};
       for (const p of fora) if (p.grupo) (g[p.grupo] ||= []).push(p.nome);
       for (const [grupo, nomes] of Object.entries(g)) if (nomes.length > 1) out.push({ tipo: 'erro', data: d, texto: `${DIAS[dow(d)]} ${ddmm(d)}: ${nomes.join(' e ')} (${grupo}) folgam juntos` });
@@ -306,4 +314,21 @@ export function textoWhatsapp(un, mk, folgas) {
     linhas.push(`${p.nome}${p.funcao ? ` (${p.funcao})` : ''}: ${p.entrada || '?'} às ${p.saida || '?'}${ex.length ? ` (${ex.join('; ')})` : ''}`);
   }
   return linhas.join('\n');
+}
+
+/** Planilha da escala (CSV com ";" — abre no Excel em português): uma linha por pessoa, um dia por coluna
+ *  (F = folga, Fe = fechado, senão o horário do dia), horas de cada semana e do mês. */
+export function planilha(un, mk, folgas) {
+  const pessoas = ativos(un), dias = diasDoMes(mk), semanas = semanasDoMes(mk);
+  const cel = (v) => { const t = String(v == null ? '' : v); return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const linhas = [[`Escala 5x2 — ${un.nome || ''} — ${mk.slice(5, 7)}/${mk.slice(0, 4)}`], [],
+    ['Nome', 'Função', 'Par/grupo', ...dias.map((d) => `${ddmm(d)} ${DIAS[dow(d)]}`), ...semanas.map((s) => `Semana ${ddmm(s[0])}`), 'Mês']];
+  for (const p of pessoas) {
+    const set = new Set((folgas && folgas[p.id]) || []);
+    linhas.push([p.nome, p.funcao || '', p.grupo || '',
+      ...dias.map((d) => { if (fechadoNoDia(un, d)) return 'Fe'; if (set.has(d)) return 'F'; const h = horarioDo(p, dow(d)); return h.entrada && h.saida ? `${h.entrada}-${h.saida}` : ''; }),
+      ...horasSemanas(un, mk, p, folgas && folgas[p.id]).map((s) => fmtMin(s.minutos)), fmtMin(horasMes(un, mk, p, folgas && folgas[p.id]).minutos)]);
+  }
+  linhas.push([], ['Trabalhando no dia', '', '', ...dias.map((d) => (fechadoNoDia(un, d) ? '' : pessoas.filter((p) => !((folgas && folgas[p.id]) || []).includes(d)).length))]);
+  return linhas.map((l) => l.map(cel).join(';')).join('\r\n');
 }
