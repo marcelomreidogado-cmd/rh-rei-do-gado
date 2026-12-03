@@ -452,6 +452,9 @@ Mesmo projeto Firebase, mas login, telas e coleções próprios (`esc_usuarios`,
   para compensar: dia mais longo / mais curto, máximo 10h.
 - **Unidade (Configurar):** horário de funcionamento por dia (dia fechado conta como folga), datas fechadas, almoço,
   funções e **pares/grupos**.
+- **Dias sem folga (Configurar, v1.3):** dias da semana em que ninguém folga — **sábado marcado por padrão** (vale também
+  para unidade antiga sem a configuração). A escala gerada não põe folga neles, a folga fixa nesses dias fica bloqueada na
+  Equipe e a conferência acusa (em vermelho) folga marcada à mão num dia sem folga.
 - **Equipe:** nome, função, par/grupo, Folga 1 e Folga 2 (dia fixo ou "Gira"), entrada e saída. O horário é
   **sugerido pelo funcionamento** (em cada função: abertura, fechamento, intermediário; 8h24 + almoço; dia curto =
   horário da loja) e muda sozinho quando o funcionamento muda, menos de quem foi ajustado à mão. "Sugerir horários"

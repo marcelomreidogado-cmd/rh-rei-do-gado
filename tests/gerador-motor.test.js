@@ -126,3 +126,26 @@ test('planilha da escala: uma linha por pessoa, F/Fe/horário por dia, horas da 
   assert.ok(c1.slice(3, 34).filter((x) => x === 'F').length >= 4);
   assert.ok(c1.slice(3, 34).includes('10:00-19:24'));
 });
+
+test('dias sem folga: sábado por padrão — ninguém folga no sábado e a conferência aponta se folgar', () => {
+  const un = restaurante(); un.horario[1] = H('11:00', '23:00');
+  assert.deepEqual(M.diasSemFolga(un), [6]);
+  for (const mk of ['2026-12', '2027-01', '2027-02']) {
+    const f = M.gerar(un, mk);
+    for (const p of un.equipe) assert.ok(!f[p.id].some((d) => M.dow(d) === 6), `${p.nome} folga no sábado em ${mk}`);
+    assert.equal(M.conferir(un, mk, f).filter((c) => c.tipo === 'erro').length, 0, mk);
+    for (const sem of M.semanasDoMes(mk)) for (const p of un.equipe) assert.equal(sem.filter((d) => f[p.id].includes(d)).length, 2);
+  }
+  const f = M.gerar(un, '2027-02'), sab = M.diasDoMes('2027-02').find((d) => M.dow(d) === 6);
+  f.t1 = [...f.t1, sab];
+  assert.ok(M.conferir(un, '2027-02', f).some((c) => c.tipo === 'erro' && c.texto.includes('dia sem folga')));
+});
+
+test('dias sem folga configuráveis: lista vazia libera o sábado; folga fixa num dia bloqueado é trocada', () => {
+  const un = restaurante(); un.horario[1] = H('11:00', '23:00'); un.semFolga = [5, 6];
+  un.equipe[5].folga1 = '6';
+  const f = M.gerar(un, '2027-02');
+  for (const p of un.equipe) assert.ok(!f[p.id].some((d) => [5, 6].includes(M.dow(d))), p.nome);
+  un.semFolga = [];
+  assert.deepEqual(M.diasSemFolga(un), []);
+});
