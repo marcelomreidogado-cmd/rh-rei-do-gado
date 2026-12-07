@@ -149,3 +149,19 @@ test('dias sem folga configuráveis: lista vazia libera o sábado; folga fixa nu
   un.semFolga = [];
   assert.deepEqual(M.diasSemFolga(un), []);
 });
+
+test('domingo com compensação: dias normais ficam mais longos e o mês fecha perto da jornada', () => {
+  const un = restaurante(); un.compensacao = 'mes'; un.semFolga = [6];
+  un.equipe = M.sugerirHorarios(un, '2027-01-04', true);
+  const p = un.equipe.find((x) => x.turno === 'abertura');
+  assert.ok(M.horasDia(p, un, 2) > 504 && M.horasDia(p, un, 2) <= 600, `terça ${M.fmtMin(M.horasDia(p, un, 2))}`);
+  assert.equal(p.horarios[0].saida, '17:00'); // domingo: horário da loja
+  for (const mk of ['2027-01', '2027-02', '2027-03']) {
+    const f = M.gerar(un, mk);
+    for (const x of un.equipe) { const m = M.horasMes(un, mk, x, f[x.id]); assert.ok(Math.abs(m.minutos - m.meta) <= 160, `${x.nome} ${mk}: ${M.fmtMin(m.minutos - m.meta)}`); }
+    assert.ok(M.conferir(un, mk, f).filter((c) => c.horas).length <= 2, `${mk}: avisos de horas`);
+  }
+  // na semana: sem compensação, dia normal fica em 8h24
+  un.compensacao = 'semana';
+  assert.equal(M.horasDia(M.sugerirHorarios(un, '2027-01-04', true).find((x) => x.turno === 'abertura'), un, 2), 504);
+});

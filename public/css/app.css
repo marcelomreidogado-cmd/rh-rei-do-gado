@@ -230,3 +230,21 @@ table.parc-tab td,table.parc-tab th{font-size:12px}
 @media (max-width:600px){.parc-form{grid-template-columns:1fr 1fr}}
 .da-parc.novo{display:inline-block;margin:0 0 0 3px;vertical-align:middle;border-style:dashed;padding:0 4px;line-height:1.4}
 td.da-cel input.money{vertical-align:middle}
+/* v1.32 (07/12): avisos de cadastro no topo, cartões no celular, toques maiores */
+.cad-avisos{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 10px}.pill.warn{background:#ffedd5;color:#9a3412;box-shadow:none}
+.falta{color:#b45309;font-weight:700;cursor:help}
+@media (max-width:600px){
+  table.cards-m thead{display:none}
+  table.cards-m,table.cards-m tbody{display:block;width:100%}
+  table.cards-m tr{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;padding:10px 12px;border-top:1px solid var(--line)}
+  table.cards-m tbody tr:first-child{border-top:0}
+  table.cards-m td{display:block;border:0!important;padding:0!important;min-width:0;white-space:normal;text-align:left!important;background:none!important}
+  table.cards-m td[data-l]::before{content:attr(data-l);display:block;font-size:11.5px;color:var(--muted);font-weight:500;line-height:1.3}
+  table.cards-m td.c-nome{grid-column:1/-1;position:static!important;box-shadow:none!important;font-size:15px;max-width:none}
+  table.cards-m td.c-nome::before{content:none}
+  table.cards-m td:last-child{grid-column:1/-1}
+  table.cards-m td.acts{display:flex;flex-wrap:wrap;gap:6px}
+  table.cards-m select.in{width:100%}
+  table.cards-m td:empty{display:none}
+  .toolbar .btn,table.cards-m .btn,.top .btn{min-height:40px}
+}

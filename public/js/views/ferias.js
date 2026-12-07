@@ -45,12 +45,12 @@ export function render(el) {
     </tbody></table></div></section>` : ''}
     ${C.STORES.map((st) => {
       const rows = lista.filter((x) => x.e.loja === st.id).sort((a, b) => ORDEM[a.st.nivel] - ORDEM[b.st.nivel] || (a.st.venc || '').localeCompare(b.st.venc || ''));
-      return `<section class="store"><h2>${esc(st.nome)}</h2><div class="table-wrap"><table class="grid fer"><thead><tr><th>Funcionário</th><th>Admissão</th><th>Período aquisitivo</th><th>Vencimento</th><th>Conceder até</th><th>Saldo</th><th>Situação</th><th></th></tr></thead><tbody>
+      return `<section class="store"><h2>${esc(st.nome)}</h2><div class="table-wrap"><table class="grid fer cards-m"><thead><tr><th>Funcionário</th><th>Admissão</th><th>Período aquisitivo</th><th>Vencimento</th><th>Conceder até</th><th>Saldo</th><th>Situação</th><th></th></tr></thead><tbody>
       ${rows.map(({ e, st: s }) => `<tr data-emp="${esc(e.id)}" data-nivel="${s.nivel}"><td class="c-nome">${esc(e.nome)}</td><td class="c-dt">${C.fmtDMY(e.admissao || e.entrada)}</td>
         <td class="c-dt">${s.venc ? `${C.fmtDMY(s.inicioAquisitivo)} a ${C.fmtDMY(s.venc)}` : '—'}</td><td>${C.fmtDMY(s.venc)}${e.feriasVencOrigem === 'relatorio' ? ' <span class="badge" title="Conferido com o relatório da contabilidade">contab.</span>' : ''}</td>
         <td><b>${C.fmtDMY(s.concederAte)}</b></td><td class="num">${s.venc ? `${s.saldo} dias` : ''}</td>
         <td><span class="badge ${BADGE[s.nivel]}">${ROTULO[s.nivel]}</span> <small>${esc(s.texto)}</small></td>
-        <td class="acts"><button class="btn sm primary" data-act="reg" ${s.venc ? '' : 'disabled'}>Registrar férias</button> <button class="btn sm" data-act="adj">Ajustar</button> <button class="btn sm" data-act="hist" ${(e.ferias || []).length ? '' : 'disabled'}>Histórico</button></td></tr>`).join('') || '<tr><td colspan="8" class="muted">Ninguém.</td></tr>'}
+        <td class="acts"><button class="btn sm${['dobro', 'urgente'].includes(s.nivel) ? ' primary' : ''}" data-act="reg" ${s.venc ? '' : 'disabled'}>Registrar férias</button> <button class="btn sm" data-act="adj">Ajustar</button> <button class="btn sm" data-act="hist" ${(e.ferias || []).length ? '' : 'disabled'}>Histórico</button></td></tr>`).join('') || '<tr><td colspan="8" class="muted">Ninguém.</td></tr>'}
       </tbody></table></div></section>`;
     }).join('')}
     <p class="muted small">Regras (CLT): 12 meses de trabalho dão direito a 30 dias de férias, que precisam começar em até 12 meses depois do vencimento — senão são pagas em dobro. “Conceder até” é o último dia para iniciar 30 dias de férias (igual ao relatório da contabilidade). Avise o funcionário com 30 dias de antecedência e pague até 2 dias antes do início.</p>`;

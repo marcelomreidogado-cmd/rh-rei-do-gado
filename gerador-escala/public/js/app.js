@@ -16,7 +16,7 @@ const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d
 const proximoMes = () => M.addMeses(hoje(), new Date().getDate() >= 15 ? 1 : 0);
 const FUNCOES_PADRAO = ['Cozinheiro', 'Auxiliar de cozinha', 'Atendente'];
 const novaUnidade = (nome, uid) => ({
-  nome, negocio: '', membros: [uid], meses: [], almocoMin: 60, compensacao: 'semana', semFolga: [6], fechados: [], funcoes: FUNCOES_PADRAO.slice(), grupos: ['Par 1', 'Par 2'], equipe: [],
+  nome, negocio: '', membros: [uid], meses: [], almocoMin: 60, compensacao: 'mes', semFolga: [6], fechados: [], funcoes: FUNCOES_PADRAO.slice(), grupos: ['Par 1', 'Par 2'], equipe: [],
   horario: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, { abre: '11:00', fecha: '23:00', fechado: false }])),
 });
 
@@ -178,7 +178,7 @@ function desenharEscala() {
     }).join('')}</tr>`;
   }).join('');
   const offPorDia = dias.map((d) => (M.fechadoNoDia(un, d) ? `<td class="d fe${M.dow(d) === 1 ? ' ini' : ''}"></td>` : `<td class="d tot${M.dow(d) === 1 ? ' ini' : ''}">${pessoas.filter((p) => !(folgas[p.id] || []).includes(d)).length}</td>`)).join('');
-  const horas = pessoas.map((p) => `<tr><td class="c-nome">${esc(p.nome)}<small>${esc(p.entrada || '?')}–${esc(p.saida || '?')}</small></td>${M.horasSemanas(un, mk, p, folgas[p.id]).map((s) => `<td class="num ${un.compensacao === 'mes' ? 'hx-neutro' : s.minutos > s.meta ? 'hx-mais' : s.minutos < s.meta ? 'hx-menos' : 'hx-ok'}" title="${s.trabalhados} dias · jornada ${M.fmtMin(s.meta)}">${M.fmtMin(s.minutos)}</td>`).join('')}${(() => { const m = M.horasMes(un, mk, p, folgas[p.id]); return `<td class="num mes ${m.minutos > m.meta ? 'hx-mais' : m.minutos < m.meta ? 'hx-menos' : 'hx-ok'}" title="jornada do mês ${M.fmtMin(m.meta)}">${M.fmtMin(m.minutos)}</td>`; })()}</tr>`).join('');
+  const horas = pessoas.map((p) => `<tr><td class="c-nome">${esc(p.nome)}<small>${esc(p.entrada || '?')}–${esc(p.saida || '?')}</small></td>${M.horasSemanas(un, mk, p, folgas[p.id]).map((s) => `<td class="num ${un.compensacao === 'mes' ? 'hx-neutro' : s.minutos > s.meta ? 'hx-mais' : s.minutos < s.meta ? 'hx-menos' : 'hx-ok'}" title="${s.trabalhados} dias · jornada ${M.fmtMin(s.meta)}">${M.fmtMin(s.minutos)}${un.compensacao !== 'mes' && s.minutos !== s.meta ? `<small class="dif">${s.minutos > s.meta ? '+' : '−'}${M.fmtMin(Math.abs(s.minutos - s.meta))}</small>` : ''}</td>`).join('')}${(() => { const m = M.horasMes(un, mk, p, folgas[p.id]); return `<td class="num mes ${Math.abs(m.minutos - m.meta) <= 120 ? 'hx-ok' : un.compensacao === 'mes' ? 'hx-menos' : m.minutos > m.meta ? 'hx-mais' : 'hx-menos'}" title="jornada do mês ${M.fmtMin(m.meta)}">${M.fmtMin(m.minutos)}${m.minutos !== m.meta ? `<small class="dif">${m.minutos > m.meta ? '+' : '−'}${M.fmtMin(Math.abs(m.minutos - m.meta))}</small>` : ''}</td>`; })()}</tr>`).join('');
   const lista = (l, cls) => l.map((c) => `<li class="${cls}">${esc(c.texto)}</li>`).join('');
   main.innerHTML = barra + `<div class="print-head"><b>Escala 5x2 — ${esc(un.nome)}</b><span>${nomeMes(mk)} · jornada 8h24 por dia · F = folga · Fe = fechado</span></div>
     ${erros.length || avisos.length ? `<details class="conf ${erros.length ? 'tem-erro' : ''}" ${erros.length ? 'open' : ''}><summary>${erros.length ? `<b>${erros.length} regra${erros.length === 1 ? '' : 's'} quebrada${erros.length === 1 ? '' : 's'}</b>` : '<b>Regras OK</b>'}${avisos.length ? ` · ${avisos.length} aviso${avisos.length === 1 ? '' : 's'}` : ''}</summary><ul>${lista(erros, 'e')}${lista(avisos, 'a')}</ul></details>` : '<p class="ok-line">✓ Todas as regras conferidas: 2 folgas por semana, pares em dias diferentes, horários dentro da jornada.</p>'}
@@ -186,7 +186,7 @@ function desenharEscala() {
     <p class="legenda small"><span class="lg f">F</span> folga <span class="lg fe">Fe</span> unidade fechada <span class="lg bad">F</span> par folgando junto ou folga em dia sem folga (${M.diasSemFolga(un).map((x) => M.DIAS[x]).join(', ') || 'nenhum'}) · clique num dia para trocar trabalho/folga.</p>
     <h3 class="sub">Horas por semana</h3>
     <div class="table-wrap fit"><table class="grid horas"><thead><tr><th class="c-nome">Pessoa</th>${semanas.map((s) => `<th class="num">${M.ddmm(s[0])}</th>`).join('')}<th class="num mes">Mês</th></tr></thead><tbody>${horas}</tbody></table></div>
-    <p class="muted small">Jornada: 8h24 por dia (42h por semana) · compensação ${un.compensacao === 'mes' ? '<b>no mês</b> (vale o total do mês)' : '<b>na semana</b>'}; semana com dia fechado tem jornada proporcional. Verde = fecha a jornada · laranja = falta · vermelho = passa.</p>`;
+    <p class="muted small">Jornada: 8h24 por dia (42h por semana) · compensação ${un.compensacao === 'mes' ? '<b>no mês</b> (vale o total do mês; dia curto compensado nos outros dias; até 2h de diferença fica verde e passa para o mês seguinte (banco de horas))' : '<b>na semana</b>'}; semana com dia fechado tem jornada proporcional. Verde = fecha a jornada · laranja = falta${un.compensacao === 'mes' ? ' ou sobra (vai para o banco de horas)' : ''} · vermelho = passa.</p>`;
   ligarMes();
   $('#gerar').onclick = async () => { if (await confirmar('Gerar de novo?', `A escala de ${nomeMes(mk)} será refeita do zero e as trocas feitas à mão serão perdidas.`, 'Gerar de novo')) gerarEscala(); };
   $('#imprimir').onclick = () => window.print();
@@ -274,7 +274,7 @@ function telaEquipe() {
     p[k] = k === 'ativo' ? e.target.checked : e.target.value;
     if (k === 'entrada' || k === 'saida') { p.horarioAuto = false; p.turno = null; if (k === 'entrada' && p.entrada) { p.saida = M.sugerirSaida(p.entrada, un, seg); $('[data-k=saida]', tr).value = p.saida; } }
     // nome novo, função ou ativo mudaram → quem está no automático ganha o horário sugerido
-    if ((k === 'nome' || k === 'funcao' || k === 'ativo') && p.horarioAuto !== false) { await aplicarSugestao(); return telaEquipe(); }
+    if (['nome', 'funcao', 'ativo', 'folga1', 'folga2'].includes(k) && p.horarioAuto !== false) { await aplicarSugestao(); return telaEquipe(); }
     tr.cells[7].firstChild.textContent = M.horasDia(p, un) ? M.fmtMin(M.horasDia(p, un)) : '—';
     tr.classList.toggle('off', p.ativo === false);
     salvando('equipe', () => salvarUnidade({ equipe: eq }), 300);
@@ -317,7 +317,7 @@ async function telaConfig() {
     </tbody></table><p class="muted small">Mudou o funcionamento? O horário sugerido da equipe muda junto (menos de quem foi ajustado à mão).</p><p class="row wrap"><button class="btn sm" id="rep" title="Copiar o horário de segunda para os outros dias abertos">⇉ repetir o horário de segunda</button><span class="muted small">Dia fechado conta como uma das 2 folgas da semana.</span></p>
     <div class="row wrap"><label class="grow">Datas fechadas (feriados)<span class="row"><input class="in" type="date" id="fdata"><button class="btn" id="fadd">Adicionar</button></span></label></div>
     <div class="chips-row">${(un.fechados || []).slice().sort().map((d, i) => `<span class="chip">${M.ddmm(d)}/${d.slice(0, 4)}<button class="chip-x" data-rmdata="${esc(d)}" aria-label="Remover ${M.ddmm(d)}">✕</button></span>`).join('') || '<span class="muted small">nenhuma</span>'}</div></section>
-    <section class="card"><h3>Jornada</h3><p class="muted small">Jornada única: <b>8h24 por dia</b> (42h por semana) em todas as escalas.</p><div class="grid2"><label>Compensação de horas<select class="in" id="ccomp"><option value="semana"${un.compensacao !== 'mes' ? ' selected' : ''}>Na semana — cada semana fecha 42h</option><option value="mes"${un.compensacao === 'mes' ? ' selected' : ''}>No mês — vale o total do mês</option></select></label>
+    <section class="card"><h3>Jornada</h3><p class="muted small">Jornada única: <b>8h24 por dia</b> (42h por semana) em todas as escalas.</p><div class="grid2"><label>Compensação de horas<select class="in" id="ccomp"><option value="semana"${un.compensacao !== 'mes' ? ' selected' : ''}>Na semana — cada semana fecha 42h</option><option value="mes"${un.compensacao === 'mes' ? ' selected' : ''}>No mês — dia curto (ex.: domingo) compensado nos outros dias</option></select></label>
       <label>Almoço (minutos, turno acima de 6h)<input class="in" type="number" min="0" max="120" step="5" id="calm" value="${un.almocoMin != null ? un.almocoMin : 60}"></label></div></section>
     <section class="card"><h3>Dias sem folga</h3><p class="muted small">Ninguém folga nesses dias: a escala gerada não coloca folga neles e a conferência aponta se alguém ficar de folga.</p><div class="checklist dias-sf">${M.ORDEM_SEMANA.map((d) => `<label><input type="checkbox" data-sf="${d}" ${M.diasSemFolga(un).includes(d) ? 'checked' : ''}> ${M.DIAS[d]}</label>`).join('')}</div></section>
     <section class="card"><h3>Funções</h3><div class="chips-row">${chips(un.funcoes, 'funcoes')}</div><div class="row"><input class="in" id="nfun" placeholder="Nova função (ex.: Chapeiro)" maxlength="30"><button class="btn" id="afun">Adicionar</button></div></section>
@@ -331,9 +331,9 @@ async function telaConfig() {
   document.querySelectorAll('[data-sf]').forEach((cb) => { cb.onchange = () => {
     const l = [...document.querySelectorAll('[data-sf]:checked')].map((x) => Number(x.dataset.sf));
     if (l.length > 4) { cb.checked = false; return toast('Precisa sobrar pelo menos 3 dias para as folgas.', true); }
-    salvarUnidade({ semFolga: l.sort() });
+    salvarUnidade({ semFolga: l.sort() }).then(() => aplicarSugestao());
   }; });
-  $('#ccomp').onchange = (e) => salvarUnidade({ compensacao: e.target.value === 'mes' ? 'mes' : 'semana' });
+  $('#ccomp').onchange = async (e) => { await salvarUnidade({ compensacao: e.target.value === 'mes' ? 'mes' : 'semana' }); await aplicarSugestao(); toast('Horários da equipe atualizados.'); };
   $('#calm').onchange = async (e) => { await salvarUnidade({ almocoMin: Math.max(0, Math.min(120, Number(e.target.value) || 0)) }); await aplicarSugestao(); };
   $('table.hor').addEventListener('change', (e) => {
     const tr = e.target.closest('tr[data-d]'), k = e.target.dataset.k; if (!tr || !k) return;

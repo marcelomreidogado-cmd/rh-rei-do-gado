@@ -29,11 +29,11 @@ export async function render(el, month) {
       <td class="acts">
         <button class="btn sm" data-act="view" ${p ? '' : 'disabled'}>Ver</button>
         <button class="btn sm" data-act="edit">${p ? 'Editar' : 'Lançar'}</button>
-        <button class="btn sm success" data-act="wa" ${p && ph.ok ? '' : 'disabled'} title="${ph.ok ? 'Enviar a imagem do contracheque e a mensagem' : 'Cadastre o telefone na aba Funcionários'}">WhatsApp</button>
+        <button class="btn sm ${p && ph.ok ? 'success' : ''}" data-act="wa" ${p && ph.ok ? '' : 'disabled'} title="${!ph.ok ? 'Sem telefone: cadastre na aba Funcionários' : p ? 'Enviar a imagem do contracheque e a mensagem' : 'Lance o contracheque primeiro'}">WhatsApp</button>
         <button class="btn sm" data-act="sent" ${p ? '' : 'disabled'}>${p?.sent ? 'Desmarcar' : 'Marcar enviado'}</button>
       </td></tr>`;
   };
-  const body = groups.filter((g) => g.emps.length).map((g) => `<section class="store"><h2>${esc(g.st.nome)}</h2><div class="table-wrap"><table class="grid"><thead><tr><th>Funcionário</th><th>Valor líquido</th><th>INSS</th><th>FGTS</th><th>Situação</th><th>WhatsApp</th><th></th></tr></thead><tbody>${g.emps.map(rowHtml).join('')}</tbody></table></div></section>`).join('');
+  const body = groups.filter((g) => g.emps.length).map((g) => `<section class="store"><h2>${esc(g.st.nome)}</h2><div class="table-wrap"><table class="grid cards-m"><thead><tr><th>Funcionário</th><th>Valor líquido</th><th>INSS</th><th>FGTS</th><th>Situação</th><th>WhatsApp</th><th></th></tr></thead><tbody>${g.emps.map(rowHtml).join('')}</tbody></table></div></section>`).join('');
   root.innerHTML = `<div class="toolbar"><strong>${esc(C.monthLabel(mk))}</strong><span class="muted">${map.size} contracheque(s) lançado(s)</span><span class="spacer"></span>
     <button class="btn" data-act="export" ${map.size ? '' : 'disabled'} title="Baixa CSV com líquido, INSS e FGTS">Exportar CSV</button>
     <button class="btn primary" data-act="import">📥 Importar contracheques (PDF)</button><input type="file" id="pf" accept="application/pdf,image/*" multiple hidden></div>

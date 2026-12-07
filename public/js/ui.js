@@ -102,3 +102,15 @@ export function downloadText(name, text, mime = 'application/json') {
 }
 
 export const debounce = (fn, ms = 300) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+
+/** Tabelas com a classe "cards-m" viram cartões no celular: cada célula ganha o nome da coluna (data-l) para o CSS. */
+export function rotularCartoes(root = document) {
+  for (const t of root.querySelectorAll('table.cards-m')) {
+    const cab = [...t.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+    for (const tr of t.tBodies[0] ? t.tBodies[0].rows : []) [...tr.cells].forEach((td, i) => { if (!td.dataset.l && cab[i] && td.colSpan === 1) td.dataset.l = cab[i]; });
+  }
+}
+if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
+  let pend = false;
+  new MutationObserver(() => { if (pend) return; pend = true; requestAnimationFrame(() => { pend = false; rotularCartoes(); }); }).observe(document.documentElement, { childList: true, subtree: true });
+}
