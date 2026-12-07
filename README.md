@@ -483,3 +483,11 @@ Mesmo projeto Firebase, mas login, telas e coleções próprios (`esc_usuarios`,
 - Férias: botão vermelho "Registrar férias" só para prazo estourado/urgente. Contracheques: WhatsApp cinza quando não dá.
 - Escala de domingo: sem escala no mês não mostra domingos vazios em vermelho; a partir de dez/2026 aponta a Escala 5×2.
 - Histórico em português ("Ajustou configurações", "Importação inicial").
+
+## v1.33 — padrão visual único (07/12/2026)
+- Auditoria do design: 238 cores escritas direto viraram variáveis por significado (90 cores → 33 variáveis);
+  letras em escala de 6 tamanhos (nada menor que 11 px); 4 arredondamentos; uma etiqueta (`.badge` + ok/aviso/erro/info).
+- "Pode tirar" (Férias) passou a azul (informação), separado do laranja de urgente.
+- Botões das janelas mostram "carregando" quando demoram e não aceitam clique duplo; `comCarregando()` e `marcarErro()`
+  no `ui.js` para os próximos botões/campos. Larguras soltas dos campos viraram classes (`.w-80`, `.w-120`, `.w-150`).
+- Documentação no topo do `public/css/app.css`.
