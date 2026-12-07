@@ -66,8 +66,25 @@ const r5 = (m) => Math.round(m / 5) * 5;
  * Sugere o horário de cada pessoa a partir do horário de funcionamento:
  * dentro de cada função, abertura → fechamento → intermediário (e repete); turno = jornada do dia + almoço.
  * Dia em que a unidade abre menos que um turno: trabalha o horário da loja (chega até 2h antes se fechar a jornada).
+ * Compensação no mês (decisão do Marcelo, 07/12: "domingo com compensação"): o que falta nos dias curtos
+ * (ex.: domingo 11h–17h) entra nos outros dias, pela média de quantas vezes a pessoa trabalha o dia curto (máx. 10h/dia).
  * Devolve a equipe nova (só muda quem tem horarioAuto !== false, a não ser com todos=true).
  */
+/** Minutos a mais nos dias normais para compensar os dias curtos (só na compensação no mês). */
+export function extraCompensacao(un, abertos, trabalhadoNoDia, dur = JORNADA_DIA, fixas = []) {
+  if (un.compensacao !== 'mes' || !abertos.length) return 0;
+  const sem = diasSemFolga(un);
+  const fix = fixas.filter((d) => abertos.includes(d));
+  const need = Math.max(0, 2 - (7 - abertos.length) - fix.length);
+  const elegiveis = abertos.filter((d) => !sem.includes(d) && !fix.includes(d)).length || 1;
+  // chance de a pessoa trabalhar o dia (folga fixa = nunca; dia sem folga = sempre; o resto gira)
+  const chance = (d) => (fix.includes(d) ? 0 : sem.includes(d) ? 1 : Math.max(0, 1 - need / elegiveis));
+  let falta = 0, normais = 0;
+  for (const d of abertos) { const def = Math.max(0, dur - trabalhadoNoDia(d)); if (def > 0) falta += def * chance(d); else normais += chance(d); }
+  if (!falta || !normais) return 0;
+  return Math.max(0, Math.min(600 - dur, r5(falta / normais)));
+}
+
 export function sugerirHorarios(un, seg, todos = false) {
   const dur = jornadaDia(un, seg), brutoDur = dur + intervalo(un, dur + 61);
   const abertos = [0, 1, 2, 3, 4, 5, 6].filter((d) => { const h = un.horario && un.horario[d]; return h && !h.fechado && !Number.isNaN(toMin(h.abre)) && !Number.isNaN(toMin(h.fecha)); });
@@ -88,7 +105,7 @@ export function sugerirHorarios(un, seg, todos = false) {
     if (tipo === 'fechamento') return [Math.max(f - brutoDur - extra, f - 600 - intervalo(un, 601)), f];
     const meio = r5(a + (sp - brutoDur) / 2); return [meio, meio + brutoDur + extra];
   };
-  const extra = 0;
+  const trabDia = (d) => { const [a, b] = turno(d, 'abertura'); const t = b - a; return t - intervalo(un, t); };
   const ordemTipos = ['abertura', 'fechamento', 'intermediario'];
   const porFuncao = {};
   for (const p of (un.equipe || []).filter((x) => x.ativo !== false && String(x.nome || '').trim())) (porFuncao[p.funcao || ''] ||= []).push(p);
@@ -98,6 +115,7 @@ export function sugerirHorarios(un, seg, todos = false) {
     lista.forEach((p, i) => {
       if (!todos && p.horarioAuto === false) return;
       const tipo = ordemTipos[i % (lista.length >= 3 ? 3 : 2)];
+      const extra = extraCompensacao(un, abertos, trabDia, dur, folgasFixas(p));
       const [e0, s0] = turno(ref, tipo, extra);
       const horarios = {};
       for (const d of abertos) {
@@ -159,6 +177,13 @@ function custoSemana(un, pessoas, abertos, escolha, prevDow) {
     const fixos = folgasFixas(p), ant = prevDow[p.id] || [];
     for (const d of escolha[p.id] || []) if (!fixos.includes(dow(d)) && ant.includes(dow(d))) c += 3;
     // duas folgas seguidas: leve preferência (descanso maior)
+    // compensação no mês: quem está acima no mês trabalha o dia curto; quem está abaixo folga nele
+    if (prevDow.__saldo && prevDow.__sem) {
+      const fol = new Set(escolha[p.id] || []);
+      const min = prevDow.__sem.filter((d) => !fechadoNoDia(un, d) && !fol.has(d)).reduce((t, d) => t + horasDia(p, un, dow(d)), 0);
+      const meta = JORNADA_DIA * Math.min(5, prevDow.__sem.filter((d) => !fechadoNoDia(un, d) && !fol.has(d)).length);
+      c += 0.6 * (((prevDow.__saldo[p.id] || 0) + min - meta) / 60) ** 2;
+    }
     const ds = (escolha[p.id] || []).slice().sort();
     if (ds.length === 2 && addDias(ds[0], 1) !== ds[1]) c += 0.5;
   }
@@ -215,6 +240,7 @@ export function gerar(un, mk, opts = {}) {
   const ant = opts.anterior || {};
   const sorteio = rng(hash(`${opts.semente || ''}|${mk}|${pessoas.map((p) => p.id).join(',')}`));
   let prevDow = {};
+  const saldo = {};
   for (const sem of semanasDoMes(mk)) {
     const herdada = sem[0] < mk + '-01' && pessoas.some((p) => (ant[p.id] || []).some((d) => sem.includes(d)));
     let escolha;
@@ -224,9 +250,11 @@ export function gerar(un, mk, opts = {}) {
         const semAnt = sem.map((d) => addDias(d, -7));
         prevDow = Object.fromEntries(pessoas.map((p) => [p.id, (ant[p.id] || []).filter((d) => semAnt.includes(d)).map(dow)]));
       }
+      if (un.compensacao === 'mes') { prevDow.__saldo = saldo; prevDow.__sem = sem; }
       escolha = resolverSemana(un, pessoas, sem, prevDow, sorteio);
     }
     for (const p of pessoas) folgas[p.id].push(...(escolha[p.id] || []));
+    for (const p of pessoas) { const fol = new Set(escolha[p.id] || []); const dias = sem.filter((d) => d.slice(0, 7) === mk && !fechadoNoDia(un, d) && !fol.has(d)); saldo[p.id] = (saldo[p.id] || 0) + dias.reduce((t, d) => t + horasDia(p, un, dow(d)) - JORNADA_DIA, 0); }
     prevDow = Object.fromEntries(pessoas.map((p) => [p.id, (escolha[p.id] || []).map(dow)]));
   }
   for (const k of Object.keys(folgas)) folgas[k].sort();
@@ -281,15 +309,14 @@ export function conferir(un, mk, folgas) {
     if (!horasDia(p, un)) { out.push({ tipo: 'aviso', pessoa: p.id, texto: `${p.nome}: sem horário de entrada e saída` }); continue; }
     for (let d = 0; d < 7; d++) { const hd = horasDia(p, un, d); if (hd > 600 && !(un.horario && un.horario[d] && un.horario[d].fechado)) out.push({ tipo: 'erro', pessoa: p.id, texto: `${p.nome}: ${fmtMin(hd)} na ${DIAS[d]} (máximo 10h por dia)` }); }
     if (un.compensacao === 'mes') {
-      const m = horasMes(un, mk, p, folgas && folgas[p.id]);
-      if (m.minutos > m.meta) out.push({ tipo: 'erro', pessoa: p.id, texto: `${p.nome}: ${fmtMin(m.minutos)} no mês — passa da jornada do mês (${fmtMin(m.meta)})` });
-      else if (m.minutos < m.meta) out.push({ tipo: 'aviso', pessoa: p.id, texto: `${p.nome}: ${fmtMin(m.minutos)} no mês — faltam ${fmtMin(m.meta - m.minutos)} para ${fmtMin(m.meta)}` });
+      const m = horasMes(un, mk, p, folgas && folgas[p.id]), dif = m.minutos - m.meta;
+      if (Math.abs(dif) > 120) out.push({ tipo: 'aviso', pessoa: p.id, horas: true, texto: `${p.nome}: ${fmtMin(m.minutos)} no mês (jornada ${fmtMin(m.meta)}) — ${dif > 0 ? `${fmtMin(dif)} a mais vão para o banco de horas` : `faltam ${fmtMin(-dif)} (banco de horas)`}` });
       continue;
     }
-    for (const s of horasSemanas(un, mk, p, folgas && folgas[p.id])) {
-      if (s.minutos > s.meta) out.push({ tipo: 'erro', pessoa: p.id, texto: `${p.nome}: ${fmtMin(s.minutos)} na semana de ${ddmm(s.seg)} — passa da jornada (${fmtMin(s.meta)})` });
-      else if (s.minutos < s.meta) out.push({ tipo: 'aviso', pessoa: p.id, texto: `${p.nome}: ${fmtMin(s.minutos)} na semana de ${ddmm(s.seg)} — faltam ${fmtMin(s.meta - s.minutos)} para ${fmtMin(s.meta)}` });
-    }
+    const sems = horasSemanas(un, mk, p, folgas && folgas[p.id]);
+    const mais = sems.filter((x) => x.minutos > x.meta), menos = sems.filter((x) => x.minutos < x.meta);
+    if (mais.length) out.push({ tipo: 'erro', pessoa: p.id, horas: true, texto: `${p.nome}: passa da jornada em ${mais.length} semana${mais.length > 1 ? 's' : ''} (${mais.map((x) => `${ddmm(x.seg)} +${fmtMin(x.minutos - x.meta)}`).join(', ')})` });
+    if (menos.length) out.push({ tipo: 'aviso', pessoa: p.id, horas: true, texto: `${p.nome}: abaixo da jornada em ${menos.length} semana${menos.length > 1 ? 's' : ''} (${menos.map((x) => `${ddmm(x.seg)} −${fmtMin(x.meta - x.minutos)}`).join(', ')})` });
   }
   return out;
 }

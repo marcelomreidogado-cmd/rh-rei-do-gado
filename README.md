@@ -462,6 +462,10 @@ Mesmo projeto Firebase, mas login, telas e coleções próprios (`esc_usuarios`,
 - **Escala:** gera o mês (2 folgas por semana; par/grupo nunca folga junto; cada função com alguém em todo dia
   aberto; quem gira muda de dia; a semana que começou no mês anterior é copiada da escala anterior). Clique no dia
   troca trabalho/folga; confere regras e horas (semana e mês). Copiar para WhatsApp e imprimir.
+- **Domingo com compensação (07/12):** na compensação *no mês* (padrão das unidades novas), o que falta no dia curto
+  (ex.: domingo 11h–17h) entra nos outros dias pela média de quantas vezes a pessoa trabalha nele (folga fixa entra na
+  conta), até 10h/dia; o gerador distribui os dias curtos para o mês de cada um fechar perto da jornada; até 2h de
+  diferença no mês fica verde (banco de horas). Avisos de horas agrupados por pessoa; a tabela de horas mostra a diferença.
 - **Guardar:** tudo grava sozinho no Firebase. *Baixar cópia* (tela Unidades) salva no computador um arquivo com
   unidades, equipes e escalas (admin: também os usuários); *Restaurar cópia* (admin) volta os dados do arquivo.
   Na escala: *Baixar planilha* (CSV que abre no Excel) e *Imprimir / PDF* (com título, escala e horas).
@@ -471,3 +475,11 @@ Mesmo projeto Firebase, mas login, telas e coleções próprios (`esc_usuarios`,
   *Publicar regras do Firestore* publica quando ele muda no `main`. `firestore.rules.escala` = só o bloco do gerador.
 - **Publicação:** junto com o RH (GitHub Actions). O passo `ferramentas/garantir-site-gerador.sh` cria o site se
   ainda não existir. Na prévia do ramo `teste` abre em demonstração (admin/admin ou gerente/gerente).
+
+## v1.32 — revisão de design (07/12/2026)
+- Celular: Funcionários, Férias, Contracheques e Histórico viram **cartões** (tabelas `cards-m`; o `ui.js` põe o nome da
+  coluna em cada célula); botões com 40 px de altura no celular.
+- Funcionários: "sem CPF"/"sem telefone" juntados no topo; na linha só um traço.
+- Férias: botão vermelho "Registrar férias" só para prazo estourado/urgente. Contracheques: WhatsApp cinza quando não dá.
+- Escala de domingo: sem escala no mês não mostra domingos vazios em vermelho; a partir de dez/2026 aponta a Escala 5×2.
+- Histórico em português ("Ajustou configurações", "Importação inicial").

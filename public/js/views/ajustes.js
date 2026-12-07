@@ -84,10 +84,15 @@ export function renderConfig(root, auth) {
   $('#bak', root).onclick = async () => { downloadText(`backup-rh-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await D.exportBackup(), null, 1)); await D.log('backup_baixado'); };
 }
 
+const ACOES = { backup_baixado: 'Baixou o backup', whatsapp_enviado: 'Enviou contracheque pelo WhatsApp', afastamento: 'Registrou afastamento', afastamento_removido: 'Removeu afastamento', colunas_ocultas: 'Ocultou colunas da folha', configuracao: 'Ajustou configurações', contracheque: 'Contracheque', dias_repetidos: 'Repetiu dias do mês anterior', escala_domingo: 'Escala de domingo', ferias: 'Registrou férias', ferias_removida: 'Removeu férias', ferias_vencimento: 'Ajustou vencimento de férias', funcionario: 'Cadastro de funcionário', importacao_inicial: 'Importação inicial', lancamento: 'Lançamento na folha', mes_criado: 'Abriu o mês', usuario_abas: 'Mudou as abas de um usuário', usuario_incluido: 'Incluiu usuário', usuario_perfil: 'Mudou o perfil de um usuário', usuario_removido: 'Removeu usuário', vales: 'Vales' };
+const DETALHES = { migracoes: 'atualização automática do sistema' };
+const acaoTxt = (a) => ACOES[a] || String(a || '').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+const detTxt = (d) => DETALHES[d] || d;
+
 export async function renderLog(root) {
   root.innerHTML = '<p class="muted">Carregando…</p>';
   const logs = await D.loadLog(400);
   root.innerHTML = `<div class="toolbar"><strong>Histórico de alterações</strong><span class="muted">últimas ${logs.length}</span></div>
-  <div class="table-wrap"><table class="grid mini"><thead><tr><th>Quando</th><th>Quem</th><th>O quê</th><th>Detalhe</th></tr></thead><tbody>
-  ${logs.map((l) => `<tr><td>${esc(new Date(l.ts).toLocaleString('pt-BR'))}</td><td>${esc(l.user)}</td><td>${esc(l.action)}</td><td>${esc(l.detail)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Sem registros.</td></tr>'}</tbody></table></div>`;
+  <div class="table-wrap"><table class="grid mini cards-m"><thead><tr><th>Quando</th><th>Quem</th><th>O quê</th><th>Detalhe</th></tr></thead><tbody>
+  ${logs.map((l) => `<tr><td>${esc(new Date(l.ts).toLocaleString('pt-BR'))}</td><td>${esc(l.user)}</td><td>${esc(acaoTxt(l.action))}</td><td>${esc(detTxt(l.detail))}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Sem registros.</td></tr>'}</tbody></table></div>`;
 }

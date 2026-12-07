@@ -72,9 +72,9 @@ export async function render(el, month) {
       <table><thead><tr><th>Domingo</th>${C.STORES.map((s) => `<th>${esc(s.nome)}</th>`).join('')}</tr></thead><tbody>
       ${sundays.map((d) => `<tr><td class="dom">${C.fmtDM(d)}</td>${C.STORES.map((s) => { const x = dayInfo(d, s.id);
         return `<td class="${shortOf(d, s.id) ? 'short' : ''}">${blocos(x).map(([lab, ids]) => `<p class="cat ${lab === 'Folga' ? 'fol' : 'trab'}"><b>${lab}:</b> ${esc(lista(ids) || '—')}</p>`).join('')}</td>`; }).join('')}</tr>`).join('')}
-      </tbody></table></div>` : '<div class="empty"><p>Nenhuma escala neste mês. Clique em <b>✨ Sugerir folgas</b>: o sistema dá 1 folga para cada um e monta quem trabalha em cada loja.</p></div>'}
-    <p class="muted">Para trocar a folga de alguém ou mudar quem trabalha em cada loja, clique em <b>Editar</b> (ou no nome). Marcado = trabalha; desmarcado = folga.</p>
-    <div class="sundays">${sundays.map((d) => `<article class="sunday"><h3>Domingo ${C.fmtDM(d)}</h3><div class="sun-stores">${C.STORES.map((s) => {
+      </tbody></table></div>` : `<div class="empty">${mk >= '2026-12' ? '<p><b>A partir de 16/12/2026 a escala das lojas é a <a href="#escala5x2">Escala 5×2</a>.</b></p>' : ''}<p>Nenhuma escala de domingo neste mês. Clique em <b>✨ Sugerir folgas</b>: o sistema dá 1 folga para cada um e monta quem trabalha em cada loja.</p></div>`}
+    ${has ? '<p class="muted">Para trocar a folga de alguém ou mudar quem trabalha em cada loja, clique em <b>Editar</b> (ou no nome). Marcado = trabalha; desmarcado = folga.</p>' : ''}
+    <div class="sundays">${(has ? sundays : []).map((d) => `<article class="sunday"><h3>Domingo ${C.fmtDM(d)}</h3><div class="sun-stores">${C.STORES.map((s) => {
       const x = dayInfo(d, s.id);
       const chk = C.checkDay(data.assignments[d], s.id, S.employees, req);
       const ok = chk.every((c) => c.falta === 0);
