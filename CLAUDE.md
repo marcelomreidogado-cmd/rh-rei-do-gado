@@ -56,6 +56,12 @@ Só pergunte antes se a mudança APAGAR dados no Firestore ou mexer em
 - Dados reais (29/11/2026): `.gitignore` e o `proteger.py` também recusam PDF, Excel e CSV no commit/envio (contracheques, planilhas, exportações), exceto `public/vendor/` e `tests/fixtures/`.
 - GitHub Actions: job "conferir-abas" mede as abas no Chrome do GitHub e guarda as fotos (não segura a publicação). Ações em versões de Node 24 (checkout/setup-node v5, upload-artifact v6).
 
+## Gerador de Escala 5x2 (`gerador-escala/`) — NÃO mexer por aqui
+Decisão do Marcelo em 07/12/2026: "nas próximas o gerador a gente não mexe mais por aqui". Mudanças no
+Gerador de Escala (site gerador-escala-5x2.web.app) são feitas em outra conversa. Nesta (RH/folha), não editar
+`gerador-escala/`, `tests/gerador-*.test.js` nem `firestore.rules.escala`; se ele pedir algo do gerador aqui,
+lembrar dessa decisão antes de mexer.
+
 ## Regras técnicas
 - Textos da interface sempre em português do Brasil.
 - Nunca commitar dados reais (dados-iniciais*.json, backups, PDFs de contracheque)
