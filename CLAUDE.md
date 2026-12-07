@@ -84,5 +84,5 @@ Polimento visual feito em 15/11/2026. Para não regredir (o Compras piorou em 16
 4. Mostrar ao Marcelo as fotos de **antes e depois** na resposta e dizer o que não foi testado.
 
 ### Onde fica o visual / como testar o visual
-- CSS em `public/css/app.css` (fim: "v1.23: polimento visual"). Cabeçalho com abas numa faixa única; tabelas `.grid` com coluna `c-nome` de largura fixa.
+- CSS em `public/css/app.css`. No TOPO está o **padrão visual** (auditoria 07/12/2026): variáveis de cor por significado (`--ok`, `--aviso`, `--red`/`--erro-*`, `--blue`/`--info-*`, `-bg` forte, `-claro` p/ fundo de linha, `-line` p/ borda), letras `--fs-*` (nada < 11px), arredondamentos `--r-*` e a lista de componentes. **Nunca escrever cor em hexadecimal nem tamanho solto** — use as variáveis (só `#fff` é livre). Etiqueta = `.badge` (+ `.ok .warn .erro .info`); botão demorado = `.loading` (`comCarregando()` no ui.js; modais já fazem sozinhos); campo com erro = `marcarErro()` no ui.js. Cabeçalho com abas numa faixa única; tabelas `.grid` com coluna `c-nome` de largura fixa.
 - Teste: modo demonstração (`/?demo`, login admin/admin) servido por `tests/e2e/server.js` com um seed **fictício** (mesmo formato de `scripts/seed_from_xlsx.py`); navegar pelos hashes `#folha/AAAA-MM`, `#ferias` etc. Rodar também `npm test`.

@@ -144,7 +144,7 @@ export function render(el, month) {
   root.innerHTML = `
   <div class="toolbar">
     <span class="badge ${isClosed ? 'closed' : 'open'}">${isClosed ? '🔒 Mês fechado' : '✏️ Em preenchimento'}</span>
-    <label class="inline">Período do consumo <input class="in" id="consumoPeriodo" style="width:150px" value="${esc(md.consumoPeriodo || '')}" placeholder="ex.: 29/08 a 30/09" ${isClosed ? 'disabled' : ''}></label>
+    <label class="inline">Período do consumo <input class="in w-150" id="consumoPeriodo" value="${esc(md.consumoPeriodo || '')}" placeholder="ex.: 29/08 a 30/09" ${isClosed ? 'disabled' : ''}></label>
     <span class="spacer"></span>
     ${isClosed ? '' : '<button class="btn" data-act="repeatdias" title="Preenche os dias de passagem em branco com os do mês anterior">Repetir dias do mês anterior</button>'}
     <button class="btn" data-act="autohide" ${isClosed ? 'disabled' : ''} title="Oculta as colunas sem nenhuma informação neste mês">Ocultar colunas vazias</button>
@@ -415,7 +415,7 @@ function openVales(empId) {
     body: `<p class="muted">Vales pegos por <b>${esc(e.nome)}</b> (folha de ${esc(C.monthLabel(mk))}). Informe o <b>dia</b> e o <b>valor</b> de cada vale — pode lançar vários.</p>
       ${semDia ? `<div class="warn-box">Já havia ${C.money(semDia)} de vale sem o dia. Lance de novo com a data (o valor antigo é substituído ao salvar).</div>` : ''}
       <div class="row" style="align-items:end;flex-wrap:wrap"><label>Dia<input type="date" class="in" id="vdata" value="${sugestao}"></label>
-        <label>Valor<input class="in money" id="vvalor" inputmode="decimal" placeholder="R$ 0,00" style="width:120px"></label>
+        <label>Valor<input class="in money w-120" id="vvalor" inputmode="decimal" placeholder="R$ 0,00"></label>
         <button class="btn" id="vadd" type="button">＋ Adicionar vale</button></div>
       <div id="vlist"></div>`,
     actions: [{ label: 'Cancelar' }, { label: 'Salvar vales', kind: 'primary', onClick: async () => {
@@ -468,7 +468,7 @@ function openLeave(empId, kind) {
          <label>Início<input type="date" class="in" id="lstart"></label>
         </div>
         <div class="radios"><label><input type="radio" name="lmode" value="fim" checked> Data de término <input type="date" class="in" id="lend"></label>
-         <label><input type="radio" name="lmode" value="dias"> Quantidade de dias <input type="number" min="1" max="400" class="in" id="ldias" style="width:80px"></label>
+         <label><input type="radio" name="lmode" value="dias"> Quantidade de dias <input type="number" min="1" max="400" class="in w-80" id="ldias"></label>
          <label><input type="radio" name="lmode" value="aberto"> Em aberto (a partir de…)</label></div>
         <label>Observação<input class="in" id="lnote" placeholder="opcional"></label>
         <p class="muted" id="lprev"></p>

@@ -33,7 +33,9 @@ export function openModal({ title, body, actions = [], wide = false, onMount, cl
     if (b) {
       const a = actions[+b.dataset.i];
       b.disabled = true;
+      const lento = setTimeout(() => b.classList.add('loading'), 250); // só mostra "carregando" se demorar
       try { const r = await a.onClick?.(api); if (r !== false && !a.keepOpen) close(); } catch (err) { toast(err.message || String(err), 'err'); }
+      clearTimeout(lento); b.classList.remove('loading');
       b.disabled = false;
     }
   });
@@ -113,4 +115,21 @@ export function rotularCartoes(root = document) {
 if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
   let pend = false;
   new MutationObserver(() => { if (pend) return; pend = true; requestAnimationFrame(() => { pend = false; rotularCartoes(); }); }).observe(document.documentElement, { childList: true, subtree: true });
+}
+
+/** Botão de ação demorada (enviar, importar, salvar): mostra "carregando" e impede o clique duplo. */
+export async function comCarregando(btn, fn) {
+  if (!btn || btn.disabled) return fn();
+  btn.disabled = true; const t = setTimeout(() => btn.classList.add('loading'), 250);
+  try { return await fn(); } finally { clearTimeout(t); btn.classList.remove('loading'); btn.disabled = false; }
+}
+/** Campo com erro: borda vermelha + mensagem embaixo (some ao digitar). */
+export function marcarErro(input, msg) {
+  if (!input) return;
+  input.setAttribute('aria-invalid', 'true');
+  let m = input.parentElement.querySelector('.campo-erro');
+  if (!m) { m = document.createElement('small'); m.className = 'campo-erro'; input.insertAdjacentElement('afterend', m); }
+  m.textContent = msg;
+  input.addEventListener('input', () => { input.removeAttribute('aria-invalid'); m.remove(); }, { once: true });
+  input.focus();
 }
