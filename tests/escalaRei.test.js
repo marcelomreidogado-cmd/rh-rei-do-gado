@@ -354,3 +354,14 @@ test('v1.34.6: domingo já decidido na escala antiga vale (Igor e Jeferson traba
   const semana = weeks.find((w) => w.includes(dom));
   assert.equal(r1.folgas[quem].filter((d) => semana.includes(d)).length, r0.folgas[quem].filter((d) => semana.includes(d)).length, '2 folgas na semana');
 });
+
+test('v1.34.8: horário único — meta de 8h24 por dia trabalhado (semana que vira o mês não joga a entrada para 7:30)', () => {
+  const ps = equipe();
+  const r = E.gerarRei({ weeks, pessoas: ps, unidades, unavailable: ferias });
+  const carga = E.horarioUnico({ weeks, mk, pessoas: ps, unidades, folgas: r.folgas, cobre: r.cobre, unavailable: ferias, almoco: 60 });
+  for (const p of ps) {
+    const c = carga[p.id], dias = Object.keys(c.dias).filter((d) => d.slice(0, 7) === mk).length;
+    assert.equal(c.mes.alvo, dias * 504, p.id);
+    for (const [d, t] of Object.entries(c.dias)) assert.ok(t.ini >= '08:30', `${p.id} ${d} entra ${t.ini}`); // no máximo 1h antes da loja
+  }
+});
