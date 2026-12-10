@@ -308,3 +308,12 @@ test('v1.34: horário único — domingo 4h45, entrada fixa no mês por pessoa (
     assert.ok(entradas.size <= 1, `${p.id}: entradas ${[...entradas]}`);
   }
 });
+
+test('v1.34.3: entrada fixa no mês nunca tem mais de 2 dias diferentes e nunca fica abaixo do que falta', () => {
+  for (let n = 8; n <= 20; n++) for (let falta = 1; falta <= 900; falta++) {
+    const { fixa, extras } = E.entradaDoMes(falta, n);
+    assert.ok(extras.length <= 2, `${falta} em ${n} dias: ${extras.length} dias diferentes`);
+    assert.equal(fixa % 5, 0); for (const x of extras) assert.equal(x % 5, 0);
+    if (fixa < 120) { const pago = fixa * n + extras.reduce((a, b) => a + b, 0); assert.ok(pago >= falta, `${falta}/${n}: pagou ${pago}`); }
+  }
+});

@@ -74,7 +74,7 @@ function modelo() {
     cobre = Object.fromEntries(Object.entries(cobre).map(([id, mm]) => [id, Object.fromEntries(Object.entries(mm || {}).filter(([d]) => !dset.has(d)))]));
     for (const d of dset) { const x = donoDe(d); for (const [id, mm] of Object.entries(x?.cobre || {})) if (mm && mm[d]) (cobre[id] = cobre[id] || {})[d] = mm[d]; }
   }
-  return { unidades, funcoes: FUN_REI, pessoas, semFolga: cfg.semFolga || [6], domingo3: cfg.domingo3 !== false, folgas, cobre, turnoMan: st.mes?.turnos || {}, plano: st.mes?.plano || {}, unavailable, inicio: ini, ...cargaCfg(cfg), horasModo: cfg.horasModo === 'comp' ? 'comp' : cfg.horasModo === 'unico' ? 'unico' : 'semana' };
+  return { unidades, funcoes: FUN_REI, pessoas, semFolga: cfg.semFolga || [6], domingo3: cfg.domingo3 !== false, folgas, cobre, turnoMan: st.mes?.turnos || {}, plano: st.mes?.plano || {}, unavailable, inicio: ini, ...cargaCfg(cfg), horasModo: 'unico' };
 }
 /** Almoco e jornada semanal (vazio = 42h na transicao, 40h a partir de 16/12/2027). */
 // almoco: 1h (o valor antigo "intervalo" de 75 min juntava almoco + lanche; so vale o que foi salvo depois da v1.19)
@@ -127,7 +127,7 @@ function draw() {
     <span class="spacer"></span>
     <button class="btn" data-act="ajustes">${modo === 'outro' ? '✏️ Cadastro do negócio' : '⚙ Ajustes'}</button>
     ${temEscala() ? `${modo === 'rei' ? '<button class="btn" data-act="equipe">👥 Equipe</button>' : ''}<button class="btn" data-act="extra">📅 Feriado / dia especial</button><button class="btn" data-act="print">🖨 Imprimir</button>` : ''}</div>
-    ${temEscala() ? `<div class="x5-cobmodo"><span>Quem cobre outra loja:</span><div class="seg"><button class="${manual() ? '' : 'on'}" data-act="cobmodo" data-v="auto">Automático</button><button class="${manual() ? 'on' : ''}" data-act="cobmodo" data-v="manual">✋ Eu escolho</button></div>${manual() ? '<small>Clique no número da loja para escolher quem vem cobrir. Clique no dia de uma pessoa para trabalhar, folgar ou cobrir.</small>' : ''}${modo === 'rei' ? `<span class="x5-hsep">Horas:</span><div class="seg"><button class="${st.cfg?.horasModo === 'unico' ? 'on' : ''}" data-act="hmodo" data-v="unico" title="Todos no mesmo horário toda semana; o mês fecha a média de 42h">Horário único</button><button class="${!['comp', 'unico'].includes(st.cfg?.horasModo) ? 'on' : ''}" data-act="hmodo" data-v="semana">Até 42h por semana</button><button class="${st.cfg?.horasModo === 'comp' ? 'on' : ''}" data-act="hmodo" data-v="comp">Compensatória no mês</button></div>` : ''}</div>` : ''}`;
+    ${temEscala() ? `<div class="x5-cobmodo"><span>Quem cobre outra loja:</span><div class="seg"><button class="${manual() ? '' : 'on'}" data-act="cobmodo" data-v="auto">Automático</button><button class="${manual() ? 'on' : ''}" data-act="cobmodo" data-v="manual">✋ Eu escolho</button></div>${manual() ? '<small>Clique no número da loja para escolher quem vem cobrir. Clique no dia de uma pessoa para trabalhar, folgar ou cobrir.</small>' : ''}${modo === 'rei' ? `` : ''}</div>` : ''}`;
   let body;
   if (modo === 'rei' && inicio5x2() && C.monthEnd(mk) < inicio5x2()) body = `<div class="empty"><p>A escala 5x2 começa em ${esc(C.fmtDMY(inicio5x2()))}.</p></div>`;
   else if (modo === 'rei' && !st.mes) body = telaEquipe();
@@ -281,7 +281,7 @@ function telaEscala() {
         const hd = tn?.horas || 0; const hx = hd > C.MAX_DIARIO;
         const kT = !f ? tz.k(u, d) : 0; const iT = kT > 1 ? (tz.atrib[p.id] || {})[d] ?? 0 : -1;
         if (iT >= 0) return `<td class="c tn t${iT === 0 ? 'a' : iT === kT - 1 ? 'f' : 'm'} ${hx ? 'hx' : ''} ${sem} ${dom}" data-p="${esc(p.id)}" data-d="${d}" title="${esc(C.NOMES_TURNO(kT)[iT])}${tn ? ` ${tn.ini}–${tn.fim} · ${C.fmtH(hd)} de trabalho` : ''}${pTxt ? ` · faz ${esc(pTxt.toLowerCase())}` : ''} — clique para mudar">${esc(C.SIGLA_TURNO(kT)[iT])}</td>`;
-        const tTxt = tn && !f ? `${tn.ini}–${tn.fim} · ${C.fmtH(hd)} (almoço ${m.almoco} min; lanche de 15 min dentro da jornada)${tn.cedo ? ' · entra mais cedo para fechar a jornada' : ''} · ` : '';
+        const tTxt = tn && !f ? `${tn.ini}–${tn.fim} · ${C.fmtH(hd)} (almoço ${m.almoco} min)${tn.cedo ? ' · entra mais cedo para fechar a jornada' : ''} · ` : '';
         return `<td class="c ${f ? 'f' : ''} ${hx ? 'hx' : ''} ${sem} ${dom}" data-p="${esc(p.id)}" data-d="${d}" title="${f ? 'Folga — clique para cobrir outra loja ou trabalhar' : esc(tTxt) + (pTxt ? `Faz ${esc(pTxt.toLowerCase())} — ` : '') + 'Clique para dar folga'}">${f ? 'F' : pTxt ? `<span class="x5-pap">${papel === 'manipulacao' ? 'M' : 'A'}</span>` : ''}</td>`; }).join('')}<td class="tt">${fs.length + dias.filter((d) => !aD(d) && !C.fechadoEm(un, d) && (!m.unavailable(p.id, d) || m.unavailable(p.id, d) === 'antes da 5x2')).length}</td><td class="tt">${fs.filter((d) => C.weekday(d) === 0).length}</td>${comp ? `<td class="tt ws-mes" title="${cg?.mes ? `${esc(C.fmtH(cg.mes.min / 60))} de ${esc(C.fmtH(cg.mes.alvo / 60))} no mês` : ''}">${cg?.mes ? esc(C.fmtH(cg.mes.min / 60)) : ''}</td>` : ''}</tr>`; }).join('')}
       ${Object.keys(m.funcoes).filter((f) => gente.some((p) => C.funcoesP(p).includes(f))).map((f) => `<tr class="cont"><td class="nm">${esc(m.funcoes[f])} na loja</td>${diasCols.map((d) => { if (d[0] === 'S') return semCol('v'); const w = C.weekday(d); if (!aD(d)) return `<td class="fech ${w === 1 ? 'sem' : ''}"></td>`; if (m.inicio && d < m.inicio) return `<td class="pre ${w === 0 ? 'dom' : ''}"></td>`;
         const tem = C.naUnidade5x2({ pessoas: m.pessoas, unidade: u, unidades: m.unidades, funcao: f, d, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable }); const min = ((nd(d).minimos || {})[f] || [])[w] || 0;
@@ -361,7 +361,7 @@ function painelHorario(m, weeks, ext) {
   const lojas = Object.entries(m.unidades).filter(([, x]) => Object.values(x.horario || {}).some((h) => h && h[0] && h[1]));
   if (!lojas.length) return '';
   const grupos = {}; for (const [id, x] of lojas) { const key = JSON.stringify([x.horario, [...(x.abre || [])].sort()]); (grupos[key] = grupos[key] || []).push(id); }
-  const tc = tcfg();
+  const tc = modo === 'rei' && m.horasModo === 'unico' ? { ...tcfg(), modo: 'auto' } : tcfg(); // horario unico: sem "Meu horario"
   const iso = weeks[Math.min(1, weeks.length - 1)][0];
   const meta = C.metaSemanal(iso, m.jornada);
   const varios = Object.keys(grupos).length > 1;
@@ -370,8 +370,8 @@ function painelHorario(m, weeks, ext) {
     const abre = new Set(un.abre || []);
     const turnosDow = (w) => (!abre.has(w) ? null : tc.modo === 'manual' && (tc.dias[w] || []).length ? tc.dias[w] : sugeridos((un.horario || {})[w], m, iso));
     const multi = ORD7.some((w) => (turnosDow(w) || []).length > 1);
-    const cab = `<div class="hs-top"><h3>${tc.modo === 'manual' ? 'Meu horário' : 'Horário sugerido'}${varios || modo === 'outro' ? ` · ${esc(ids.map((i) => m.unidades[i].nome).join(', '))}` : ''}</h3><span>${meta}h por semana · média ${esc(C.fmtH(meta / 5))} por dia · almoço ${m.almoco >= 60 ? C.fmtH(m.almoco / 60) : m.almoco + ' min'} · lanche de 15 min dentro da jornada</span>
-      <span class="spacer"></span><div class="seg sm${modo === 'rei' && st.cfg?.horasModo === 'unico' ? ' hide' : ''}"><button class="${tc.modo === 'auto' ? 'on' : ''}" data-act="tmodo" data-v="auto">Sugestão do sistema</button><button class="${tc.modo === 'manual' ? 'on' : ''}" data-act="tmodo" data-v="manual">✏️ Meu horário</button></div>${tc.modo === 'manual' ? '<button class="btn sm" data-act="meuhorario">Editar</button>' : ''}</div>`;
+    const cab = `<div class="hs-top"><h3>${tc.modo === 'manual' ? 'Meu horário' : 'Horário sugerido'}${varios || modo === 'outro' ? ` · ${esc(ids.map((i) => m.unidades[i].nome).join(', '))}` : ''}</h3><span>${meta}h por semana · média ${esc(C.fmtH(meta / 5))} por dia · almoço ${m.almoco >= 60 ? C.fmtH(m.almoco / 60) : m.almoco + ' min'}${modo === 'rei' && m.horasModo === 'unico' ? ' · domingo 4h45 (lanche de 15 min)' : ' · lanche de 15 min dentro da jornada'}</span>
+      <span class="spacer"></span><div class="seg sm${modo === 'rei' && m.horasModo === 'unico' ? ' hide' : ''}"><button class="${tc.modo === 'auto' ? 'on' : ''}" data-act="tmodo" data-v="auto">Sugestão do sistema</button><button class="${tc.modo === 'manual' ? 'on' : ''}" data-act="tmodo" data-v="manual">✏️ Meu horário</button></div>${tc.modo === 'manual' ? '<button class="btn sm" data-act="meuhorario">Editar</button>' : ''}</div>`;
     if (!multi && tc.modo !== 'manual' && ORD7.some((w) => !abre.has(w))) return painelSemana(m, weeks, ext, un, cab);
     return painelTurnos(m, ext, un, cab, turnosDow, ids);
   }).join('');
@@ -627,8 +627,7 @@ function resumoCarga(carga, m) {
     const acima = gente.filter((p) => carga[p.id].semanas.some(passou));
     const ruins = gente.filter((p) => !acima.includes(p) && carga[p.id].semanas.some(fora));
     const dia10 = gente.filter((p) => Object.values(carga[p.id].dias).some((t) => t.horas > C.MAX_DIARIO));
-    // horario unico: o saldo do mes depende de quantos domingos caem no mes; a media fecha no ciclo de 3 semanas (nao alerta)
-    const mesBaixo = m.horasModo === 'unico' ? [] : gente.filter((p) => carga[p.id].mes && carga[p.id].mes.min < carga[p.id].mes.alvo - 5);
+    const mesBaixo = gente.filter((p) => carga[p.id].mes && carga[p.id].mes.min < carga[p.id].mes.alvo - 5);
     if (mesBaixo.length) ruins.push(...mesBaixo.filter((p) => !ruins.includes(p)));
     if (!acima.length && !ruins.length && !dia10.length) continue;
     const partes = [];

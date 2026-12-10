@@ -267,7 +267,7 @@ export function entradaDoMes(falta, n) {
   const cima = Math.ceil(falta / n / 5) * 5;
   if (cima * n - falta <= SOBRA_OK || cima >= MAX_CEDO) return { fixa: Math.min(MAX_CEDO, cima), extras: [] };
   const fixa = Math.floor(falta / n / 5) * 5, resto = falta - fixa * n;
-  const k = Math.min(n, Math.ceil(resto / EXTRA_DIA)), cada = Math.ceil(resto / k / 5) * 5;
+  const k = Math.min(n, 2, Math.ceil(resto / EXTRA_DIA)), cada = Math.ceil(resto / k / 5) * 5; // no maximo 2 dias diferentes
   return { fixa, extras: Array(k).fill(cada) };
 }
 
@@ -288,7 +288,7 @@ export function horarioUnicoDias({ horario = {}, abre = [], almoco = 60, jornada
 }
 
 /** Carga do mes no HORARIO UNICO, por pessoa: horario da loja + entrada fixa do mes (e 1-2 dias diferentes se precisar). */
-export function horarioUnico({ weeks, mk, pessoas, unidades, folgas, cobre = {}, unavailable = () => '', almoco = 60, jornada = 0, inicio = '' }) {
+export function horarioUnico({ weeks, mk, pessoas, unidades, folgas, cobre = {}, unavailable = () => '', almoco = 60, jornada = 0, inicio = '' }) /* domingo3 nao e usado: vale a escala real de cada pessoa */ {
   const noMes = (d) => d.slice(0, 7) === mk;
   const out = {};
   for (const p of pessoas) {

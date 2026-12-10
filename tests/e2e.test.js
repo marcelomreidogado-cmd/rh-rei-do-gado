@@ -512,7 +512,7 @@ test('E2E: escala 5x2 Rei do Gado (regras de 24/11) — folga fixa/rotativa, que
   // horas "Até 42h por semana": nenhuma semana passa; quadro com as semanas-tipo do horario de hoje
   assert.equal(await page.locator('td.ws.passa').count(), 0, 'nenhuma semana acima de 42h');
   const hs = page.locator('.hs-card').first();
-  assert.match(await hs.innerText(), /42h por semana · média 8h24 por dia · almoço 1h · lanche de 15 min dentro da jornada/);
+  assert.match(await hs.innerText(), /42h por semana · média 8h24 por dia · almoço 1h · domingo 4h45 \(lanche de 15 min\)/);
   assert.match(await hs.locator('tbody tr').nth(0).innerText(), /Semana que trabalha domingo[\s\S]*8:45 às 19\n[\s\S]*9h15 de trabalho[\s\S]*9 às 19:30[\s\S]*9 às 14[\s\S]*42h\n?5 dias · 2 folgas/);
   assert.match(await hs.locator('tbody tr').nth(1).innerText(), /Semana de folga no domingo[\s\S]*9:5[05] às 19[\s\S]*42h\n?5 dias · 2 folgas/);
   // horas "Compensatória no mês": semanas no horario da loja (39h45 / 43h30) e o mes fecha a media (coluna Mes)
