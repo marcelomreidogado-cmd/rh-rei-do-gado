@@ -817,7 +817,11 @@ async function gerar(ids = null) {
   }
   const m = modelo();
   if (modo === 'rei') { // v1.26: regras de 24/11 (folga fixa / solta, mesma pessoa cobre, compensatoria)
-    const args = { weeks: semanas(), pessoas: m.pessoas, unidades: m.unidades, semFolga: m.semFolga, unavailable: m.unavailable, inicio: m.inicio, decididas: decididasViz(), gruposAntes: gruposViz() };
+    // v1.34.5: grupos do domingo continuam da Escala de domingo antiga (mes atual e anterior); mes vizinho da 5x2 vale mais
+    const escDom = [];
+    for (const k of [C.addMonths(mk, -1), mk]) { try { escDom.push(await D.loadSundays(k)); } catch { /* sem escala de domingo */ } }
+    const gruposAntes = { ...E.gruposDaEscalaDomingo({ escalas: escDom, pessoas: m.pessoas, unavailable: m.unavailable }), ...gruposViz() };
+    const args = { weeks: semanas(), pessoas: m.pessoas, unidades: m.unidades, semFolga: m.semFolga, unavailable: m.unavailable, inicio: m.inicio, decididas: decididasViz(), gruposAntes };
     const r = E.gerarRei(args); // v1.30: folga fixa só a escolhida na Equipe; o resto gira
     st.mes.plano = r.plano;
     await salvar(r.folgas, manual() ? {} : r.cobre);

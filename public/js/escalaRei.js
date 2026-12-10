@@ -245,6 +245,27 @@ export function horasCompensatoria({ weeks, mk, pessoas, unidades, folgas, cobre
 }
 
 /**
+ * v1.34.5 (Marcelo 10/12): aproveita a ESCALA DE DOMINGO antiga (aba Escala) para os grupos do domingo da 5x2.
+ * A 5x2 comecou no meio do mes e as folgas de domingo ja tinham sido dadas: o ultimo domingo de folga de cada pessoa
+ * na escala antiga define o grupo dela, e o domingo a cada 3 semanas continua dali.
+ * `escalas` = [{assignments: {'AAAA-MM-DD': {loja: [ids que trabalham]}}}] (meses em qualquer ordem).
+ * Devolve {id: grupo 0..2} no mesmo formato de `gruposAntes` do gerarRei.
+ */
+export function gruposDaEscalaDomingo({ escalas = [], pessoas = [], unavailable = () => '' }) {
+  const ultimo = {};
+  for (const esc of escalas) for (const [d, porLoja] of Object.entries(esc?.assignments || {})) {
+    if (C.weekday(d) !== 0) continue;
+    const lista = Object.values(porLoja || {}).flat();
+    if (!lista.length) continue; // domingo sem escala feita
+    const trab = new Set(lista);
+    for (const p of pessoas) if (!trab.has(p.id) && !C.ehAfastamento(unavailable(p.id, d)) && (!ultimo[p.id] || d > ultimo[p.id])) ultimo[p.id] = d;
+  }
+  const out = {};
+  for (const [id, d] of Object.entries(ultimo)) out[id] = (3 - (C.semanaCorrida(C.isoAddDays(d, -6)) % 3)) % 3;
+  return out;
+}
+
+/**
  * HORARIO UNICO (v1.34, regra do Marcelo em 10/12/2026):
  * - todos no horario da loja, 5 dias por semana; dia normal = 8h24 de trabalho + 1h de almoco;
  * - domingo 9h-14h = 4h45 de trabalho (lanche de 15 min) -> cada domingo trabalhado deixa 3h39 a pagar;
