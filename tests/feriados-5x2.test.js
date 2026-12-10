@@ -1,0 +1,28 @@
+// v1.34.9 (10/12): "alterar equipe" não pode apagar os feriados/dias especiais do mês (25/12 e 01/01 fechados)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import * as D from '../public/js/data.js';
+
+const banco = new Map();
+D.S.store = {
+  get: async (c, id) => (banco.has(`${c}/${id}`) ? structuredClone(banco.get(`${c}/${id}`)) : null),
+  set: async (c, id, v) => { banco.set(`${c}/${id}`, structuredClone(v)); },
+  del: async (c, id) => { banco.delete(`${c}/${id}`); },
+};
+
+test('feriados do mês ficam guardados quando a escala volta para a confirmação da equipe', async () => {
+  const extras = [{ date: '2026-12-25', tipo: 'fechado', lojas: ['bingen', 'correas', 'coronel'], nome: 'Natal' }];
+  await D.save5x2Mes('2026-12', { equipe: ['a'], confirmado: true, folgas: {}, extras });
+  // o que o "alterar equipe" faz agora: guarda só os feriados e volta para a confirmação
+  await D.save5x2Mes('2026-12', { extras, confirmado: false });
+  const st = await D.load5x2('2026-12');
+  assert.equal(st.mes, null);
+  assert.deepEqual(st.extrasSalvos.map((e) => e.date), ['2026-12-25']);
+});
+
+test('a tela não usa mais o apagar do mês no "alterar equipe"', () => {
+  const src = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
+  assert.ok(!/act === 'refazer'[^\n]*clear5x2Mes/.test(src));
+  assert.match(src, /extras: extrasMes\(\) \}/); // ao confirmar a equipe, os feriados guardados voltam
+});
