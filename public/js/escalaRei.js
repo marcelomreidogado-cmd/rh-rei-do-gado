@@ -19,7 +19,10 @@ const candidatos = (un, semFolga) => UTEIS.filter((d) => (un.abre || []).include
  * pessoas: [{id, nome, unidade, funcao, funcoes, podeCobrir, folgaFixa?}] · unidades: {id: {abre, minimos, horario, extras}}
  * Retorna { folgas: {id: [datas]}, cobre: {id: {data: loja}}, abaixo: [{date, unidade, funcao, falta}], plano: {id: {grupoDomingo, fixa, volante}} }
  */
-export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable = () => '', todasFixas = false, inicio = '', decididas = null, gruposAntes = {} }) {
+export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable = () => '', todasFixas = false, inicio = '', decididas = null, gruposAntes = {}, domingosFixos = {}, aprendido = {} }) {
+  // v1.34.6: domingosFixos = {data: {id: 'folga'|'trabalha'}} — domingos ja decididos (escala de domingo antiga) que
+  // valem mesmo fora do grupo; aprendido = {id: {loja: vezes}} — coberturas do mes anterior (a mesma pessoa cobre a
+  // mesma loja de novo).
   // v1.29: decididas = {dias: [datas], folgas: {id: [datas]}} — dias da semana que vira o mes que JA estao na escala do
   // mes vizinho (nao mudam aqui; se a pessoa ja tem a folga da semana la, nao ganha outra). gruposAntes = {id: grupo do
   // domingo no mes vizinho}: a pessoa fica no mesmo grupo e o domingo a cada 3 semanas continua certo entre os meses.
@@ -102,7 +105,7 @@ export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable
     const domOff = (p) => plano[p.id]?.grupoDomingo != null && (C.semanaCorrida(week[0]) + plano[p.id].grupoDomingo) % 3 === 0;
     const dele = {};
     // domingo de folga do grupo — se a loja estiver fechada nesse domingo (feriado), a folga vai para outro dia
-    const domFolga = (p) => domOff(p) && !indisp(p, data(0));
+    const domFolga = (p) => { const f = (domingosFixos[data(0)] || {})[p.id]; if (f === 'trabalha') return false; if (f === 'folga') return !indisp(p, data(0)); return domOff(p) && !indisp(p, data(0)); };
     const feito = new Set();
     for (const p of ativos) {
       dele[p.id] = [];
@@ -160,7 +163,7 @@ export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable
   }
   C.aplicaExtras({ weeks, pessoas, unidades, folgas, semFolga, unavailable });
 
-  const cobre = cobrirRei({ weeks, pessoas, unidades, folgas, unavailable });
+  const cobre = cobrirRei({ weeks, pessoas, unidades, folgas, unavailable, aprendido });
   const abaixo = C.faltas5x2({ weeks, pessoas, unidades, folgas, cobre, unavailable, inicio });
   return { folgas, cobre, abaixo, plano };
 }
@@ -170,9 +173,9 @@ export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable
  * cuja loja nao fica pior sem ele. Prefere quem ja cobriu AQUELA loja (mesma pessoa), depois quem cobriu menos.
  * Coberturas ja lancadas (inicial) ficam. Retorna {pessoaId: {data: loja}}.
  */
-export function cobrirRei({ weeks, pessoas, unidades, folgas, cobre: inicial = {}, unavailable = () => '' }) {
+export function cobrirRei({ weeks, pessoas, unidades, folgas, cobre: inicial = {}, unavailable = () => '', aprendido = {} }) {
   const cobre = JSON.parse(JSON.stringify(inicial || {}));
-  const vezes = {}, afin = {};
+  const vezes = {}, afin = JSON.parse(JSON.stringify(aprendido || {})); // v1.34.6: comeca com o que foi feito no mes anterior
   const conta = (id, u) => { vezes[id] = (vezes[id] || 0) + 1; (afin[id] = afin[id] || {})[u] = (afin[id][u] || 0) + 1; };
   for (const [id, m] of Object.entries(cobre)) for (const u of Object.values(m)) conta(id, u);
   // v1.28: a loja que o Marcelo marcou na Equipe ("Prefere cobrir") vem antes; depois quem ja cobriu aquela loja
@@ -241,6 +244,54 @@ export function horasCompensatoria({ weeks, mk, pessoas, unidades, folgas, cobre
     });
     out[p.id] = { dias, semanas, mes: { min: soma(), alvo } };
   }
+  return out;
+}
+
+/**
+ * v1.34.5 (Marcelo 10/12): aproveita a ESCALA DE DOMINGO antiga (aba Escala) para os grupos do domingo da 5x2.
+ * A 5x2 comecou no meio do mes e as folgas de domingo ja tinham sido dadas: o ultimo domingo de folga de cada pessoa
+ * na escala antiga define o grupo dela, e o domingo a cada 3 semanas continua dali.
+ * `escalas` = [{assignments: {'AAAA-MM-DD': {loja: [ids que trabalham]}}}] (meses em qualquer ordem).
+ * Devolve {id: grupo 0..2} no mesmo formato de `gruposAntes` do gerarRei.
+ */
+export function gruposDaEscalaDomingo({ escalas = [], pessoas = [], unavailable = () => '' }) {
+  const ultimo = {};
+  // so conta quem aparece trabalhando em algum domingo da escala antiga (quem nao esta nela nao ganha grupo daqui)
+  const naEscala = new Set(escalas.flatMap((x) => Object.values(x?.assignments || {}).flatMap((porLoja) => Object.values(porLoja || {}).flat())));
+  for (const esc of escalas) for (const [d, porLoja] of Object.entries(esc?.assignments || {})) {
+    if (C.weekday(d) !== 0) continue;
+    const lista = Object.values(porLoja || {}).flat();
+    if (!lista.length) continue; // domingo sem escala feita
+    const trab = new Set(lista);
+    for (const p of pessoas) if (naEscala.has(p.id) && !trab.has(p.id) && !C.ehAfastamento(unavailable(p.id, d)) && (!ultimo[p.id] || d > ultimo[p.id])) ultimo[p.id] = d;
+  }
+  const out = {};
+  for (const [id, d] of Object.entries(ultimo)) out[id] = (3 - (C.semanaCorrida(C.isoAddDays(d, -6)) % 3)) % 3;
+  return out;
+}
+
+/**
+ * v1.34.6: domingos da escala de domingo antiga JA decididos a partir do inicio da 5x2 (ex.: 27/12) — quem trabalha
+ * nesse domingo continua trabalhando, quem folga continua folgando. So para quem aparece na escala antiga.
+ * Devolve {data: {id: 'folga'|'trabalha'}} para o gerarRei (domingosFixos).
+ */
+export function domingosDecididos({ escalas = [], pessoas = [], inicio = '' }) {
+  const naEscala = new Set(escalas.flatMap((x) => Object.values(x?.assignments || {}).flatMap((porLoja) => Object.values(porLoja || {}).flat())));
+  const out = {};
+  for (const esc of escalas) for (const [d, porLoja] of Object.entries(esc?.assignments || {})) {
+    if (C.weekday(d) !== 0 || (inicio && d < inicio)) continue;
+    const trab = new Set(Object.values(porLoja || {}).flat());
+    if (!trab.size) continue;
+    out[d] = {};
+    for (const p of pessoas) if (naEscala.has(p.id)) out[d][p.id] = trab.has(p.id) ? 'trabalha' : 'folga';
+  }
+  return out;
+}
+
+/** v1.34.6: coberturas do mes anterior (com os ajustes a mao) -> {id: {loja: vezes}}, para o mes novo repetir. */
+export function aprendizadoCobertura(cobreAnterior = {}) {
+  const out = {};
+  for (const [id, m] of Object.entries(cobreAnterior || {})) for (const u of Object.values(m || {})) if (u) (out[id] = out[id] || {})[u] = (out[id][u] || 0) + 1;
   return out;
 }
 

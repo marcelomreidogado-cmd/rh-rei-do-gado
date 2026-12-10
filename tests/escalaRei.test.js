@@ -317,3 +317,40 @@ test('v1.34.3: entrada fixa no mês nunca tem mais de 2 dias diferentes e nunca 
     if (fixa < 120) { const pago = fixa * n + extras.reduce((a, b) => a + b, 0); assert.ok(pago >= falta, `${falta}/${n}: pagou ${pago}`); }
   }
 });
+
+test('v1.34.5: grupos do domingo continuam da Escala de domingo antiga (dezembro/2026 do Marcelo)', () => {
+  // ids = nomes; folgas da escala antiga: 06/12 Igor+Jeferson · 13/12 Bruno+Thais+Jaiane · 20/12 Carlos+Gustavo+Paulo · 27/12 Vanderlei
+  const ps = ['bruno', 'carlos', 'gustavo', 'igor', 'jaiane', 'jeferson', 'paulo', 'thais', 'vanderlei'].map((id) => ({ id }));
+  const todos = ps.map((p) => p.id);
+  const trab = (fol) => ({ x: todos.filter((id) => !fol.includes(id)) });
+  const assignments = { '2026-12-06': trab(['igor', 'jeferson']), '2026-12-13': trab(['bruno', 'thais', 'jaiane']), '2026-12-20': trab(['carlos', 'gustavo', 'paulo']), '2026-12-27': trab(['vanderlei']) };
+  const antes = (id, d) => (d < '2026-12-14' ? 'antes da 5x2' : ''); // a 5x2 comeca em 14/12: as folgas antigas contam
+  const g = E.gruposDaEscalaDomingo({ escalas: [{ assignments }], pessoas: ps, unavailable: antes });
+  const folgaEm = (id, dom) => (C.semanaCorrida(C.isoAddDays(dom, -6)) + g[id]) % 3 === 0;
+  for (const id of ['carlos', 'gustavo', 'paulo']) assert.ok(folgaEm(id, '2026-12-20') && folgaEm(id, '2027-01-10'), id);
+  for (const id of ['igor', 'jeferson', 'vanderlei']) assert.ok(folgaEm(id, '2026-12-27') && folgaEm(id, '2027-01-17'), id);
+  for (const id of ['bruno', 'thais', 'jaiane']) assert.ok(folgaEm(id, '2027-01-03') && !folgaEm(id, '2026-12-20'), id);
+  assert.deepEqual(E.gruposDaEscalaDomingo({ escalas: [{ assignments: { '2026-12-06': {} } }], pessoas: ps }), {}); // domingo sem escala não conta
+  const g2 = E.gruposDaEscalaDomingo({ escalas: [{ assignments }], pessoas: [...ps, { id: 'novo' }], unavailable: antes });
+  assert.equal(g2.novo, undefined); // quem não está na escala antiga não ganha grupo daqui
+});
+
+test('v1.34.6: domingo já decidido na escala antiga vale (Igor e Jeferson trabalham 27/12) e coberturas do mês anterior são repetidas', () => {
+  const ps = ['bruno', 'carlos', 'igor', 'jeferson', 'vanderlei'].map((id) => ({ id }));
+  const all = ps.map((p) => p.id);
+  const assignments = { '2026-12-06': { x: ['bruno', 'carlos', 'vanderlei'] }, '2026-12-27': { x: all.filter((id) => id !== 'vanderlei') } };
+  const dd = E.domingosDecididos({ escalas: [{ assignments }], pessoas: [...ps, { id: 'novo' }], inicio: '2026-12-14' });
+  assert.deepEqual(Object.keys(dd), ['2026-12-27']); // 06/12 é antes do início
+  assert.equal(dd['2026-12-27'].igor, 'trabalha'); assert.equal(dd['2026-12-27'].jeferson, 'trabalha'); assert.equal(dd['2026-12-27'].vanderlei, 'folga');
+  assert.equal(dd['2026-12-27'].novo, undefined);
+  assert.deepEqual(E.aprendizadoCobertura({ a: { '2026-12-16': 'bingen', '2026-12-23': 'bingen', '2026-12-17': 'correas' } }), { a: { bingen: 2, correas: 1 } });
+  // no gerador: quem tem domingo do grupo mas está marcado "trabalha" não folga no domingo e ganha a folga noutro dia
+  const pes = equipe();
+  const r0 = E.gerarRei({ weeks, pessoas: pes, unidades, unavailable: ferias });
+  const dom = weeks.map((w) => w.find((d) => C.weekday(d) === 0)).find((d) => d && Object.values(r0.folgas).some((l) => l.includes(d)));
+  const quem = Object.keys(r0.folgas).find((id) => r0.folgas[id].includes(dom));
+  const r1 = E.gerarRei({ weeks, pessoas: pes, unidades, unavailable: ferias, domingosFixos: { [dom]: { [quem]: 'trabalha' } } });
+  assert.ok(!r1.folgas[quem].includes(dom), `${quem} trabalha ${dom}`);
+  const semana = weeks.find((w) => w.includes(dom));
+  assert.equal(r1.folgas[quem].filter((d) => semana.includes(d)).length, r0.folgas[quem].filter((d) => semana.includes(d)).length, '2 folgas na semana');
+});

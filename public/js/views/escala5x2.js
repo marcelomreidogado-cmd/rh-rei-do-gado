@@ -706,7 +706,7 @@ async function trocarCobModo(v) {
   } else {
     if (!(await confirmBox('Voltar para o automático? As coberturas deste mês serão refeitas pelo sistema (as folgas continuam).', { okLabel: 'Refazer automático' }))) return;
     await setManual(false);
-    const cobre = (modo === 'rei' ? E.cobrirRei : C.cobrir5x2)({ weeks: semanas(), pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas || {}, unavailable: m.unavailable });
+    const cobre = (modo === 'rei' ? E.cobrirRei : C.cobrir5x2)({ weeks: semanas(), pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas || {}, unavailable: m.unavailable, aprendido: modo === 'rei' ? E.aprendizadoCobertura(st.vizinhos?.ant?.cobre) : undefined });
     await salvar(m.folgas || {}, cobre);
   }
   draw();
@@ -817,7 +817,13 @@ async function gerar(ids = null) {
   }
   const m = modelo();
   if (modo === 'rei') { // v1.26: regras de 24/11 (folga fixa / solta, mesma pessoa cobre, compensatoria)
-    const args = { weeks: semanas(), pessoas: m.pessoas, unidades: m.unidades, semFolga: m.semFolga, unavailable: m.unavailable, inicio: m.inicio, decididas: decididasViz(), gruposAntes: gruposViz() };
+    // v1.34.5: grupos do domingo continuam da Escala de domingo antiga (mes atual e anterior); mes vizinho da 5x2 vale mais
+    const escDom = [];
+    for (const k of [C.addMonths(mk, -1), mk]) { try { escDom.push(await D.loadSundays(k)); } catch { /* sem escala de domingo */ } }
+    const gruposAntes = { ...E.gruposDaEscalaDomingo({ escalas: escDom, pessoas: m.pessoas, unavailable: m.unavailable }), ...gruposViz() };
+    const domingosFixos = E.domingosDecididos({ escalas: escDom, pessoas: m.pessoas, inicio: m.inicio });
+    const aprendido = E.aprendizadoCobertura(st.vizinhos?.ant?.cobre); // coberturas do mes anterior, com os ajustes a mao
+    const args = { weeks: semanas(), pessoas: m.pessoas, unidades: m.unidades, semFolga: m.semFolga, unavailable: m.unavailable, inicio: m.inicio, decididas: decididasViz(), gruposAntes, domingosFixos, aprendido };
     const r = E.gerarRei(args); // v1.30: folga fixa só a escolhida na Equipe; o resto gira
     st.mes.plano = r.plano;
     await salvar(r.folgas, manual() ? {} : r.cobre);
