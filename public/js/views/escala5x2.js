@@ -105,7 +105,7 @@ const inicio5x2 = () => (modo === 'rei' ? st.cfg?.inicio5x2 || '' : '');
 /** Semanas do mes que entram na 5x2 (sem as que terminam antes do inicio). */
 const semanas = () => { const i = inicio5x2(); const w = C.semanasDoMes(mk); return i ? w.filter((x) => x[x.length - 1] >= i) : w; };
 /** Aberturas extras do mes (dia em que a loja normalmente fecha): [{id, date, lojas, ini, fim, obs}] */
-const extrasMes = () => (modo === 'rei' ? st.mes?.extras : st.outro.meses?.[mk]?.extras) || [];
+const extrasMes = () => (modo === 'rei' ? (st.mes?.extras || st.extrasSalvos) : st.outro.meses?.[mk]?.extras) || [];
 /** Mes vizinho dono da semana do dia d (a semana pertence ao mes em que comeca), quando ele ja tem escala. */
 const semanaDoVizinho = (d) => { const w = semanas().find((x) => x.includes(d)); const x = w && vizinhosOk().find((v) => w[0].slice(0, 7) === v.mk && (st.mes?.equipe || []).length); return x ? x.mk : null; };
 /** Feriados/dias especiais do mes vizinho que caem na semana que vira o mes (v1.29). */
@@ -798,7 +798,7 @@ function wire() {
       else if (act === 'hsloja') { lojaHs = b.dataset.u; draw(); }
       else if (act === 'aplicasug') { const sg = sugCache[+b.dataset.i]; const o = sg?.opcoes[+(b.dataset.o || 0)]; if (o?.aplica) { await salvar(o.aplica.folgas, o.aplica.cobre); toast('Sugestão aplicada.'); draw(); } }
       else if (act === 'maissug') abrirSugestoes(+b.dataset.i);
-      else if (act === 'refazer') { if (await confirmBox('Voltar para a confirmação da equipe? A escala deste mês será refeita.', { okLabel: 'Alterar equipe' })) { await D.clear5x2Mes(mk); st.mes = null; draw(); } }
+      else if (act === 'refazer') { if (await confirmBox('Voltar para a confirmação da equipe? A escala deste mês será refeita.', { okLabel: 'Alterar equipe' })) { const extras = extrasMes(); await D.save5x2Mes(mk, { extras, confirmado: false }); st.extrasSalvos = extras; st.mes = null; draw(); } } // v1.34.9: alterar equipe NAO apaga os feriados do mes
       else if (act === 'ajustes') (modo === 'outro' ? abrirCadastro() : abrirAjustes());
       else if (act === 'extra') abrirExtra();
       else if (act === 'equipe') abrirEquipe();
@@ -813,7 +813,7 @@ async function gerar(ids = null) {
     let equipe = ids || st.mes?.equipe || [];
     if (!ids && lerEquipeTela) { const r = lerEquipeTela(); if (!r.lista.length) return toast('Inclua pelo menos uma pessoa.', 'err'); equipe = await salvaEquipe(r.lista, r.marcados); }
     if (!equipe.length) return toast('Marque pelo menos uma pessoa.', 'err');
-    st.mes = { equipe, confirmado: true, folgas: {}, turnos: {}, extras: st.mes?.extras || [] };
+    st.mes = { equipe, confirmado: true, folgas: {}, turnos: {}, extras: extrasMes() };
   }
   const m = modelo();
   if (modo === 'rei') { // v1.26: regras de 24/11 (folga fixa / solta, mesma pessoa cobre, compensatoria)
@@ -849,7 +849,7 @@ async function salvar(folgas, cobre) {
 }
 
 async function gravaExtras(lista) {
-  if (modo === 'rei') { st.mes = { ...st.mes, extras: lista }; await D.save5x2Mes(mk, st.mes); }
+  if (modo === 'rei') { st.mes = st.mes ? { ...st.mes, extras: lista } : null; st.extrasSalvos = lista; await D.save5x2Mes(mk, st.mes || { extras: lista, confirmado: false }); }
   else { st.outro.meses = { ...(st.outro.meses || {}), [mk]: { ...(st.outro.meses?.[mk] || {}), extras: lista } }; await D.save5x2Outro(st.outro); }
 }
 
