@@ -260,7 +260,7 @@ const trabU = (a, b, almoco) => { const d = b - a; return d > 360 ? d - almoco :
 const antecipa = (faltaMin, dias) => (faltaMin > 0 && dias > 0 ? Math.min(120, Math.floor(faltaMin / dias / 5) * 5) : 0);
 
 /** Quadro do ciclo tipico (3 semanas: 2 trabalhando domingo + 1 de folga). Devolve {com, sem, cedo:{com, sem}, semanas:{com, sem}}. */
-export function horarioUnicoDias({ horario = {}, abre = [], almoco = 60, jornada = 0, iso = '2026-12-14', domingo3 = true, compensa = 'igual' }) {
+export function horarioUnicoDias({ horario = {}, abre = [], almoco = 60, jornada = 0, iso = '2026-12-14', domingo3 = true, compensa = 'domingo' }) {
   const ok = (w) => abre.includes(w) && horario[w] && hmU(horario[w][0]) !== null && hmU(horario[w][1]) !== null;
   const base = {}; for (const w of [0, 1, 2, 3, 4, 5, 6]) if (ok(w)) base[w] = [horario[w][0], horario[w][1]];
   const uteis = UNICO_UTEIS.filter(ok), W = uteis.length;
@@ -280,7 +280,7 @@ export function horarioUnicoDias({ horario = {}, abre = [], almoco = 60, jornada
  * a semana em que a pessoa trabalha domingo usa o horario "com domingo"; a de folga no domingo, o "sem domingo".
  * Quem trabalha mais domingos no mes entra mais cedo em mais semanas (no modo 'domingo') — a coluna Mes mostra o saldo.
  */
-export function horarioUnico({ weeks, mk, pessoas, unidades, folgas, cobre = {}, unavailable = () => '', almoco = 60, jornada = 0, inicio = '', domingo3 = true, compensa = 'igual' }) {
+export function horarioUnico({ weeks, mk, pessoas, unidades, folgas, cobre = {}, unavailable = () => '', almoco = 60, jornada = 0, inicio = '', domingo3 = true, compensa = 'domingo' }) {
   const noMes = (d) => d.slice(0, 7) === mk;
   const fixo = {};
   for (const [u, un] of Object.entries(unidades)) fixo[u] = horarioUnicoDias({ horario: un.horario || {}, abre: un.abre || [], almoco, jornada, iso: C.monthStart(mk), domingo3, compensa });

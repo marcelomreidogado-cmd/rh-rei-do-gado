@@ -305,3 +305,17 @@ test('v1.34: horário único — horário da loja, domingo 4h45 (3h39 a pagar), 
     }
   }
 });
+
+test('v1.34: horas do domingo pagas na semana do domingo de CADA pessoa (2, 3 domingos → 2, 3 semanas às 9:00)', () => {
+  const ps = equipe();
+  const r = E.gerarRei({ weeks, pessoas: ps, unidades, unavailable: ferias });
+  const carga = E.horarioUnico({ weeks, mk, pessoas: ps, unidades, folgas: r.folgas, cobre: r.cobre, unavailable: ferias, almoco: 60 });
+  for (const p of ps) for (const week of weeks) {
+    const dom = week.find((d) => C.weekday(d) === 0);
+    const trabDom = !!(dom && carga[p.id].dias[dom]);
+    for (const d of week) {
+      const t = carga[p.id].dias[d]; if (!t || ![2, 3, 4, 5].includes(C.weekday(d))) continue;
+      assert.equal(t.ini, trabDom ? '09:00' : '09:30', `${p.id} ${d}`);
+    }
+  }
+});
