@@ -509,18 +509,15 @@ test('E2E: escala 5x2 Rei do Gado (regras de 24/11) — folga fixa/rotativa, que
   assert.equal(await page.locator('[data-act=fmodo]').count(), 0, 'seletor Rotativa/Fixa saiu');
   g = await grade();
   { const th = g.find((x) => x.id && /thais/i.test(x.id)); if (th) { const dd = new Set(th.fol.filter((d) => dow(d) !== 0 && dow(d) !== 1).map(dow)); assert.deepEqual([...dd], [3], `Thais folga sempre na quarta (${[...dd]})`); } }
-  // horas "Até 42h por semana": nenhuma semana passa; quadro com as semanas-tipo do horario de hoje
-  assert.equal(await page.locator('td.ws.passa').count(), 0, 'nenhuma semana acima de 42h');
-  const hs = page.locator('.hs-card').first();
-  assert.match(await hs.innerText(), /42h por semana · média 8h24 por dia · almoço 1h · domingo 4h45 \(lanche de 15 min\)/);
-  assert.match(await hs.locator('tbody tr').nth(0).innerText(), /Semana que trabalha domingo[\s\S]*8:45 às 19\n[\s\S]*9h15 de trabalho[\s\S]*9 às 19:30[\s\S]*9 às 14[\s\S]*42h\n?5 dias · 2 folgas/);
-  assert.match(await hs.locator('tbody tr').nth(1).innerText(), /Semana de folga no domingo[\s\S]*9:5[05] às 19[\s\S]*42h\n?5 dias · 2 folgas/);
-  // horas "Compensatória no mês": semanas no horario da loja (39h45 / 43h30) e o mes fecha a media (coluna Mes)
-  await page.click('[data-act=hmodo][data-v=comp]'); await page.waitForSelector('th:has-text("Mês")');
-  assert.match(await page.locator('.hs-card').first().innerText(), /9:30 às 19[\s\S]*39h45[\s\S]*43h30[\s\S]*Compensatória/);
-  const mes = await page.$$eval('td.ws-mes', (t) => t.map((x) => x.title));
-  assert.ok(mes.length >= 8 && mes.filter((t) => /^186h de 186h/.test(t)).length >= 4, `mês fecha 186h: ${mes.join(' | ')}`);
-  await page.click('[data-act=hmodo][data-v=semana]'); await page.waitForSelector('[data-act=hmodo][data-v=semana].on');
+  // v1.34: horário único — quadro "Horário de cada um" (3 lojas), entrada fixa no mês, sábado e domingo da loja
+  const hp = page.locator('.hp-card');
+  assert.equal(await page.locator('[data-act=hmodo]').count(), 0, 'sem os modos antigos de horas');
+  for (const loja of ['Bingen', 'Correas', 'Coronel']) assert.match(await hp.innerText(), new RegExp(loja));
+  const hpTxt = await hp.innerText();
+  assert.match(hpTxt, /9:00 às 19:30/); assert.match(hpTxt, /9:00 às 14:00/);
+  assert.match(await page.locator('.hs-card:not(.hp-card)').first().innerText(), /domingo 4h45 \(lanche de 15 min\)/);
+  const mes = await page.$$eval('table.grid.hp td.num b', (t) => t.map((x) => x.textContent));
+  assert.ok(mes.length >= 8, `horas do mês por pessoa: ${mes.join(' | ')}`);
   // feriado de Natal (sexta 25/12): 9h as 14h e minimo 2 de atendimento
   await page.click('[data-act=extra]'); await page.waitForSelector('#ex_d');
   await page.click('[data-fer="2026-12-25"]');
