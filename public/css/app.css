@@ -280,3 +280,8 @@ td.da-cel input.money{vertical-align:middle}
 /* v1.34 (10/12): Entradas por loja com os nomes de quem entra em cada horário */
 .hl-it .hl-nomes{display:block;font-size:var(--fs-xs);color:var(--ink2);line-height:1.35;white-space:normal;margin:1px 0 3px}
 .seg.hide{display:none}
+/* v1.34.3 (10/12): Horário de cada um (horário único) */
+table.grid.hp td{padding:7px 8px;font-variant-numeric:tabular-nums;white-space:nowrap}
+table.grid.hp td.c-nome small{display:block;font-weight:400;color:var(--muted);font-size:var(--fs-xs)}
+table.grid.hp td.hp-ent{font-weight:700;font-size:var(--fs-m)}
+table.grid.hp td small.bad{color:var(--red)}

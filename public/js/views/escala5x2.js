@@ -251,7 +251,7 @@ function telaEscala() {
   };
   const ext = [...extrasMes().filter((x) => x.date >= C.monthStart(mk)), ...extrasViz().filter((x) => semanas().some((w) => w.includes(x.date))).map((x) => ({ ...x, viz: true }))].sort((a, b) => a.date.localeCompare(b.date));
   const linhaExtras = ext.length ? `<div class="x5-extras">${ext.map((x) => `<span class="x5-ext ${x.tipo === 'feriado' || x.tipo === 'fechado' ? 'fer' : ''}"><b>${x.tipo === 'feriado' ? 'Feriado' : x.tipo === 'fechado' ? 'Fechada' : 'Abre'} ${C.DIAS_SEM[C.weekday(x.date)]} ${C.fmtDM(x.date)}</b> · ${esc((x.lojas || []).map((l) => m.unidades[l]?.nome || l).join(', '))}${x.ini && x.fim ? ` · ${esc(curtoH(x.ini))}–${esc(curtoH(x.fim))}` : ''}${x.minimos && (x.minimos.atendimento || x.minimos.manipulacao) ? ` · mín. ${x.minimos.atendimento ?? '–'} atend. + ${x.minimos.manipulacao ?? '–'} manip.` : ''}${x.obs ? ` · <i>${esc(x.obs)}</i>` : ''} ${x.viz ? '' : `<button class="icon-btn" data-act="rmextra" data-id="${esc(x.id)}" title="Tirar">✕</button>`}</span>`).join('')}</div>` : '';
-  return `${resumo}${linhaExtras}${temHorario ? painelHorario(m, weeks, ext) : ''}${carga ? painelLojas(m, weeks, carga) : ''}
+  return `${resumo}${linhaExtras}${carga && unico ? painelPessoas(m, carga) : ''}${temHorario ? painelHorario(m, weeks, ext) : ''}${carga && !unico ? painelLojas(m, weeks, carga) : ''}
     ${Object.entries(m.unidades).map(([u, un]) => {
       const gente = m.pessoas.filter((p) => p.unidade === u).sort((a, b) => ehHib(a) - ehHib(b) || Object.keys(m.funcoes).indexOf(a.funcao) - Object.keys(m.funcoes).indexOf(b.funcao) || a.nome.localeCompare(b.nome));
       if (!gente.length) return '';
@@ -415,6 +415,36 @@ function painelTurnos(m, ext, un, cab, turnosDow, idsU = []) {
     ${equipe ? `<p class="hs-equipe">${equipe}</p>` : ''}
     <p class="hs-nota">Cada pessoa trabalha 5 dias e folga 2 por semana (dias na escala abaixo).${K > 1 ? ' Abertura e fechamento ficam a semana toda e revezam na seguinte (quem abriu passa a fechar); em dia com 3 ou mais pessoas, quem sobra vai para o intermediário, em rodízio.' : ''}</p>
     ${fer.length ? `<p class="hs-fer">Feriado${fer.length > 1 ? 's' : ''}: ${fer.map((x) => `${C.fmtDM(x.date)} ${esc(curtoH(x.ini))} às ${esc(curtoH(x.fim))}`).join(' · ')} — fora da conta da semana (pago à parte).</p>` : ''}</section>`;
+}
+
+/**
+ * v1.34.3 (10/12): "Horário de cada um" — no horário único cada pessoa tem UMA entrada fixa no mês. Uma linha por pessoa,
+ * por loja: terça a sexta, sábado, domingo, o dia diferente (se houver), domingos trabalhados e as horas do mês.
+ */
+function painelPessoas(m, carga) {
+  const lojas = Object.entries(m.unidades).filter(([u]) => m.pessoas.some((p) => p.unidade === u));
+  if (!lojas.length) return '';
+  if (!lojaHs || !m.unidades[lojaHs]) lojaHs = lojas[0][0];
+  const u = lojaHs, hor = m.unidades[u].horario || {};
+  const faixa = (h) => (h && h[0] && h[1] ? `${curtoH(h[0])}–${curtoH(h[1])}` : '—');
+  const gente = m.pessoas.filter((p) => p.unidade === u && carga[p.id]).sort((a, b) => a.nome.localeCompare(b.nome));
+  const linha = (p) => {
+    const c = carga[p.id], dias = Object.entries(c.dias).filter(([d]) => d.slice(0, 7) === mk);
+    if (!dias.length) return `<tr><td class="c-nome">${esc(p.nome)}<small>${esc(rotulo(p, m))}</small></td><td colspan="6" class="muted">fora da escala neste mês</td></tr>`;
+    const util = dias.filter(([d, t]) => [2, 3, 4, 5].includes(C.weekday(d)) && !t.diferente).map(([, t]) => t);
+    const ini = util.length ? util[0].ini : ((hor[2] || [])[0] || '');
+    const dif = dias.filter(([, t]) => t.diferente).map(([d, t]) => `${C.DIAS_SEM[C.weekday(d)]} ${C.fmtDM(d)} às ${curtoH(t.ini)}`);
+    const doms = dias.filter(([d]) => C.weekday(d) === 0).length;
+    const mes = c.mes || {}, ok = mes.min >= mes.alvo - 5;
+    return `<tr><td class="c-nome">${esc(p.nome)}<small>${esc(rotulo(p, m))}</small></td>
+      <td class="hp-ent">${esc(faixa([ini, (hor[2] || [])[1]]))}</td><td>${esc(faixa(hor[6]))}</td><td>${esc(faixa(hor[0]))}</td>
+      <td>${dif.length ? `<span class="badge info">${esc(dif.join(' · '))}</span>` : '<span class="muted">—</span>'}</td>
+      <td class="num">${doms}</td><td class="num"><b>${esc(C.fmtH((mes.min || 0) / 60))}</b><small class="${ok ? 'muted' : 'bad'}"> de ${esc(C.fmtH((mes.alvo || 0) / 60))}</small></td></tr>`;
+  };
+  return `<section class="hs-card hp-card"><div class="hs-top"><h3>Horário de cada um</h3><span>mesmo horário o mês inteiro</span><span class="spacer"></span>
+    <div class="seg sm">${lojas.map(([id, x]) => `<button class="${id === u ? 'on' : ''}" data-act="hsloja" data-u="${esc(id)}">${esc(x.nome)}</button>`).join('')}</div></div>
+    <div class="table-wrap"><table class="grid hp"><thead><tr><th data-col="nome">Pessoa</th><th>Ter a Sex</th><th>Sábado</th><th>Domingo</th><th>Dia diferente</th><th class="num">Domingos</th><th class="num">Mês</th></tr></thead>
+    <tbody>${gente.map(linha).join('')}</tbody></table></div></section>`;
 }
 
 /**
