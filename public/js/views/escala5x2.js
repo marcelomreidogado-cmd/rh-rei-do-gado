@@ -74,7 +74,7 @@ function modelo() {
     cobre = Object.fromEntries(Object.entries(cobre).map(([id, mm]) => [id, Object.fromEntries(Object.entries(mm || {}).filter(([d]) => !dset.has(d)))]));
     for (const d of dset) { const x = donoDe(d); for (const [id, mm] of Object.entries(x?.cobre || {})) if (mm && mm[d]) (cobre[id] = cobre[id] || {})[d] = mm[d]; }
   }
-  return { unidades, funcoes: FUN_REI, pessoas, semFolga: cfg.semFolga || [6], domingo3: cfg.domingo3 !== false, folgas, cobre, turnoMan: st.mes?.turnos || {}, plano: st.mes?.plano || {}, unavailable, inicio: ini, ...cargaCfg(cfg), horasModo: cfg.horasModo === 'comp' ? 'comp' : cfg.horasModo === 'unico' ? 'unico' : 'semana', compUnico: 'domingo' }; // 10/12: as horas do domingo sao pagas na semana do domingo de cada pessoa
+  return { unidades, funcoes: FUN_REI, pessoas, semFolga: cfg.semFolga || [6], domingo3: cfg.domingo3 !== false, folgas, cobre, turnoMan: st.mes?.turnos || {}, plano: st.mes?.plano || {}, unavailable, inicio: ini, ...cargaCfg(cfg), horasModo: cfg.horasModo === 'comp' ? 'comp' : cfg.horasModo === 'unico' ? 'unico' : 'semana' };
 }
 /** Almoco e jornada semanal (vazio = 42h na transicao, 40h a partir de 16/12/2027). */
 // almoco: 1h (o valor antigo "intervalo" de 75 min juntava almoco + lanche; so vale o que foi salvo depois da v1.19)
@@ -226,7 +226,7 @@ function telaEscala() {
   // turnos sugeridos: horario da loja do dia + entrada mais cedo para fechar a jornada semanal (42h/40h)
   // turnos do dia: loja longa (ex.: shopping 10h-22h) = abertura + fechamento; ou o "Meu horário" do Marcelo
   const tz = turnosCtx(m, weeks);
-  const carga = !temHorario ? null : unico ? E.horarioUnico({ weeks, mk, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, almoco: m.almoco, jornada: m.jornada, inicio: m.inicio, domingo3: m.domingo3, compensa: m.compUnico }) : comp ? E.horasCompensatoria({ weeks, mk, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, almoco: m.almoco, jornada: m.jornada, inicioMin: m.inicioMin, turnoDe: tz.turnoDe, inicio: m.inicio }) : C.turnos5x2({ weeks, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, almoco: m.almoco, lanche: m.lanche, jornada: m.jornada, horariosPessoa: m.horariosPessoa, inicioMin: m.inicioMin, turnoDe: tz.turnoDe });
+  const carga = !temHorario ? null : unico ? E.horarioUnico({ weeks, mk, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, almoco: m.almoco, jornada: m.jornada, inicio: m.inicio, domingo3: m.domingo3}) : comp ? E.horasCompensatoria({ weeks, mk, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, almoco: m.almoco, jornada: m.jornada, inicioMin: m.inicioMin, turnoDe: tz.turnoDe, inicio: m.inicio }) : C.turnos5x2({ weeks, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, almoco: m.almoco, lanche: m.lanche, jornada: m.jornada, horariosPessoa: m.horariosPessoa, inicioMin: m.inicioMin, turnoDe: tz.turnoDe });
   if (carga && modo === 'rei') E.garanteAbertura({ weeks, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, carga, almoco: m.almoco });
   const resumo = resumoFaltas(faltas, m, avisos) + (carga ? resumoCarga(carga, m) : '') + (carga && modo === 'rei' ? resumoAbertura(carga, m, dias) : '');
   montaSiglas(m.unidades);
@@ -519,7 +519,7 @@ function painelSemana(m, weeks, ext, u, cab) {
   // compensatoria: as semanas ficam no horario da loja; o mes fecha a media (ajuste no mes, nao na semana)
   const comp = modo === 'rei' && ['comp', 'unico'].includes(m.horasModo);
   const unico = modo === 'rei' && m.horasModo === 'unico';
-  const fixo = unico ? E.horarioUnicoDias({ horario: hor, abre: [...abre], almoco: m.almoco, jornada: m.jornada, iso: weeks[Math.min(1, weeks.length - 1)][0], domingo3: m.domingo3, compensa: m.compUnico }) : null;
+  const fixo = unico ? E.horarioUnicoDias({ horario: hor, abre: [...abre], almoco: m.almoco, jornada: m.jornada, iso: weeks[Math.min(1, weeks.length - 1)][0], domingo3: m.domingo3 }) : null;
   const utilBase = util;
   const utilX = (trabalha, hF, qual = 'com') => (unico ? Object.fromEntries(uteis.map((d) => [d, { ini: fixo[qual][d][0], fim: fixo[qual][d][1], horas: H(fixo[qual][d][0], fixo[qual][d][1]) }]))
     : comp ? Object.fromEntries(uteis.map((d) => [d, { ini: hor[d][0], fim: hor[d][1], horas: H(hor[d][0], hor[d][1]) }])) : utilBase(trabalha, hF));
@@ -548,7 +548,7 @@ function painelSemana(m, weeks, ext, u, cab) {
   return `<section class="hs-card">${cab}
     <div class="table-wrap"><table class="hs"><thead><tr><th></th>${ORD.map((d) => `<th>${C.DIAS_SEM[d]}</th>`).join('')}<th>Semana</th></tr></thead><tbody>
     ${tipos.map((t) => `<tr><th class="hs-nome">${esc(t.nome)}${t.nota ? `<small>${esc(t.nota)}</small>` : ''}</th>${ORD.map((d) => cel(t, d)).join('')}<td class="hs-tot"><b>${esc(C.fmtH(total(t)))}</b><small>${ORD.filter((d) => abre.has(d) && !t.fdsFolga.includes(d) && !t.folgaUtil.includes(d)).length} dias · 2 folgas</small></td></tr>`).join('')}
-    </tbody></table></div>${unico ? `<p class="hs-nota">Cada domingo trabalhado (4h45) deixa 3h39 a pagar: entra mais cedo de terça a sexta na semana em que trabalha domingo.</p>` : comp ? '<p class="hs-nota">Compensatória: as semanas ficam no horário da loja e o mês fecha a média de 42h por semana — a diferença vai na entrada dos dias de semana (coluna Mês na escala).</p>' : ''}${fer.length ? `<p class="hs-fer">Feriado${fer.length > 1 ? 's' : ''}: ${fer.map((x) => `${C.fmtDM(x.date)} ${esc(curtoH(x.ini))} às ${esc(curtoH(x.fim))}`).join(' · ')} — fora da conta da semana (pago à parte).</p>` : ''}</section>`;
+    </tbody></table></div>${unico ? `<p class="hs-nota">Exemplo com 3 domingos trabalhados no mês. Cada pessoa tem uma entrada fixa no mês, conforme os domingos da escala dela; se a conta não fechar, 1 dia entra mais cedo.</p>` : comp ? '<p class="hs-nota">Compensatória: as semanas ficam no horário da loja e o mês fecha a média de 42h por semana — a diferença vai na entrada dos dias de semana (coluna Mês na escala).</p>' : ''}${fer.length ? `<p class="hs-fer">Feriado${fer.length > 1 ? 's' : ''}: ${fer.map((x) => `${C.fmtDM(x.date)} ${esc(curtoH(x.ini))} às ${esc(curtoH(x.fim))}`).join(' · ')} — fora da conta da semana (pago à parte).</p>` : ''}</section>`;
 }
 
 function resumoFaltas(faltas, m, avisos = []) {

@@ -279,43 +279,32 @@ test('v1.29.1: "Até 42h por semana" fecha a meta também na semana do início, 
   for (const p of ps) for (const s of tj[p.id].semanas) assert.ok(s.normais <= 42 && 42 - s.normais < 5 / 60, `${p.id} ${s.inicio}: 42h (${C.fmtH(s.normais)})`);
 });
 
-test('v1.34: horário único — horário da loja, domingo 4h45 (3h39 a pagar), paga entrando mais cedo de terça a sexta', () => {
+test('v1.34: horário único — domingo 4h45, entrada fixa no mês por pessoa (3+1 = 9:05; 2+2 = 9:25 e 1 dia 9:05)', () => {
   assert.equal(C.minutosTurno(9, 14, 60), 285); // domingo 9h-14h = 4h45 (lanche de 15 min)
-  const ig = E.horarioUnicoDias({ horario: hor, abre: FS, compensa: 'igual' });
-  assert.deepEqual(ig.com[6], ['09:00', '19:30']); assert.deepEqual(ig.com[0], ['09:00', '14:00']); // sábado e domingo iguais para todos
-  assert.deepEqual(ig.com[2], ig.sem[2]); // mesma entrada nas duas semanas
-  assert.equal(ig.com[2][1], '19:00');
-  assert.ok(ig.com[2][0] < '09:30'); // entra antes de a loja abrir
-  assert.ok((2 * ig.semanas.com + ig.semanas.sem) / 3 <= 42 + 1e-9); // ciclo de 3 semanas dentro da média
-  const dm = E.horarioUnicoDias({ horario: hor, abre: FS, compensa: 'domingo' });
-  assert.deepEqual(dm.com[2], ['09:00', '19:00']); assert.deepEqual(dm.sem[2], ['09:30', '19:00']);
-  assert.equal((2 * dm.semanas.com + dm.semanas.sem) / 3, 42); // fecha 42h exatas no ciclo
-  // por pessoa no mês: ninguém entra depois da abertura, sábado/domingo no horário da loja, mês dentro do alvo
-  const ps = equipe();
-  const r = E.gerarRei({ weeks, pessoas: ps, unidades, unavailable: ferias });
-  for (const compensa of ['igual', 'domingo']) {
-    const carga = E.horarioUnico({ weeks, mk, pessoas: ps, unidades, folgas: r.folgas, cobre: r.cobre, unavailable: ferias, almoco: 60, compensa });
-    for (const p of ps) {
-      const c = carga[p.id];
-      for (const [d, t] of Object.entries(c.dias)) {
-        const w = C.weekday(d);
-        if (w === 0 || w === 6) assert.deepEqual([t.ini, t.fim], hor[w], `${p.id} ${d}`);
-        else assert.ok([compensa === 'igual' ? '09:15' : '09:00', '09:30'].includes(t.ini) && t.fim === hor[w][1], `${p.id} ${d}: ${t.ini}-${t.fim}`); // horário fixo, sem minuto quebrado
-      }
-    }
-  }
-});
-
-test('v1.34: horas do domingo pagas na semana do domingo de CADA pessoa (2, 3 domingos → 2, 3 semanas às 9:00)', () => {
+  // 3 domingos + 1 folga: faltam 5h15 em 13 dias -> 9:05 fixa (+10 min no mês)
+  assert.deepEqual(E.entradaDoMes(315, 13), { fixa: 25, extras: [] });
+  // 2 domingos + 2 folgas: faltam 1h30 em 14 dias -> 9:25 fixa e 1 dia 20 min mais cedo (9:05), exato
+  assert.deepEqual(E.entradaDoMes(90, 14), { fixa: 5, extras: [20] });
+  assert.deepEqual(E.entradaDoMes(540, 12), { fixa: 45, extras: [] }); // 4 domingos: 8:45
+  assert.deepEqual(E.entradaDoMes(-30, 14), { fixa: 0, extras: [] }); // nada a pagar: horário da loja
+  const q = E.horarioUnicoDias({ horario: hor, abre: FS });
+  assert.deepEqual(q.com[2], ['09:05', '19:00']); assert.deepEqual(q.sem[2], ['09:05', '19:00']); // mesma entrada nas duas semanas
+  assert.deepEqual(q.com[6], ['09:00', '19:30']); assert.deepEqual(q.com[0], ['09:00', '14:00']);
+  // por pessoa no mês: 1 entrada fixa de ter a sex (no máximo 2 dias diferentes), sábado/domingo da loja, cumpre o mês
   const ps = equipe();
   const r = E.gerarRei({ weeks, pessoas: ps, unidades, unavailable: ferias });
   const carga = E.horarioUnico({ weeks, mk, pessoas: ps, unidades, folgas: r.folgas, cobre: r.cobre, unavailable: ferias, almoco: 60 });
-  for (const p of ps) for (const week of weeks) {
-    const dom = week.find((d) => C.weekday(d) === 0);
-    const trabDom = !!(dom && carga[p.id].dias[dom]);
-    for (const d of week) {
-      const t = carga[p.id].dias[d]; if (!t || ![2, 3, 4, 5].includes(C.weekday(d))) continue;
-      assert.equal(t.ini, trabDom ? '09:00' : '09:30', `${p.id} ${d}`);
+  for (const p of ps) {
+    const c = carga[p.id];
+    if (c.mes.alvo > 0 && c.fixa + c.extras.length > 0) assert.ok(c.mes.min >= c.mes.alvo && c.mes.min <= c.mes.alvo + 15, `${p.id}: ${c.mes.min} x ${c.mes.alvo}`);
+    assert.ok(c.extras.length <= 2);
+    const entradas = new Set();
+    for (const [d, t] of Object.entries(c.dias)) {
+      const w = C.weekday(d);
+      if (w === 0 || w === 6) { assert.deepEqual([t.ini, t.fim], hor[w], `${p.id} ${d}`); continue; }
+      assert.equal(t.fim, hor[w][1]); assert.ok(t.ini <= hor[w][0]); assert.equal(Number(t.ini.slice(3)) % 5, 0);
+      if (!t.diferente && d.slice(0, 7) === mk) entradas.add(t.ini);
     }
+    assert.ok(entradas.size <= 1, `${p.id}: entradas ${[...entradas]}`);
   }
 });

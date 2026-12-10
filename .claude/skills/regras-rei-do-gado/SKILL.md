@@ -16,7 +16,7 @@ Fonte completa: documentos do Projeto "Folha Rei Do Gado" — `claude/ESCALA-5x2
 - Dia normal = **8h24 de trabalho + 1h de almoço** (almoço FORA das 8h24). Domingo 9:00–14:00 = **4h45** (lanche de 15 min) → cada domingo trabalhado deixa **3h39** a pagar.
 - Horário **fixo e igual para todos**, sem minuto quebrado por pessoa. Saída sempre no fechamento. Sábado 9:00–19:30 e domingo 9:00–14:00 para todos. **NUNCA 2 turnos no sábado.** Nunca sugerir fechar/sair antes.
 - O que falta é pago **entrando mais cedo de terça a sexta**, mesmo antes da loja abrir (9:30): a equipe faz outras tarefas; a loja só abre com atendimento + manipulação juntos.
-- Duas opções: "Pagar em todas as semanas" (9:15 toda semana) ou "Pagar na semana do domingo" (9:00 na semana em que trabalha domingo, 9:30 na de folga). 42h vale pela **média do ciclo de 3 semanas**, não semana a semana.
+- Cada pessoa **CUMPRE 42h na média do mês** (não pode ficar abaixo). **Entrada FIXA no mês por pessoa** (igual nas semanas com e sem domingo), em passos de 5 min: arredonda para cima se passar no máx. 15 min no mês (3 domingos + 1 folga = **9:05**, +10 min); senão arredonda para baixo e **1 dia** (2 se faltar mais de 30 min) entra mais cedo (2 domingos + 2 folgas = **9:25 e 1 dia 9:05**). Função `E.entradaDoMes`.
 - Antes de mudar qualquer regra de horas: CONFIRMAR com o Marcelo. Ele pediu: pensar antes, sem ficar em loop.
 - Lojas: Correas, Bingen, Coronel. Mesmo horário: Ter–Sex 9:30–19:00 · Sáb 9:00–19:30 · Dom 9:00–14:00 · **segunda fechada**.
 - Mínimo (editável em Ajustes): Correas 1 atend. + 1 manip. · Bingen 1 + 1 · Coronel 2 atend. + 1 manip., com 2 manipuladores na QUINTA e no SÁBADO (confirmado em 29/11).

@@ -246,69 +246,83 @@ export function horasCompensatoria({ weeks, mk, pessoas, unidades, folgas, cobre
 
 /**
  * HORARIO UNICO (v1.34, regra do Marcelo em 10/12/2026):
- * - todos trabalham no horario da loja, 5 dias por semana; dia normal = 8h24 de trabalho + 1h de almoco;
+ * - todos no horario da loja, 5 dias por semana; dia normal = 8h24 de trabalho + 1h de almoco;
  * - domingo 9h-14h = 4h45 de trabalho (lanche de 15 min) -> cada domingo trabalhado deixa 3h39 a pagar;
- * - o que falta para a media de 42h por semana e pago ENTRANDO MAIS CEDO de terca a sexta (antes de a loja abrir,
- *   fazendo outras tarefas). A loja so abre com atendimento + manipulacao, entao ninguem entra depois da abertura.
- * - compensa 'igual': a mesma antecipacao em todas as semanas; 'domingo': so nas semanas em que a pessoa trabalha domingo.
- * Antecipacao em multiplos de 5 min, arredondada para baixo (a media do CICLO de 3 semanas nunca passa de 42h).
+ * - cada pessoa CUMPRE a media de 42h no mes: o que falta e pago entrando mais cedo de terca a sexta (antes de a loja
+ *   abrir, fazendo outras tarefas). Ninguem sai antes do fechamento nem entra depois da abertura.
+ * - ENTRADA FIXA NO MES por pessoa (a mesma nas semanas com e sem domingo), em passos de 5 min:
+ *   arredonda para cima se passar no maximo 15 min no mes (ex.: 3 domingos + 1 folga = 9:05, +10 min);
+ *   senao arredonda para baixo e 1 dia (ou 2, se faltar mais de 30 min) entra mais cedo para fechar
+ *   (ex.: 2 domingos + 2 folgas = 9:25 e 1 dia 9:05).
  */
 const UNICO_UTEIS = [2, 3, 4, 5];
 const hmU = (t) => { const m = /^(\d{1,2}):?(\d{2})?$/.exec(String(t || '').trim()); return m ? +m[1] * 60 + +(m[2] || 0) : null; };
 const hhmmU = (x) => `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`;
 const trabU = (a, b, almoco) => { const d = b - a; return d > 360 ? d - almoco : d > 240 ? d - 15 : d; };
-const antecipa = (faltaMin, dias) => (faltaMin > 0 && dias > 0 ? Math.min(120, Math.floor(faltaMin / dias / 5) * 5) : 0);
+const MAX_CEDO = 120, SOBRA_OK = 15, EXTRA_DIA = 30;
 
-/** Quadro do ciclo tipico (3 semanas: 2 trabalhando domingo + 1 de folga). Devolve {com, sem, cedo:{com, sem}, semanas:{com, sem}}. */
-export function horarioUnicoDias({ horario = {}, abre = [], almoco = 60, jornada = 0, iso = '2026-12-14', domingo3 = true, compensa = 'domingo' }) {
+/** Entrada fixa do mes: {fixa, extras:[min a mais em cada dia diferente]} para pagar `falta` minutos em `n` dias. */
+export function entradaDoMes(falta, n) {
+  if (!(falta > 0) || !(n > 0)) return { fixa: 0, extras: [] };
+  const cima = Math.ceil(falta / n / 5) * 5;
+  if (cima * n - falta <= SOBRA_OK || cima >= MAX_CEDO) return { fixa: Math.min(MAX_CEDO, cima), extras: [] };
+  const fixa = Math.floor(falta / n / 5) * 5, resto = falta - fixa * n;
+  const k = Math.min(n, Math.ceil(resto / EXTRA_DIA)), cada = Math.ceil(resto / k / 5) * 5;
+  return { fixa, extras: Array(k).fill(cada) };
+}
+
+/** Quadro "Horario sugerido": mes tipico de 4 semanas (3 domingos trabalhados + 1 de folga). Mesma entrada nas duas semanas. */
+export function horarioUnicoDias({ horario = {}, abre = [], almoco = 60, jornada = 0, iso = '2026-12-14', domingo3 = true }) {
   const ok = (w) => abre.includes(w) && horario[w] && hmU(horario[w][0]) !== null && hmU(horario[w][1]) !== null;
   const base = {}; for (const w of [0, 1, 2, 3, 4, 5, 6]) if (ok(w)) base[w] = [horario[w][0], horario[w][1]];
   const uteis = UNICO_UTEIS.filter(ok), W = uteis.length;
   const t = (w) => (ok(w) ? trabU(hmU(horario[w][0]), hmU(horario[w][1]), almoco) : 0);
   const ut = W ? uteis.reduce((a, w) => a + t(w), 0) / W : 0;
-  const meta = C.metaSemanal(iso, jornada) * 60, k = ok(0) && domingo3 ? 3 : 1;
+  const meta = C.metaSemanal(iso, jornada) * 60;
   const comDom = (W - 1) * ut + t(6) + t(0), semDom = W * ut + t(6);
-  const falta = k > 1 ? k * meta - ((k - 1) * comDom + semDom) : meta - (ok(0) ? comDom : semDom);
-  const eCom = compensa === 'domingo' && k > 1 ? antecipa(falta, (k - 1) * (W - 1)) : antecipa(falta, k > 1 ? (k - 1) * (W - 1) + W : W);
-  const eSem = compensa === 'domingo' && k > 1 ? 0 : eCom;
-  const mapa = (e) => { const o = { ...base }; for (const w of uteis) o[w] = [hhmmU(hmU(horario[w][0]) - e), horario[w][1]]; return o; };
-  return { com: mapa(eCom), sem: mapa(eSem), cedo: { com: eCom, sem: eSem }, semanas: { com: (comDom + (W - 1) * eCom) / 60, sem: (semDom + W * eSem) / 60 } };
+  const [s, f] = ok(0) ? (domingo3 ? [3, 1] : [4, 0]) : [0, 4];
+  const n = s * (W - 1) + f * W, falta = (s + f) * meta - (s * comDom + f * semDom);
+  const { fixa } = entradaDoMes(falta, n);
+  const mapa = { ...base }; for (const w of uteis) mapa[w] = [hhmmU(hmU(horario[w][0]) - fixa), horario[w][1]];
+  return { com: mapa, sem: mapa, cedo: fixa, semanas: { com: (comDom + (W - 1) * fixa) / 60, sem: (semDom + W * fixa) / 60 } };
 }
 
-/**
- * Carga do mes no HORARIO UNICO. O horario e FIXO e igual para todos (sem minuto quebrado por pessoa):
- * a semana em que a pessoa trabalha domingo usa o horario "com domingo"; a de folga no domingo, o "sem domingo".
- * Quem trabalha mais domingos no mes entra mais cedo em mais semanas (no modo 'domingo') — a coluna Mes mostra o saldo.
- */
-export function horarioUnico({ weeks, mk, pessoas, unidades, folgas, cobre = {}, unavailable = () => '', almoco = 60, jornada = 0, inicio = '', domingo3 = true, compensa = 'domingo' }) {
+/** Carga do mes no HORARIO UNICO, por pessoa: horario da loja + entrada fixa do mes (e 1-2 dias diferentes se precisar). */
+export function horarioUnico({ weeks, mk, pessoas, unidades, folgas, cobre = {}, unavailable = () => '', almoco = 60, jornada = 0, inicio = '' }) {
   const noMes = (d) => d.slice(0, 7) === mk;
-  const fixo = {};
-  for (const [u, un] of Object.entries(unidades)) fixo[u] = horarioUnicoDias({ horario: un.horario || {}, abre: un.abre || [], almoco, jornada, iso: C.monthStart(mk), domingo3, compensa });
   const out = {};
   for (const p of pessoas) {
     let afastadoDias = 0;
     for (let d = C.monthStart(mk); d <= C.monthEnd(mk); d = C.isoAddDays(d, 1)) if ((inicio && d < inicio) || unavailable(p.id, d) || C.fechadoEm(unidades[p.unidade], d)) afastadoDias++;
-    const dias = {}, lista = [];
+    const lista = [];
     for (const week of weeks) {
       const ok = (d) => !((inicio && d < inicio) || unavailable(p.id, d) || (folgas[p.id] || []).includes(d));
       const domingo = week.find((d) => C.weekday(d) === 0);
       const lojaDom = domingo && C.unidadesNoDia(unidades, domingo)[p.unidade];
-      const qual = domingo && ok(domingo) && lojaDom && (lojaDom.abre || []).includes(0) && !C.fechadoEm(unidades[p.unidade], domingo) ? 'com' : 'sem'; // domingo com loja fechada nao conta
+      const comDom = !!(domingo && ok(domingo) && lojaDom && (lojaDom.abre || []).includes(0) && !C.fechadoEm(unidades[p.unidade], domingo));
       for (const d of week) {
         if (!ok(d)) continue;
         const u = (cobre[p.id] || {})[d] || p.unidade;
         const un = C.unidadesNoDia(unidades, d)[u];
         if (!un || !(un.abre || []).includes(C.weekday(d)) || C.fechadoEm(unidades[u], d)) continue;
-        const especial = !!(unidades[u]?.extras || {})[d];
-        const loja = (un.horario || {})[C.weekday(d)] || [];
-        const h = especial ? loja : ((fixo[u] || {})[qual] || {})[C.weekday(d)] || loja;
-        const a = hmU(h[0]), b = hmU(h[1]); if (a === null || b === null) continue;
-        const min = trabU(a, b, almoco);
-        lista.push({ d, especial, min });
-        dias[d] = { ini: h[0], fim: h[1], horas: min / 60, cedo: a < hmU(loja[0]), tarde: false };
+        const h = (un.horario || {})[C.weekday(d)] || []; const a = hmU(h[0]), b = hmU(h[1]); if (a === null || b === null) continue;
+        lista.push({ d, a, b, abre: a, fim: h[1], comDom, especial: !!(unidades[u]?.extras || {})[d] });
       }
     }
+    const util = (t) => !t.especial && UNICO_UTEIS.includes(C.weekday(t.d));
     const alvo = Math.round(C.metaSemanal(C.monthStart(mk), jornada) * 60 * (C.daysInMonth(mk) - afastadoDias) / 7);
+    const base = lista.filter((t) => noMes(t.d) && !t.especial).reduce((s, t) => s + trabU(t.a, t.b, almoco), 0);
+    const diasMes = lista.filter((t) => noMes(t.d) && util(t));
+    const { fixa, extras } = entradaDoMes(alvo - base, diasMes.length);
+    // o dia diferente: primeira terca (ou primeiro dia util) de uma semana com domingo
+    const ordem = [...diasMes].sort((x, y) => (y.comDom - x.comDom) || (C.weekday(x.d) - C.weekday(y.d)) || x.d.localeCompare(y.d));
+    const extraDe = new Map(ordem.slice(0, extras.length).map((t, i) => [t.d, extras[i]]));
+    const dias = {};
+    for (const t of lista) {
+      if (util(t)) t.a -= fixa + (extraDe.get(t.d) || 0);
+      t.min = trabU(t.a, t.b, almoco);
+      dias[t.d] = { ini: hhmmU(t.a), fim: t.fim, horas: t.min / 60, cedo: t.a < t.abre, tarde: false, diferente: extraDe.has(t.d) };
+    }
     const min = lista.filter((t) => noMes(t.d) && !t.especial).reduce((s, t) => s + t.min, 0);
     const semanas = weeks.map((week) => {
       const ts = lista.filter((t) => week.includes(t.d));
@@ -316,7 +330,7 @@ export function horarioUnico({ weeks, mk, pessoas, unidades, folgas, cobre = {},
       const n = ts.filter((t) => !t.especial).length;
       return { inicio: week[0], horas: (norm + esp) / 60, normais: norm / 60, especiais: esp / 60, meta: C.metaSemanal(week[0], jornada) * Math.min(n, 5) / 5, metaCheia: C.metaSemanal(week[0], jornada), afastado: week.some((d) => unavailable(p.id, d)), dias: n, proprio: false, comp: true };
     });
-    out[p.id] = { dias, semanas, mes: { min, alvo } };
+    out[p.id] = { dias, semanas, mes: { min, alvo }, fixa, extras };
   }
   return out;
 }
