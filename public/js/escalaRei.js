@@ -343,8 +343,6 @@ export function horarioUnico({ weeks, mk, pessoas, unidades, folgas, cobre = {},
   const noMes = (d) => d.slice(0, 7) === mk;
   const out = {};
   for (const p of pessoas) {
-    let afastadoDias = 0;
-    for (let d = C.monthStart(mk); d <= C.monthEnd(mk); d = C.isoAddDays(d, 1)) if ((inicio && d < inicio) || unavailable(p.id, d) || C.fechadoEm(unidades[p.unidade], d)) afastadoDias++;
     const lista = [];
     for (const week of weeks) {
       const ok = (d) => !((inicio && d < inicio) || unavailable(p.id, d) || (folgas[p.id] || []).includes(d));
@@ -361,7 +359,9 @@ export function horarioUnico({ weeks, mk, pessoas, unidades, folgas, cobre = {},
       }
     }
     const util = (t) => !t.especial && UNICO_UTEIS.includes(C.weekday(t.d));
-    const alvo = Math.round(C.metaSemanal(C.monthStart(mk), jornada) * 60 * (C.daysInMonth(mk) - afastadoDias) / 7);
+    // v1.34.8: meta = 8h24 (42h / 5) por DIA TRABALHADO no mes — semana que vira o mes, feriado fechado e afastamento
+    // nao distorcem a conta (antes era pelos dias do calendario e a semana que vira o mes jogava a entrada para 7:30)
+    const alvo = Math.round(C.metaSemanal(C.monthStart(mk), jornada) * 60 / 5) * lista.filter((t) => noMes(t.d) && !t.especial).length;
     const base = lista.filter((t) => noMes(t.d) && !t.especial).reduce((s, t) => s + trabU(t.a, t.b, almoco), 0);
     const diasMes = lista.filter((t) => noMes(t.d) && util(t));
     const { fixa, extras } = entradaDoMes(alvo - base, diasMes.length);
