@@ -389,7 +389,7 @@ function horarioUnicoPessoa({ weeks, mk, pessoas, unidades, folgas, cobre = {}, 
     for (const t of lista) {
       if (util(t)) t.a -= fixa + (extraDe.get(t.d) || 0);
       t.min = trabU(t.a, t.b, almoco);
-      dias[t.d] = { ini: hhmmU(t.a), fim: t.fim, horas: t.min / 60, cedo: t.a < t.abre, tarde: false, diferente: extraDe.has(t.d) || t.manual, manual: t.manual };
+      dias[t.d] = { ini: hhmmU(t.a), fim: t.fim, horas: t.min / 60, cedo: t.a < t.abre, tarde: false, diferente: extraDe.has(t.d) || t.manual, manual: t.manual, fixo: t.manual || undefined };
     }
     const min = lista.filter((t) => noMes(t.d) && !t.especial).reduce((s, t) => s + t.min, 0);
     const semanas = weeks.map((week) => {
@@ -489,7 +489,7 @@ export function garanteAbertura({ weeks, pessoas, unidades, folgas, cobre = {}, 
   for (let passo = 0; passo < 4; passo++) for (const week of weeks) for (const d of week) for (const u of Object.keys(unidades)) {
     const h0 = abertura(u, d); if (h0 == null) continue;
     const ps = presentes(u, d); if (!ps.length || coberta(u, d)) continue;
-    const cand = ps.map((p) => ({ p, a: hm(carga[p.id].dias[d].ini) })).sort((x, y) => x.a - y.a);
+    const cand = ps.filter((p) => !carga[p.id].dias[d].fixo).map((p) => ({ p, a: hm(carga[p.id].dias[d].ini) })).sort((x, y) => x.a - y.a); // v1.35: horario escolhido a mao nao muda
     for (const { p, a } of cand) {
       const delta = a - h0; // minutos a mais se abrir
       // outro dia de semana da mesma semana em que essa pessoa pode entrar delta minutos mais tarde sem descobrir a loja

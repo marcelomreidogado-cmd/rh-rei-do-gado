@@ -388,3 +388,17 @@ test('v1.35: horário do dia escolhido à mão e "igual para todos da loja"', ()
     assert.ok(ent.size <= 1, `${u}: ${[...ent]}`);
   }
 });
+
+test('v1.35: horário escolhido à mão não é trocado pela garantia de abertura', () => {
+  const ps = equipe();
+  const r = E.gerarRei({ weeks, pessoas: ps, unidades, unavailable: ferias });
+  const base = { weeks, mk, pessoas: ps, unidades, folgas: r.folgas, cobre: r.cobre, unavailable: ferias, almoco: 60 };
+  const c0 = E.horarioUnico(base);
+  const quem = {}; // entra todo mundo da loja tarde num dia: ninguém abre
+  const p = ps.find((x) => Object.keys(c0[x.id].dias).some((d) => d.slice(0, 7) === mk && C.weekday(d) === 3));
+  const d = Object.keys(c0[p.id].dias).find((x) => x.slice(0, 7) === mk && C.weekday(x) === 3);
+  for (const q of ps) if (c0[q.id].dias[d]) (quem[q.id] = {})[d] = ['10:00', '19:00'];
+  const c1 = E.horarioUnico({ ...base, horasDia: quem });
+  E.garanteAbertura({ ...base, carga: c1 });
+  for (const id of Object.keys(quem)) assert.equal(c1[id].dias[d].ini, '10:00', id);
+});

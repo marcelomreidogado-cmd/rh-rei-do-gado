@@ -457,7 +457,7 @@ function painelPessoas(m, carga) {
       <tbody>${gente.map((p) => linha(p, u)).join('')}${v ? `<tr class="hp-sub"><td colspan="7">Vem cobrir de outra loja</td></tr>${v}` : ''}</tbody></table></div>`;
   };
   const igual = !!st.mes?.horarioLoja;
-  return `<section class="hs-card hp-card"><div class="hs-top"><h3>Horário de cada um</h3><span>${igual ? 'mesma entrada para todos da loja no mês' : 'mesmo horário o mês inteiro'} · clique no dia da pessoa na escala para mudar o horário daquele dia</span><span class="spacer"></span>
+  return `<section class="hs-card hp-card"><div class="hs-top"><h3>Horário de cada um</h3><span>${igual ? 'mesma entrada para todos da loja no mês' : 'mesmo horário o mês inteiro'}</span><span class="spacer"></span>
     <div class="seg sm"><button class="${igual ? '' : 'on'}" data-act="hloja" data-v="pessoa" title="Cada pessoa com a entrada que fecha as horas dela no mês">Por pessoa</button><button class="${igual ? 'on' : ''}" data-act="hloja" data-v="loja" title="Uma entrada só para todos da loja no mês; o saldo de cada um aparece na coluna Mês">Igual para todos da loja</button></div></div>${lojas.map(bloco).join('')}</section>`;
 }
 
@@ -741,7 +741,7 @@ function abrirDia(pid, d) {
       ${p.podeCobrir === false && outras.length ? '<p class="muted small">Na equipe está marcado que não cobre outras lojas.</p>' : ''}
       ${hd ? `<div class="x5-hd"><h4>Horário deste dia</h4><div class="x5-hd-l"><label>Entrada <input class="in" type="time" step="300" data-hd="ini" value="${esc(hd.ini)}"></label><label>Saída <input class="in" type="time" step="300" data-hd="fim" value="${esc(hd.fim)}"></label>
         <button type="button" class="btn primary sm" data-hdsalva="1">Salvar horário</button>${hd.manual ? '<button type="button" class="btn sm" data-hdvolta="1">Voltar ao normal</button>' : ''}</div>
-        <p class="muted small">Só para ${esc(nomeCurto(p.nome))} neste dia. As horas do mês se ajustam sozinhas.</p></div>` : ''}`,
+        <p class="muted small">Só para ${esc(nomeCurto(p.nome))} neste dia.</p></div>` : ''}`,
     onMount: (md) => md.el.addEventListener('click', async (ev) => {
       const hs = ev.target.closest('[data-hdsalva],[data-hdvolta]');
       if (hs) {
@@ -819,7 +819,7 @@ function wire() {
       else if (act === 'ajustes') (modo === 'outro' ? abrirCadastro() : abrirAjustes());
       else if (act === 'extra') abrirExtra();
       else if (act === 'equipe') abrirEquipe();
-      else if (act === 'rmextra') { if (await confirmBox('Tirar este dia especial? A escala do mês será gerada de novo.', { okLabel: 'Tirar' })) { await gravaExtras(extrasMes().filter((x) => x.id !== b.dataset.id)); await gerar(); } }
+      else if (act === 'rmextra') { if (await confirmBox('Tirar este dia especial? A escala não é refeita; confira as folgas desse dia.', { okLabel: 'Tirar' })) { await gravaExtras(extrasMes().filter((x) => x.id !== b.dataset.id)); draw(); } }
       else if (act === 'print') { document.body.classList.add('print-5x2'); window.print(); setTimeout(() => document.body.classList.remove('print-5x2'), 500); }
     } catch (e) { toast(e.message, 'err'); }
   });
@@ -914,8 +914,11 @@ function abrirExtra() {
       const num = (v) => (v === '' ? null : Math.max(0, Math.floor(+v || 0)));
       const novo = tipo === 'fechado' ? { id: uid(), date, lojas, tipo, obs: md.$('#ex_o').value.trim() } : { id: uid(), date, lojas, ini, fim, tipo, minimos: { atendimento: num(md.$('#ex_ma').value), manipulacao: num(md.$('#ex_mm').value) }, obs: md.$('#ex_o').value.trim() };
       await gravaExtras([...extrasMes().filter((x) => !(x.date === date && x.lojas.some((l) => lojas.includes(l)))), novo]);
-      await gerar();
-      toast(`${tipo === 'feriado' ? 'Feriado' : tipo === 'fechado' ? 'Loja fechada' : 'Abertura'} de ${C.fmtDM(date)} marcado e escala refeita.`);
+      // v1.35 (10/12): marcar o dia NAO refaz mais a escala do mes (apagava os ajustes feitos a mao). So o dia muda;
+      // quem tinha folga num dia que virou loja fechada aparece no aviso para trocar a folga a mao.
+      const presos = tipo === 'fechado' ? modelo().pessoas.filter((p) => lojas.includes(p.unidade) && ((st.mes?.folgas || {})[p.id] || []).includes(date)) : [];
+      draw();
+      toast(`${tipo === 'feriado' ? 'Feriado' : tipo === 'fechado' ? 'Loja fechada' : 'Abertura'} de ${C.fmtDM(date)} marcado. A escala não foi refeita${presos.length ? ` — troque a folga de ${presos.map((p) => nomeCurto(p.nome)).join(', ')} nesse dia` : ''}.`);
     } }],
   });
 }
@@ -965,8 +968,8 @@ function abrirAjustes() {
       const lojas = {}; for (const s of C.STORES) lojas[s.id] = { abre: lerDias(m, 'abre-' + s.id), minimos: lerMin(m, s.id, FUN_REI) };
       st.cfg = { ...c, lojas, horario: lerHorario(m, 'todas'), semFolga: lerDias(m, 'semfolga'), domingo3: m.$('#dom3').checked, inicio5x2: m.$('#ini5x2').value || '', ...lerCarga(m) };
       await D.save5x2Cfg(st.cfg);
-      if (st.mes) await gerar(); else draw();
-      toast('Ajustes salvos.');
+      draw(); // v1.35: salvar os Ajustes nao refaz mais a escala (apagava os ajustes a mao) — use "gerar de novo" se quiser
+      toast(st.mes ? 'Ajustes salvos. A escala não foi refeita — use "gerar de novo" se quiser refazer.' : 'Ajustes salvos.');
     } }],
     onMount: ligaAbre,
   });
