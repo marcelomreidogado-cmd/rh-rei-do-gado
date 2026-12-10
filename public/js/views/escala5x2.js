@@ -424,27 +424,38 @@ function painelTurnos(m, ext, un, cab, turnosDow, idsU = []) {
 function painelPessoas(m, carga) {
   const lojas = Object.entries(m.unidades).filter(([u]) => m.pessoas.some((p) => p.unidade === u));
   if (!lojas.length) return '';
-  if (!lojaHs || !m.unidades[lojaHs]) lojaHs = lojas[0][0];
-  const u = lojaHs, hor = m.unidades[u].horario || {};
   const faixa = (h) => (h && h[0] && h[1] ? `${curtoH(h[0])}–${curtoH(h[1])}` : '—');
-  const gente = m.pessoas.filter((p) => p.unidade === u && carga[p.id]).sort((a, b) => a.nome.localeCompare(b.nome));
-  const linha = (p) => {
-    const c = carga[p.id], dias = Object.entries(c.dias).filter(([d]) => d.slice(0, 7) === mk);
+  const es = (h) => (h && h[0] && h[1] ? `<b>${esc(h[0].replace(/^0/, ''))}</b> às ${esc(h[1].replace(/^0/, ''))}` : '—'); // entrada às saída
+  const nomeLoja = (u) => m.unidades[u]?.nome || u;
+  const doMes = (p) => Object.entries(carga[p.id]?.dias || {}).filter(([d]) => d.slice(0, 7) === mk);
+  const lojaNoDia = (p, d) => (m.cobre[p.id] || {})[d] || p.unidade;
+  const dia = (d, t) => `${C.DIAS_SEM[C.weekday(d)]} ${C.fmtDM(d)}${t ? ` ${curtoH(t.ini)}` : ''}`;
+  // dias em outra loja, agrupados por loja
+  const fora = (p, dias) => { const g = {}; for (const [d] of dias) { const u = lojaNoDia(p, d); if (u !== p.unidade) (g[u] = g[u] || []).push(dia(d)); } return g; };
+  const linha = (p, u) => {
+    const c = carga[p.id], dias = doMes(p), hor = m.unidades[p.unidade].horario || {};
     if (!dias.length) return `<tr><td class="c-nome">${esc(p.nome)}<small>${esc(rotulo(p, m))}</small></td><td colspan="6" class="muted">fora da escala neste mês</td></tr>`;
     const util = dias.filter(([d, t]) => [2, 3, 4, 5].includes(C.weekday(d)) && !t.diferente).map(([, t]) => t);
     const ini = util.length ? util[0].ini : ((hor[2] || [])[0] || '');
-    const dif = dias.filter(([, t]) => t.diferente).map(([d, t]) => `${C.DIAS_SEM[C.weekday(d)]} ${C.fmtDM(d)} às ${curtoH(t.ini)}`);
+    const dif = dias.filter(([, t]) => t.diferente).map(([d, t]) => `${dia(d)} às ${curtoH(t.ini)}`);
+    const vai = Object.entries(fora(p, dias)).map(([x, ds]) => `<span class="badge info">${esc(nomeLoja(x))}: ${esc(ds.join(' · '))}</span>`);
     const doms = dias.filter(([d]) => C.weekday(d) === 0).length;
     const mes = c.mes || {}, ok = mes.min >= mes.alvo - 5;
     return `<tr><td class="c-nome">${esc(p.nome)}<small>${esc(rotulo(p, m))}</small></td>
-      <td class="hp-ent">${esc(faixa([ini, (hor[2] || [])[1]]))}</td><td>${esc(faixa(hor[6]))}</td><td>${esc(faixa(hor[0]))}</td>
-      <td>${dif.length ? `<span class="badge info">${esc(dif.join(' · '))}</span>` : '<span class="muted">—</span>'}</td>
+      <td class="hp-ent">${es([ini, (hor[2] || [])[1]])}</td><td>${es(hor[6])}</td><td>${es(hor[0])}</td>
+      <td class="hp-obs">${dif.length ? `<span class="badge warn">${esc(dif.join(' · '))}</span>` : ''}${vai.join('')}${!dif.length && !vai.length ? '<span class="muted">—</span>' : ''}</td>
       <td class="num">${doms}</td><td class="num"><b>${esc(C.fmtH((mes.min || 0) / 60))}</b><small class="${ok ? 'muted' : 'bad'}"> de ${esc(C.fmtH((mes.alvo || 0) / 60))}</small></td></tr>`;
   };
-  return `<section class="hs-card hp-card"><div class="hs-top"><h3>Horário de cada um</h3><span>mesmo horário o mês inteiro</span><span class="spacer"></span>
-    <div class="seg sm">${lojas.map(([id, x]) => `<button class="${id === u ? 'on' : ''}" data-act="hsloja" data-u="${esc(id)}">${esc(x.nome)}</button>`).join('')}</div></div>
-    <div class="table-wrap"><table class="grid hp"><thead><tr><th data-col="nome">Pessoa</th><th>Ter a Sex</th><th>Sábado</th><th>Domingo</th><th>Dia diferente</th><th class="num">Domingos</th><th class="num">Mês</th></tr></thead>
-    <tbody>${gente.map(linha).join('')}</tbody></table></div></section>`;
+  const vem = (u) => m.pessoas.filter((p) => p.unidade !== u).map((p) => ({ p, ds: doMes(p).filter(([d]) => lojaNoDia(p, d) === u) })).filter((x) => x.ds.length)
+    .map(({ p, ds }) => `<tr class="hp-vem"><td class="c-nome">${esc(p.nome)}<small>de ${esc(nomeLoja(p.unidade))} · ${esc(rotulo(p, m))}</small></td>
+      <td colspan="6">${Object.entries(ds.reduce((g, [d, t]) => { const k = `${t.ini.replace(/^0/, '')} às ${t.fim.replace(/^0/, '')}`; (g[k] = g[k] || []).push(dia(d)); return g; }, {})).map(([k, l]) => `<span class="badge info"><b>${esc(k)}</b> ${esc(l.join(' · '))}</span>`).join('')}</td></tr>`).join('');
+  const bloco = ([u, un]) => {
+    const gente = m.pessoas.filter((p) => p.unidade === u && carga[p.id]).sort((a, b) => a.nome.localeCompare(b.nome));
+    const v = vem(u);
+    return `<h4 class="hp-loja">${esc(un.nome)}</h4><div class="table-wrap"><table class="grid hp"><thead><tr><th data-col="nome">Pessoa</th><th>Ter a Sex<small>entrada às saída</small></th><th>Sábado<small>entrada às saída</small></th><th>Domingo<small>entrada às saída</small></th><th>Dia diferente / outra loja</th><th class="num">Domingos</th><th class="num">Mês</th></tr></thead>
+      <tbody>${gente.map((p) => linha(p, u)).join('')}${v ? `<tr class="hp-sub"><td colspan="7">Vem cobrir de outra loja</td></tr>${v}` : ''}</tbody></table></div>`;
+  };
+  return `<section class="hs-card hp-card"><div class="hs-top"><h3>Horário de cada um</h3><span>mesmo horário o mês inteiro</span></div>${lojas.map(bloco).join('')}</section>`;
 }
 
 /**

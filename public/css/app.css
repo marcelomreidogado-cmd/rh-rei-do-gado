@@ -283,5 +283,11 @@ td.da-cel input.money{vertical-align:middle}
 /* v1.34.3 (10/12): Horário de cada um (horário único) */
 table.grid.hp td{padding:7px 8px;font-variant-numeric:tabular-nums;white-space:nowrap}
 table.grid.hp td.c-nome small{display:block;font-weight:400;color:var(--muted);font-size:var(--fs-xs)}
-table.grid.hp td.hp-ent{font-weight:700;font-size:var(--fs-m)}
+table.grid.hp td.hp-ent{font-size:var(--fs-m)}
 table.grid.hp td small.bad{color:var(--red)}
+h4.hp-loja{margin:14px 0 6px;font-size:var(--fs-m);color:var(--ink);border-left:4px solid var(--red);padding-left:8px}
+h4.hp-loja:first-of-type{margin-top:4px}
+table.grid.hp td.hp-obs{white-space:normal;min-width:180px}table.grid.hp td.hp-obs .badge,table.grid.hp tr.hp-vem .badge{margin:1px 4px 1px 0}
+table.grid.hp tr.hp-sub td{background:var(--info-claro);color:var(--blue);font-weight:650;font-size:var(--fs-s);padding:5px 8px}
+table.grid.hp tr.hp-vem td{white-space:normal}table.grid.hp tr.hp-vem td.c-nome{color:var(--blue)}
+table.grid.hp th small{display:block;font-weight:400;color:var(--muted);font-size:var(--fs-xs)}table.grid.hp td.hp-sem{color:var(--ink2)}
