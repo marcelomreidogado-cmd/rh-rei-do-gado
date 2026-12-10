@@ -807,7 +807,7 @@ function wire() {
     try {
       const act = b.dataset.act;
       if (act === 'modo') { modo = b.dataset.m; try { sessionStorage.setItem('5x2modo', modo); } catch (e) { /* ok */ } await render(root, mk); }
-      else if (act === 'gerar') await gerar();
+      else if (act === 'gerar') { if (!st.mes?.folgas || !Object.keys(st.mes.folgas).length || await confirmBox('Gerar a escala do mês de novo? As folgas e coberturas ajustadas à mão serão refeitas.', { okLabel: 'Gerar de novo' })) await gerar(); }
       else if (act === 'cobmodo') await trocarCobModo(b.dataset.v);
       else if (act === 'tmodo') { if (b.dataset.v === 'manual') abrirMeuHorario(); else { await setTcfg({ turnosModo: 'auto' }); draw(); } }
       else if (act === 'meuhorario') abrirMeuHorario();
