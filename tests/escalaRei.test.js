@@ -278,3 +278,42 @@ test('v1.29.1: "Até 42h por semana" fecha a meta também na semana do início, 
   const tj = C.turnos5x2({ weeks: wj, pessoas: ps, unidades, folgas: rj.folgas, cobre: rj.cobre, almoco: 60, inicioMin: '08:00' });
   for (const p of ps) for (const s of tj[p.id].semanas) assert.ok(s.normais <= 42 && 42 - s.normais < 5 / 60, `${p.id} ${s.inicio}: 42h (${C.fmtH(s.normais)})`);
 });
+
+test('v1.34: horário único — domingo 4h45, entrada fixa no mês por pessoa (3+1 = 9:05; 2+2 = 9:25 e 1 dia 9:05)', () => {
+  assert.equal(C.minutosTurno(9, 14, 60), 285); // domingo 9h-14h = 4h45 (lanche de 15 min)
+  // 3 domingos + 1 folga: faltam 5h15 em 13 dias -> 9:05 fixa (+10 min no mês)
+  assert.deepEqual(E.entradaDoMes(315, 13), { fixa: 25, extras: [] });
+  // 2 domingos + 2 folgas: faltam 1h30 em 14 dias -> 9:25 fixa e 1 dia 20 min mais cedo (9:05), exato
+  assert.deepEqual(E.entradaDoMes(90, 14), { fixa: 5, extras: [20] });
+  assert.deepEqual(E.entradaDoMes(540, 12), { fixa: 45, extras: [] }); // 4 domingos: 8:45
+  assert.deepEqual(E.entradaDoMes(-30, 14), { fixa: 0, extras: [] }); // nada a pagar: horário da loja
+  const q = E.horarioUnicoDias({ horario: hor, abre: FS });
+  assert.deepEqual(q.com[2], ['09:05', '19:00']); assert.deepEqual(q.sem[2], ['09:05', '19:00']); // mesma entrada nas duas semanas
+  assert.deepEqual(q.com[6], ['09:00', '19:30']); assert.deepEqual(q.com[0], ['09:00', '14:00']);
+  // por pessoa no mês: 1 entrada fixa de ter a sex (no máximo 2 dias diferentes), sábado/domingo da loja, cumpre o mês
+  const ps = equipe();
+  const r = E.gerarRei({ weeks, pessoas: ps, unidades, unavailable: ferias });
+  const carga = E.horarioUnico({ weeks, mk, pessoas: ps, unidades, folgas: r.folgas, cobre: r.cobre, unavailable: ferias, almoco: 60 });
+  for (const p of ps) {
+    const c = carga[p.id];
+    if (c.mes.alvo > 0 && c.fixa + c.extras.length > 0) assert.ok(c.mes.min >= c.mes.alvo && c.mes.min <= c.mes.alvo + 15, `${p.id}: ${c.mes.min} x ${c.mes.alvo}`);
+    assert.ok(c.extras.length <= 2);
+    const entradas = new Set();
+    for (const [d, t] of Object.entries(c.dias)) {
+      const w = C.weekday(d);
+      if (w === 0 || w === 6) { assert.deepEqual([t.ini, t.fim], hor[w], `${p.id} ${d}`); continue; }
+      assert.equal(t.fim, hor[w][1]); assert.ok(t.ini <= hor[w][0]); assert.equal(Number(t.ini.slice(3)) % 5, 0);
+      if (!t.diferente && d.slice(0, 7) === mk) entradas.add(t.ini);
+    }
+    assert.ok(entradas.size <= 1, `${p.id}: entradas ${[...entradas]}`);
+  }
+});
+
+test('v1.34.3: entrada fixa no mês nunca tem mais de 2 dias diferentes e nunca fica abaixo do que falta', () => {
+  for (let n = 8; n <= 20; n++) for (let falta = 1; falta <= 900; falta++) {
+    const { fixa, extras } = E.entradaDoMes(falta, n);
+    assert.ok(extras.length <= 2, `${falta} em ${n} dias: ${extras.length} dias diferentes`);
+    assert.equal(fixa % 5, 0); for (const x of extras) assert.equal(x % 5, 0);
+    if (fixa < 120) { const pago = fixa * n + extras.reduce((a, b) => a + b, 0); assert.ok(pago >= falta, `${falta}/${n}: pagou ${pago}`); }
+  }
+});
