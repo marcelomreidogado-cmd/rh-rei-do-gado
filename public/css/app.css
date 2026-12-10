@@ -277,3 +277,6 @@ td.da-cel input.money{vertical-align:middle}
 .in.erro,.in[aria-invalid="true"]{border-color:var(--red);background:var(--erro-claro)}
 .campo-erro{display:block;color:var(--red);font-size:var(--fs-s);margin-top:2px}
 .in.w-80{width:80px}.in.w-120{width:120px}.in.w-150{width:150px}
+/* v1.34 (10/12): Entradas por loja com os nomes de quem entra em cada horário */
+.hl-it .hl-nomes{display:block;font-size:var(--fs-xs);color:var(--ink2);line-height:1.35;white-space:normal;margin:1px 0 3px}
+.seg.hide{display:none}

@@ -10,9 +10,17 @@ Fonte completa: documentos do Projeto "Folha Rei Do Gado" — `claude/ESCALA-5x2
 `claude/PEDIDOS.md` (histórico e decisões). Na dúvida sobre o que ele quis dizer, CONFIRMAR antes de mudar regra.
 
 ## Escala 5x2 — Rei do Gado (motor em `public/js/escalaRei.js`)
+
+### ⚠️ REGRA VIGENTE DE HORAS — 10/12/2026 (vale sobre tudo abaixo que contradiga; modo "Horário único")
+- Todos trabalham 5 dias e folgam 2 por semana (segunda fechada + 1; domingo de folga a cada 3 semanas; sábado ninguém folga).
+- Dia normal = **8h24 de trabalho + 1h de almoço** (almoço FORA das 8h24). Domingo 9:00–14:00 = **4h45** (lanche de 15 min) → cada domingo trabalhado deixa **3h39** a pagar.
+- Horário **fixo e igual para todos**, sem minuto quebrado por pessoa. Saída sempre no fechamento. Sábado 9:00–19:30 e domingo 9:00–14:00 para todos. **NUNCA 2 turnos no sábado.** Nunca sugerir fechar/sair antes.
+- O que falta é pago **entrando mais cedo de terça a sexta**, mesmo antes da loja abrir (9:30): a equipe faz outras tarefas; a loja só abre com atendimento + manipulação juntos.
+- Duas opções: "Pagar em todas as semanas" (9:15 toda semana) ou "Pagar na semana do domingo" (9:00 na semana em que trabalha domingo, 9:30 na de folga). 42h vale pela **média do ciclo de 3 semanas**, não semana a semana.
+- Antes de mudar qualquer regra de horas: CONFIRMAR com o Marcelo. Ele pediu: pensar antes, sem ficar em loop.
 - Lojas: Correas, Bingen, Coronel. Mesmo horário: Ter–Sex 9:30–19:00 · Sáb 9:00–19:30 · Dom 9:00–14:00 · **segunda fechada**.
 - Mínimo (editável em Ajustes): Correas 1 atend. + 1 manip. · Bingen 1 + 1 · Coronel 2 atend. + 1 manip., com 2 manipuladores na QUINTA e no SÁBADO (confirmado em 29/11).
-- Escala 5x2 começa em 16/12/2026 (Ajustes → Início). Antes disso nada é planejado; a semana de 14/12 tem a segunda + 1 folga a partir do dia 16.
+- Escala 5x2 começa em 14/12/2026 (decidido em 10/12; antes era 16/12) (Ajustes → Início). Antes disso nada é planejado; a semana de 14/12 tem a segunda + 1 folga a partir do dia 16.
 - Feriado com a loja FECHADA (25/12 e 01/01): ninguém trabalha, "Fe", não conta como folga (a semana segue com segunda + 1 folga), sai da conta de horas. 24/12 e 31/12 em horário normal.
 - Semana que vira o mês pertence ao mês em que começa (a de 28/12 é de dezembro; janeiro só copia). Grupos de domingo seguem os do mês vizinho.
 - Só pessoas que fazem as duas funções (atender e manipular): Jeferson (Coronel) e Vanderlei (Correas). Mudanças da 5x2 são para o Rei do Gado; não mexer na FINI ("Outro negócio") sem pedido.

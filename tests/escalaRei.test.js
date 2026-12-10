@@ -278,3 +278,30 @@ test('v1.29.1: "Até 42h por semana" fecha a meta também na semana do início, 
   const tj = C.turnos5x2({ weeks: wj, pessoas: ps, unidades, folgas: rj.folgas, cobre: rj.cobre, almoco: 60, inicioMin: '08:00' });
   for (const p of ps) for (const s of tj[p.id].semanas) assert.ok(s.normais <= 42 && 42 - s.normais < 5 / 60, `${p.id} ${s.inicio}: 42h (${C.fmtH(s.normais)})`);
 });
+
+test('v1.34: horário único — horário da loja, domingo 4h45 (3h39 a pagar), paga entrando mais cedo de terça a sexta', () => {
+  assert.equal(C.minutosTurno(9, 14, 60), 285); // domingo 9h-14h = 4h45 (lanche de 15 min)
+  const ig = E.horarioUnicoDias({ horario: hor, abre: FS, compensa: 'igual' });
+  assert.deepEqual(ig.com[6], ['09:00', '19:30']); assert.deepEqual(ig.com[0], ['09:00', '14:00']); // sábado e domingo iguais para todos
+  assert.deepEqual(ig.com[2], ig.sem[2]); // mesma entrada nas duas semanas
+  assert.equal(ig.com[2][1], '19:00');
+  assert.ok(ig.com[2][0] < '09:30'); // entra antes de a loja abrir
+  assert.ok((2 * ig.semanas.com + ig.semanas.sem) / 3 <= 42 + 1e-9); // ciclo de 3 semanas dentro da média
+  const dm = E.horarioUnicoDias({ horario: hor, abre: FS, compensa: 'domingo' });
+  assert.deepEqual(dm.com[2], ['09:00', '19:00']); assert.deepEqual(dm.sem[2], ['09:30', '19:00']);
+  assert.equal((2 * dm.semanas.com + dm.semanas.sem) / 3, 42); // fecha 42h exatas no ciclo
+  // por pessoa no mês: ninguém entra depois da abertura, sábado/domingo no horário da loja, mês dentro do alvo
+  const ps = equipe();
+  const r = E.gerarRei({ weeks, pessoas: ps, unidades, unavailable: ferias });
+  for (const compensa of ['igual', 'domingo']) {
+    const carga = E.horarioUnico({ weeks, mk, pessoas: ps, unidades, folgas: r.folgas, cobre: r.cobre, unavailable: ferias, almoco: 60, compensa });
+    for (const p of ps) {
+      const c = carga[p.id];
+      for (const [d, t] of Object.entries(c.dias)) {
+        const w = C.weekday(d);
+        if (w === 0 || w === 6) assert.deepEqual([t.ini, t.fim], hor[w], `${p.id} ${d}`);
+        else assert.ok([compensa === 'igual' ? '09:15' : '09:00', '09:30'].includes(t.ini) && t.fim === hor[w][1], `${p.id} ${d}: ${t.ini}-${t.fim}`); // horário fixo, sem minuto quebrado
+      }
+    }
+  }
+});
