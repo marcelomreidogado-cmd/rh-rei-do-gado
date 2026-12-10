@@ -365,3 +365,26 @@ test('v1.34.8: horário único — meta de 8h24 por dia trabalhado (semana que v
     for (const [d, t] of Object.entries(c.dias)) assert.ok(t.ini >= '08:30', `${p.id} ${d} entra ${t.ini}`); // no máximo 1h antes da loja
   }
 });
+
+test('v1.35: horário do dia escolhido à mão e "igual para todos da loja"', () => {
+  const ps = equipe();
+  const r = E.gerarRei({ weeks, pessoas: ps, unidades, unavailable: ferias });
+  const base = { weeks, mk, pessoas: ps, unidades, folgas: r.folgas, cobre: r.cobre, unavailable: ferias, almoco: 60 };
+  const c0 = E.horarioUnico(base);
+  const p = ps.find((x) => Object.keys(c0[x.id].dias).some((d) => d.slice(0, 7) === mk && C.weekday(d) === 3));
+  const d = Object.keys(c0[p.id].dias).find((x) => x.slice(0, 7) === mk && C.weekday(x) === 3);
+  const c1 = E.horarioUnico({ ...base, horasDia: { [p.id]: { [d]: ['09:30', '16:00'] } } });
+  assert.deepEqual([c1[p.id].dias[d].ini, c1[p.id].dias[d].fim], ['09:30', '16:00']); // vale só naquele dia
+  assert.ok(c1[p.id].dias[d].manual);
+  assert.ok(c1[p.id].mes.min >= c1[p.id].mes.alvo); // a entrada fixa se ajusta para cumprir o mês
+  // igual para todos da loja: todo mundo da mesma loja com a mesma entrada de ter a sex, sem dia diferente
+  const c2 = E.horarioUnico({ ...base, igualLoja: true });
+  for (const u of Object.keys(unidades)) {
+    const ent = new Set();
+    for (const q of ps.filter((x) => x.unidade === u)) {
+      assert.equal(c2[q.id].extras.length, 0);
+      for (const [dd, t] of Object.entries(c2[q.id].dias)) if (dd.slice(0, 7) === mk && [2, 3, 4, 5].includes(C.weekday(dd)) && !(c2[q.id].dias[dd].manual) && (r.cobre[q.id] || {})[dd] == null) ent.add(t.ini);
+    }
+    assert.ok(ent.size <= 1, `${u}: ${[...ent]}`);
+  }
+});

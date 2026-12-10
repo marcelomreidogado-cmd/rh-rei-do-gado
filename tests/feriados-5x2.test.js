@@ -24,5 +24,5 @@ test('feriados do mês ficam guardados quando a escala volta para a confirmaçã
 test('a tela não usa mais o apagar do mês no "alterar equipe"', () => {
   const src = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
   assert.ok(!/act === 'refazer'[^\n]*clear5x2Mes/.test(src));
-  assert.match(src, /extras: extrasMes\(\) \}/); // ao confirmar a equipe, os feriados guardados voltam
+  assert.match(src, /extras: extrasMes\(\),/); // ao confirmar a equipe, os feriados guardados voltam
 });

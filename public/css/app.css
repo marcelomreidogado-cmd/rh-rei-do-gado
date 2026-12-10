@@ -291,3 +291,6 @@ table.grid.hp td.hp-obs{white-space:normal;min-width:180px}table.grid.hp td.hp-o
 table.grid.hp tr.hp-sub td{background:var(--info-claro);color:var(--blue);font-weight:650;font-size:var(--fs-s);padding:5px 8px}
 table.grid.hp tr.hp-vem td{white-space:normal}table.grid.hp tr.hp-vem td.c-nome{color:var(--blue)}
 table.grid.hp th small{display:block;font-weight:400;color:var(--muted);font-size:var(--fs-xs)}table.grid.hp td.hp-sem{color:var(--ink2)}
+/* v1.35 (10/12): horário do dia no clique da escala */
+.x5-hd{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}.x5-hd h4{margin:0 0 6px;font-size:var(--fs-m)}
+.x5-hd-l{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}.x5-hd-l label{display:flex;flex-direction:column;font-size:var(--fs-s);color:var(--muted);gap:2px}
