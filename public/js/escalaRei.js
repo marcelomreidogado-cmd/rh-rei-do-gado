@@ -253,12 +253,14 @@ export function horasCompensatoria({ weeks, mk, pessoas, unidades, folgas, cobre
  */
 export function gruposDaEscalaDomingo({ escalas = [], pessoas = [], unavailable = () => '' }) {
   const ultimo = {};
+  // so conta quem aparece trabalhando em algum domingo da escala antiga (quem nao esta nela nao ganha grupo daqui)
+  const naEscala = new Set(escalas.flatMap((x) => Object.values(x?.assignments || {}).flatMap((porLoja) => Object.values(porLoja || {}).flat())));
   for (const esc of escalas) for (const [d, porLoja] of Object.entries(esc?.assignments || {})) {
     if (C.weekday(d) !== 0) continue;
     const lista = Object.values(porLoja || {}).flat();
     if (!lista.length) continue; // domingo sem escala feita
     const trab = new Set(lista);
-    for (const p of pessoas) if (!trab.has(p.id) && !C.ehAfastamento(unavailable(p.id, d)) && (!ultimo[p.id] || d > ultimo[p.id])) ultimo[p.id] = d;
+    for (const p of pessoas) if (naEscala.has(p.id) && !trab.has(p.id) && !C.ehAfastamento(unavailable(p.id, d)) && (!ultimo[p.id] || d > ultimo[p.id])) ultimo[p.id] = d;
   }
   const out = {};
   for (const [id, d] of Object.entries(ultimo)) out[id] = (3 - (C.semanaCorrida(C.isoAddDays(d, -6)) % 3)) % 3;

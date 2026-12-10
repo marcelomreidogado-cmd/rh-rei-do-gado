@@ -331,4 +331,6 @@ test('v1.34.5: grupos do domingo continuam da Escala de domingo antiga (dezembro
   for (const id of ['igor', 'jeferson', 'vanderlei']) assert.ok(folgaEm(id, '2026-12-27') && folgaEm(id, '2027-01-17'), id);
   for (const id of ['bruno', 'thais', 'jaiane']) assert.ok(folgaEm(id, '2027-01-03') && !folgaEm(id, '2026-12-20'), id);
   assert.deepEqual(E.gruposDaEscalaDomingo({ escalas: [{ assignments: { '2026-12-06': {} } }], pessoas: ps }), {}); // domingo sem escala não conta
+  const g2 = E.gruposDaEscalaDomingo({ escalas: [{ assignments }], pessoas: [...ps, { id: 'novo' }], unavailable: antes });
+  assert.equal(g2.novo, undefined); // quem não está na escala antiga não ganha grupo daqui
 });
