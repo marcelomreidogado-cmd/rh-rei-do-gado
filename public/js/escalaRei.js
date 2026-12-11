@@ -372,7 +372,7 @@ function horarioUnicoPessoa({ weeks, mk, pessoas, unidades, folgas, cobre = {}, 
         const loja = (un.horario || {})[C.weekday(d)] || [];
         const mao = ((horasDia || {})[p.id] || {})[d]; // v1.35: horario do dia escolhido a mao na pagina
         const h = mao && mao[0] && mao[1] ? mao : loja; const a = hmU(h[0]), b = hmU(h[1]); if (a === null || b === null) continue;
-        lista.push({ d, a, b, abre: hmU(loja[0]) ?? a, fim: h[1], comDom, manual: !!(mao && mao[0] && mao[1]), especial: !!(unidades[u]?.extras || {})[d] });
+        lista.push({ d, a, b, abre: hmU(loja[0]) ?? a, fim: h[1], comDom, manual: !!(mao && mao[0] && mao[1]), especial: !!(unidades[u]?.extras || {})[d] && (unidades[u].extras[d].tipo !== 'horario') });
       }
     }
     const util = (t) => !t.especial && !t.manual && UNICO_UTEIS.includes(C.weekday(t.d));
