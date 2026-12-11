@@ -888,7 +888,7 @@ function abrirExtra() {
     title: 'Feriado / dia especial',
     body: `${feriados.length ? `<p class="muted small">Feriados nacionais do mês</p><div class="x5-fer">${feriados.map((f) => `<button type="button" class="chip" data-fer="${f.date}" data-nome="${esc(f.nome)}">${C.fmtDM(f.date)} ${esc(f.nome)}${ja.has(f.date) ? ' ✓' : ''}</button>`).join('')}</div>` : ''}
       <div class="grid2"><label>Dia<input class="in" type="date" id="ex_d" min="${C.monthStart(mk)}" max="${ateW}"></label>
-      <label>Tipo<select class="in" id="ex_t"><option value="horario">Horário diferente (dia normal)</option><option value="feriado">Feriado (horário diferente)</option>${modo === 'rei' ? '<option value="fechado">Loja fechada (ninguém trabalha)</option>' : ''}<option value="extra">Abrir num dia que fecha (ex.: segunda)</option></select></label>
+      <label>Tipo<select class="in" id="ex_t">${modo === 'rei' ? '<option value="horario">Horário diferente (dia normal)</option>' : ''}<option value="feriado">Feriado (horário diferente)</option>${modo === 'rei' ? '<option value="fechado">Loja fechada (ninguém trabalha)</option>' : ''}<option value="extra">Abrir num dia que fecha (ex.: segunda)</option></select></label>
       <label>Abre<input class="in" type="time" step="900" id="ex_i" value="${ferIni}"></label><label>Fecha<input class="in" type="time" step="900" id="ex_f" value="${ferFim}"></label>
       <label>Mínimo de atendimento por loja<input class="in" type="number" min="0" max="20" id="ex_ma"></label><label>Mínimo de manipulação por loja<input class="in" type="number" min="0" max="20" id="ex_mm"></label></div>
       <p class="muted small">Lojas</p><div class="x5-dias" id="ex_l">${Object.entries(m.unidades).map(([id, un]) => `<label><input type="checkbox" value="${esc(id)}" checked><span>${esc(un.nome)}</span></label>`).join('')}</div>
@@ -910,6 +910,7 @@ function abrirExtra() {
       const ini = md.$('#ex_i').value, fim = md.$('#ex_f').value;
       const abertas = new Set(Object.entries(m.unidades).filter(([, u]) => date && (u.abre || []).includes(C.weekday(date))).map(([id]) => id));
       const erro = !date ? 'Escolha o dia.' : semanaDoVizinho(date) ? `Essa semana é da escala de ${C.monthLabel(semanaDoVizinho(date))} — marque o dia lá.` : !lojas.length ? 'Marque pelo menos uma loja.' : tipo !== 'fechado' && (!ini || !fim) ? 'Informe o horário.' : (tipo === 'fechado' && lojas.some((l) => !abertas.has(l))) ? 'Essa loja já não abre nesse dia.' : (tipo === 'extra' && lojas.some((l) => abertas.has(l))) ? 'Essa loja já abre nesse dia — use o tipo Feriado para mudar o horário.' : '';
+      if (!erro && tipo === 'horario' && lojas.some((l) => !abertas.has(l))) { md.$('#ex_err').textContent = 'Essa loja não abre nesse dia — use "Abrir num dia que fecha".'; return false; }
       if (erro) { md.$('#ex_err').textContent = erro; return false; }
       const num = (v) => (v === '' ? null : Math.max(0, Math.floor(+v || 0)));
       const novo = tipo === 'fechado' ? { id: uid(), date, lojas, tipo, obs: md.$('#ex_o').value.trim() } : { id: uid(), date, lojas, ini, fim, tipo, minimos: { atendimento: num(md.$('#ex_ma').value), manipulacao: num(md.$('#ex_mm').value) }, obs: md.$('#ex_o').value.trim() };
