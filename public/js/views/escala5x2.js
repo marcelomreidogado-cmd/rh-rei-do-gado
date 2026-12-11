@@ -226,7 +226,8 @@ function telaEscala() {
   // turnos sugeridos: horario da loja do dia + entrada mais cedo para fechar a jornada semanal (42h/40h)
   // turnos do dia: loja longa (ex.: shopping 10h-22h) = abertura + fechamento; ou o "Meu horário" do Marcelo
   const tz = turnosCtx(m, weeks);
-  const carga = !temHorario ? null : unico ? E.horarioUnico({ weeks, mk, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, almoco: m.almoco, jornada: m.jornada, inicio: m.inicio, domingo3: m.domingo3}) : comp ? E.horasCompensatoria({ weeks, mk, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, almoco: m.almoco, jornada: m.jornada, inicioMin: m.inicioMin, turnoDe: tz.turnoDe, inicio: m.inicio }) : C.turnos5x2({ weeks, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, almoco: m.almoco, lanche: m.lanche, jornada: m.jornada, horariosPessoa: m.horariosPessoa, inicioMin: m.inicioMin, turnoDe: tz.turnoDe });
+  const carga = !temHorario ? null : unico ? E.horarioUnico({ weeks, mk, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, almoco: m.almoco, jornada: m.jornada, inicio: m.inicio, horasDia: st.mes?.horasDia || {}, igualLoja: !!st.mes?.horarioLoja, domingo3: m.domingo3}) : comp ? E.horasCompensatoria({ weeks, mk, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, almoco: m.almoco, jornada: m.jornada, inicioMin: m.inicioMin, turnoDe: tz.turnoDe, inicio: m.inicio }) : C.turnos5x2({ weeks, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, almoco: m.almoco, lanche: m.lanche, jornada: m.jornada, horariosPessoa: m.horariosPessoa, inicioMin: m.inicioMin, turnoDe: tz.turnoDe });
+  st._carga = carga; // v1.35: o clique no dia mostra o horario atual
   if (carga && modo === 'rei') E.garanteAbertura({ weeks, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, carga, almoco: m.almoco });
   const resumo = resumoFaltas(faltas, m, avisos) + (carga ? resumoCarga(carga, m) : '') + (carga && modo === 'rei' ? resumoAbertura(carga, m, dias) : '');
   montaSiglas(m.unidades);
@@ -437,14 +438,14 @@ function painelPessoas(m, carga) {
     if (!dias.length) return `<tr><td class="c-nome">${esc(p.nome)}<small>${esc(rotulo(p, m))}</small></td><td colspan="6" class="muted">fora da escala neste mês</td></tr>`;
     const util = dias.filter(([d, t]) => [2, 3, 4, 5].includes(C.weekday(d)) && !t.diferente).map(([, t]) => t);
     const ini = util.length ? util[0].ini : ((hor[2] || [])[0] || '');
-    const dif = dias.filter(([, t]) => t.diferente).map(([d, t]) => `${dia(d)} às ${curtoH(t.ini)}`);
+    const dif = dias.filter(([, t]) => t.diferente).map(([d, t]) => `${t.manual ? '✎ ' : ''}${dia(d)} ${t.manual ? `${curtoH(t.ini)}–${curtoH(t.fim)}` : `às ${curtoH(t.ini)}`}`);
     const vai = Object.entries(fora(p, dias)).map(([x, ds]) => `<span class="badge info">${esc(nomeLoja(x))}: ${esc(ds.join(' · '))}</span>`);
     const doms = dias.filter(([d]) => C.weekday(d) === 0).length;
     const mes = c.mes || {}, ok = mes.min >= mes.alvo - 5;
     return `<tr><td class="c-nome">${esc(p.nome)}<small>${esc(rotulo(p, m))}</small></td>
       <td class="hp-ent">${es([ini, (hor[2] || [])[1]])}</td><td>${es(hor[6])}</td><td>${es(hor[0])}</td>
       <td class="hp-obs">${dif.length ? `<span class="badge warn">${esc(dif.join(' · '))}</span>` : ''}${vai.join('')}${!dif.length && !vai.length ? '<span class="muted">—</span>' : ''}</td>
-      <td class="num">${doms}</td><td class="num"><b>${esc(C.fmtH((mes.min || 0) / 60))}</b><small class="${ok ? 'muted' : 'bad'}"> de ${esc(C.fmtH((mes.alvo || 0) / 60))}</small></td></tr>`;
+      <td class="num">${doms}</td><td class="num"><b>${esc(C.fmtH((mes.min || 0) / 60))}</b><small class="${ok ? 'muted' : 'bad'}"> de ${esc(C.fmtH((mes.alvo || 0) / 60))}${Math.abs((mes.min || 0) - (mes.alvo || 0)) > 5 ? ` (${(mes.min || 0) > (mes.alvo || 0) ? '+' : '−'}${esc(C.fmtH(Math.abs((mes.min || 0) - (mes.alvo || 0)) / 60))})` : ''}</small></td></tr>`;
   };
   const vem = (u) => m.pessoas.filter((p) => p.unidade !== u).map((p) => ({ p, ds: doMes(p).filter(([d]) => lojaNoDia(p, d) === u) })).filter((x) => x.ds.length)
     .map(({ p, ds }) => `<tr class="hp-vem"><td class="c-nome">${esc(p.nome)}<small>de ${esc(nomeLoja(p.unidade))} · ${esc(rotulo(p, m))}</small></td>
@@ -455,7 +456,9 @@ function painelPessoas(m, carga) {
     return `<h4 class="hp-loja">${esc(un.nome)}</h4><div class="table-wrap"><table class="grid hp"><thead><tr><th data-col="nome">Pessoa</th><th>Ter a Sex<small>entrada às saída</small></th><th>Sábado<small>entrada às saída</small></th><th>Domingo<small>entrada às saída</small></th><th>Dia diferente / outra loja</th><th class="num">Domingos</th><th class="num">Mês</th></tr></thead>
       <tbody>${gente.map((p) => linha(p, u)).join('')}${v ? `<tr class="hp-sub"><td colspan="7">Vem cobrir de outra loja</td></tr>${v}` : ''}</tbody></table></div>`;
   };
-  return `<section class="hs-card hp-card"><div class="hs-top"><h3>Horário de cada um</h3><span>mesmo horário o mês inteiro</span></div>${lojas.map(bloco).join('')}</section>`;
+  const igual = !!st.mes?.horarioLoja;
+  return `<section class="hs-card hp-card"><div class="hs-top"><h3>Horário de cada um</h3><span>${igual ? 'mesma entrada para todos da loja no mês' : 'mesmo horário o mês inteiro'}</span><span class="spacer"></span>
+    <div class="seg sm"><button class="${igual ? '' : 'on'}" data-act="hloja" data-v="pessoa" title="Cada pessoa com a entrada que fecha as horas dela no mês">Por pessoa</button><button class="${igual ? 'on' : ''}" data-act="hloja" data-v="loja" title="Uma entrada só para todos da loja no mês; o saldo de cada um aparece na coluna Mês">Igual para todos da loja</button></div></div>${lojas.map(bloco).join('')}</section>`;
 }
 
 /**
@@ -729,13 +732,26 @@ function abrirDia(pid, d) {
   const outras = Object.entries(m.unidades).filter(([u, un]) => u !== p.unidade && C.abreEm(un, d));
   const op = (k, titulo, sub) => `<button type="button" class="x5-op ${atual === k ? 'on' : ''}" data-op="${esc(k)}"><b>${titulo}</b>${sub ? `<small>${sub}</small>` : ''}</button>`;
   const tz = turnosCtx(m, semanas()); const tl = tz.T(p.unidade, d); const iAt = tl.length > 1 && atual === 'T' ? Math.min(tz.atrib[pid]?.[d] ?? 0, tl.length - 1) : -1;
+  const hd = modo === 'rei' && m.horasModo === 'unico' && atual !== 'F' ? (st._carga?.[pid]?.dias || {})[d] || null : null; // v1.35: horario do dia
   const opT = tl.length > 1 ? tl.map((x, i) => `<button type="button" class="x5-op ${iAt === i ? 'on' : ''}" data-op="T" data-tn="${i}"><b>${esc(C.NOMES_TURNO(tl.length)[i])} em ${esc(m.unidades[p.unidade].nome)} · ${esc(curtoH(x[0]))} às ${esc(curtoH(x[1]))}</b><small>${info(p.unidade)}</small></button>`).join('') : '';
   openModal({
     title: `${nomeCurto(p.nome)} · ${diaTxt(d)}`,
     body: `<div class="x5-ops">${opT || op('T', `Trabalha em ${esc(m.unidades[p.unidade].nome)}`, info(p.unidade))}${op('F', 'Folga', '')}
       ${outras.map(([u, un]) => op(u, `Cobrir ${esc(un.nome)}`, info(u))).join('')}</div>
-      ${p.podeCobrir === false && outras.length ? '<p class="muted small">Na equipe está marcado que não cobre outras lojas.</p>' : ''}`,
+      ${p.podeCobrir === false && outras.length ? '<p class="muted small">Na equipe está marcado que não cobre outras lojas.</p>' : ''}
+      ${hd ? `<div class="x5-hd"><h4>Horário deste dia</h4><div class="x5-hd-l"><label>Entrada <input class="in" type="time" step="300" data-hd="ini" value="${esc(hd.ini)}"></label><label>Saída <input class="in" type="time" step="300" data-hd="fim" value="${esc(hd.fim)}"></label>
+        <button type="button" class="btn primary sm" data-hdsalva="1">Salvar horário</button>${hd.manual ? '<button type="button" class="btn sm" data-hdvolta="1">Voltar ao normal</button>' : ''}</div>
+        <p class="muted small">Só para ${esc(nomeCurto(p.nome))} neste dia.</p></div>` : ''}`,
     onMount: (md) => md.el.addEventListener('click', async (ev) => {
+      const hs = ev.target.closest('[data-hdsalva],[data-hdvolta]');
+      if (hs) {
+        const ini = md.el.querySelector('[data-hd=ini]').value, fim = md.el.querySelector('[data-hd=fim]').value;
+        if (hs.dataset.hdsalva && !(ini && fim && ini < fim)) { toast('Confira a entrada e a saída.'); return; }
+        const hdia = { ...(st.mes.horasDia || {}) }; const meu = { ...(hdia[pid] || {}) };
+        if (hs.dataset.hdsalva) meu[d] = [ini, fim]; else delete meu[d];
+        hdia[pid] = meu; st.mes = { ...st.mes, horasDia: hdia }; md.close();
+        await D.save5x2Mes(mk, st.mes); draw(); return;
+      }
       const b = ev.target.closest('[data-op]'); if (!b) return;
       const k = b.dataset.op; md.close();
       const fl = new Set(m.folgas[pid] || []); k === 'F' ? fl.add(d) : fl.delete(d);
@@ -791,18 +807,19 @@ function wire() {
     try {
       const act = b.dataset.act;
       if (act === 'modo') { modo = b.dataset.m; try { sessionStorage.setItem('5x2modo', modo); } catch (e) { /* ok */ } await render(root, mk); }
-      else if (act === 'gerar') await gerar();
+      else if (act === 'gerar') { if (!st.mes?.folgas || !Object.keys(st.mes.folgas).length || await confirmBox('Gerar a escala do mês de novo? As folgas e coberturas ajustadas à mão serão refeitas.', { okLabel: 'Gerar de novo' })) await gerar(); }
       else if (act === 'cobmodo') await trocarCobModo(b.dataset.v);
       else if (act === 'tmodo') { if (b.dataset.v === 'manual') abrirMeuHorario(); else { await setTcfg({ turnosModo: 'auto' }); draw(); } }
       else if (act === 'meuhorario') abrirMeuHorario();
       else if (act === 'hsloja') { lojaHs = b.dataset.u; draw(); }
+      else if (act === 'hloja' && st.mes) { st.mes = { ...st.mes, horarioLoja: b.dataset.v === 'loja' }; await D.save5x2Mes(mk, st.mes); draw(); }
       else if (act === 'aplicasug') { const sg = sugCache[+b.dataset.i]; const o = sg?.opcoes[+(b.dataset.o || 0)]; if (o?.aplica) { await salvar(o.aplica.folgas, o.aplica.cobre); toast('Sugestão aplicada.'); draw(); } }
       else if (act === 'maissug') abrirSugestoes(+b.dataset.i);
       else if (act === 'refazer') { if (await confirmBox('Voltar para a confirmação da equipe? A escala deste mês será refeita.', { okLabel: 'Alterar equipe' })) { const extras = extrasMes(); await D.save5x2Mes(mk, { extras, confirmado: false }); st.extrasSalvos = extras; st.mes = null; draw(); } } // v1.34.9: alterar equipe NAO apaga os feriados do mes
       else if (act === 'ajustes') (modo === 'outro' ? abrirCadastro() : abrirAjustes());
       else if (act === 'extra') abrirExtra();
       else if (act === 'equipe') abrirEquipe();
-      else if (act === 'rmextra') { if (await confirmBox('Tirar este dia especial? A escala do mês será gerada de novo.', { okLabel: 'Tirar' })) { await gravaExtras(extrasMes().filter((x) => x.id !== b.dataset.id)); await gerar(); } }
+      else if (act === 'rmextra') { if (await confirmBox('Tirar este dia especial? A escala não é refeita; confira as folgas desse dia.', { okLabel: 'Tirar' })) { await gravaExtras(extrasMes().filter((x) => x.id !== b.dataset.id)); draw(); } }
       else if (act === 'print') { document.body.classList.add('print-5x2'); window.print(); setTimeout(() => document.body.classList.remove('print-5x2'), 500); }
     } catch (e) { toast(e.message, 'err'); }
   });
@@ -813,7 +830,7 @@ async function gerar(ids = null) {
     let equipe = ids || st.mes?.equipe || [];
     if (!ids && lerEquipeTela) { const r = lerEquipeTela(); if (!r.lista.length) return toast('Inclua pelo menos uma pessoa.', 'err'); equipe = await salvaEquipe(r.lista, r.marcados); }
     if (!equipe.length) return toast('Marque pelo menos uma pessoa.', 'err');
-    st.mes = { equipe, confirmado: true, folgas: {}, turnos: {}, extras: extrasMes() };
+    st.mes = { equipe, confirmado: true, folgas: {}, turnos: {}, extras: extrasMes(), horarioLoja: !!st.mes?.horarioLoja, horasDia: st.mes?.horasDia || {} };
   }
   const m = modelo();
   if (modo === 'rei') { // v1.26: regras de 24/11 (folga fixa / solta, mesma pessoa cobre, compensatoria)
@@ -897,8 +914,11 @@ function abrirExtra() {
       const num = (v) => (v === '' ? null : Math.max(0, Math.floor(+v || 0)));
       const novo = tipo === 'fechado' ? { id: uid(), date, lojas, tipo, obs: md.$('#ex_o').value.trim() } : { id: uid(), date, lojas, ini, fim, tipo, minimos: { atendimento: num(md.$('#ex_ma').value), manipulacao: num(md.$('#ex_mm').value) }, obs: md.$('#ex_o').value.trim() };
       await gravaExtras([...extrasMes().filter((x) => !(x.date === date && x.lojas.some((l) => lojas.includes(l)))), novo]);
-      await gerar();
-      toast(`${tipo === 'feriado' ? 'Feriado' : tipo === 'fechado' ? 'Loja fechada' : 'Abertura'} de ${C.fmtDM(date)} marcado e escala refeita.`);
+      // v1.35 (10/12): marcar o dia NAO refaz mais a escala do mes (apagava os ajustes feitos a mao). So o dia muda;
+      // quem tinha folga num dia que virou loja fechada aparece no aviso para trocar a folga a mao.
+      const presos = tipo === 'fechado' ? modelo().pessoas.filter((p) => lojas.includes(p.unidade) && ((st.mes?.folgas || {})[p.id] || []).includes(date)) : [];
+      draw();
+      toast(`${tipo === 'feriado' ? 'Feriado' : tipo === 'fechado' ? 'Loja fechada' : 'Abertura'} de ${C.fmtDM(date)} marcado. A escala não foi refeita${presos.length ? ` — troque a folga de ${presos.map((p) => nomeCurto(p.nome)).join(', ')} nesse dia` : ''}.`);
     } }],
   });
 }
@@ -948,8 +968,8 @@ function abrirAjustes() {
       const lojas = {}; for (const s of C.STORES) lojas[s.id] = { abre: lerDias(m, 'abre-' + s.id), minimos: lerMin(m, s.id, FUN_REI) };
       st.cfg = { ...c, lojas, horario: lerHorario(m, 'todas'), semFolga: lerDias(m, 'semfolga'), domingo3: m.$('#dom3').checked, inicio5x2: m.$('#ini5x2').value || '', ...lerCarga(m) };
       await D.save5x2Cfg(st.cfg);
-      if (st.mes) await gerar(); else draw();
-      toast('Ajustes salvos.');
+      draw(); // v1.35: salvar os Ajustes nao refaz mais a escala (apagava os ajustes a mao) — use "gerar de novo" se quiser
+      toast(st.mes ? 'Ajustes salvos. A escala não foi refeita — use "gerar de novo" se quiser refazer.' : 'Ajustes salvos.');
     } }],
     onMount: ligaAbre,
   });

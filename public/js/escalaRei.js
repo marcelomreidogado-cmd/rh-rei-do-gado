@@ -339,7 +339,22 @@ export function horarioUnicoDias({ horario = {}, abre = [], almoco = 60, jornada
 }
 
 /** Carga do mes no HORARIO UNICO, por pessoa: horario da loja + entrada fixa do mes (e 1-2 dias diferentes se precisar). */
-export function horarioUnico({ weeks, mk, pessoas, unidades, folgas, cobre = {}, unavailable = () => '', almoco = 60, jornada = 0, inicio = '' }) /* domingo3 nao e usado: vale a escala real de cada pessoa */ {
+export function horarioUnico(args) {
+  // v1.35 (Marcelo 10/12): "igual para todos da loja" — uma entrada so por loja no mes (media do que cada um precisa,
+  // de 5 em 5 min), sem dia diferente e sem passar diferenca para o mes seguinte: o saldo de cada um aparece na coluna Mes.
+  if (!args.igualLoja) return horarioUnicoPessoa(args);
+  const r0 = horarioUnicoPessoa(args), fixaDe = {};
+  const lojas = [...new Set(args.pessoas.map((p) => p.unidade))];
+  for (const u of lojas) {
+    const ps = args.pessoas.filter((p) => p.unidade === u && r0[p.id] && r0[p.id].n > 0);
+    const media = ps.length ? ps.reduce((s, p) => s + Math.max(0, r0[p.id].precisa), 0) / ps.length : 0;
+    const f = Math.min(MAX_CEDO, Math.round(media / 5) * 5);
+    for (const p of args.pessoas) if (p.unidade === u) fixaDe[p.id] = f;
+  }
+  return horarioUnicoPessoa({ ...args, fixaDe });
+}
+
+function horarioUnicoPessoa({ weeks, mk, pessoas, unidades, folgas, cobre = {}, unavailable = () => '', almoco = 60, jornada = 0, inicio = '', horasDia = {}, fixaDe = null }) {
   const noMes = (d) => d.slice(0, 7) === mk;
   const out = {};
   for (const p of pessoas) {
@@ -354,17 +369,19 @@ export function horarioUnico({ weeks, mk, pessoas, unidades, folgas, cobre = {},
         const u = (cobre[p.id] || {})[d] || p.unidade;
         const un = C.unidadesNoDia(unidades, d)[u];
         if (!un || !(un.abre || []).includes(C.weekday(d)) || C.fechadoEm(unidades[u], d)) continue;
-        const h = (un.horario || {})[C.weekday(d)] || []; const a = hmU(h[0]), b = hmU(h[1]); if (a === null || b === null) continue;
-        lista.push({ d, a, b, abre: a, fim: h[1], comDom, especial: !!(unidades[u]?.extras || {})[d] });
+        const loja = (un.horario || {})[C.weekday(d)] || [];
+        const mao = ((horasDia || {})[p.id] || {})[d]; // v1.35: horario do dia escolhido a mao na pagina
+        const h = mao && mao[0] && mao[1] ? mao : loja; const a = hmU(h[0]), b = hmU(h[1]); if (a === null || b === null) continue;
+        lista.push({ d, a, b, abre: hmU(loja[0]) ?? a, fim: h[1], comDom, manual: !!(mao && mao[0] && mao[1]), especial: !!(unidades[u]?.extras || {})[d] });
       }
     }
-    const util = (t) => !t.especial && UNICO_UTEIS.includes(C.weekday(t.d));
+    const util = (t) => !t.especial && !t.manual && UNICO_UTEIS.includes(C.weekday(t.d));
     // v1.34.8: meta = 8h24 (42h / 5) por DIA TRABALHADO no mes — semana que vira o mes, feriado fechado e afastamento
     // nao distorcem a conta (antes era pelos dias do calendario e a semana que vira o mes jogava a entrada para 7:30)
     const alvo = Math.round(C.metaSemanal(C.monthStart(mk), jornada) * 60 / 5) * lista.filter((t) => noMes(t.d) && !t.especial).length;
     const base = lista.filter((t) => noMes(t.d) && !t.especial).reduce((s, t) => s + trabU(t.a, t.b, almoco), 0);
     const diasMes = lista.filter((t) => noMes(t.d) && util(t));
-    const { fixa, extras } = entradaDoMes(alvo - base, diasMes.length);
+    const { fixa, extras } = fixaDe && fixaDe[p.id] != null ? { fixa: fixaDe[p.id], extras: [] } : entradaDoMes(alvo - base, diasMes.length);
     // o dia diferente: primeira terca (ou primeiro dia util) de uma semana com domingo
     const ordem = [...diasMes].sort((x, y) => (y.comDom - x.comDom) || (C.weekday(x.d) - C.weekday(y.d)) || x.d.localeCompare(y.d));
     const extraDe = new Map(ordem.slice(0, extras.length).map((t, i) => [t.d, extras[i]]));
@@ -372,7 +389,7 @@ export function horarioUnico({ weeks, mk, pessoas, unidades, folgas, cobre = {},
     for (const t of lista) {
       if (util(t)) t.a -= fixa + (extraDe.get(t.d) || 0);
       t.min = trabU(t.a, t.b, almoco);
-      dias[t.d] = { ini: hhmmU(t.a), fim: t.fim, horas: t.min / 60, cedo: t.a < t.abre, tarde: false, diferente: extraDe.has(t.d) };
+      dias[t.d] = { ini: hhmmU(t.a), fim: t.fim, horas: t.min / 60, cedo: t.a < t.abre, tarde: false, diferente: extraDe.has(t.d) || t.manual, manual: t.manual, fixo: t.manual || undefined };
     }
     const min = lista.filter((t) => noMes(t.d) && !t.especial).reduce((s, t) => s + t.min, 0);
     const semanas = weeks.map((week) => {
@@ -381,7 +398,7 @@ export function horarioUnico({ weeks, mk, pessoas, unidades, folgas, cobre = {},
       const n = ts.filter((t) => !t.especial).length;
       return { inicio: week[0], horas: (norm + esp) / 60, normais: norm / 60, especiais: esp / 60, meta: C.metaSemanal(week[0], jornada) * Math.min(n, 5) / 5, metaCheia: C.metaSemanal(week[0], jornada), afastado: week.some((d) => unavailable(p.id, d)), dias: n, proprio: false, comp: true };
     });
-    out[p.id] = { dias, semanas, mes: { min, alvo }, fixa, extras };
+    out[p.id] = { dias, semanas, mes: { min, alvo }, fixa, extras, n: diasMes.length, precisa: diasMes.length ? (alvo - base) / diasMes.length : 0 };
   }
   return out;
 }
@@ -472,7 +489,7 @@ export function garanteAbertura({ weeks, pessoas, unidades, folgas, cobre = {}, 
   for (let passo = 0; passo < 4; passo++) for (const week of weeks) for (const d of week) for (const u of Object.keys(unidades)) {
     const h0 = abertura(u, d); if (h0 == null) continue;
     const ps = presentes(u, d); if (!ps.length || coberta(u, d)) continue;
-    const cand = ps.map((p) => ({ p, a: hm(carga[p.id].dias[d].ini) })).sort((x, y) => x.a - y.a);
+    const cand = ps.filter((p) => !carga[p.id].dias[d].fixo).map((p) => ({ p, a: hm(carga[p.id].dias[d].ini) })).sort((x, y) => x.a - y.a); // v1.35: horario escolhido a mao nao muda
     for (const { p, a } of cand) {
       const delta = a - h0; // minutos a mais se abrir
       // outro dia de semana da mesma semana em que essa pessoa pode entrar delta minutos mais tarde sem descobrir a loja
