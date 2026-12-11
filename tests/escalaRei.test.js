@@ -402,3 +402,18 @@ test('v1.35: horário escolhido à mão não é trocado pela garantia de abertur
   E.garanteAbertura({ ...base, carga: c1 });
   for (const id of Object.keys(quem)) assert.equal(c1[id].dias[d].ini, '10:00', id);
 });
+
+test('v1.35.3: "Horário diferente (dia normal)" — 24/12 até 16h não é feriado: mesmos mínimos e conta no mês', () => {
+  const d = weeks.flat().find((x) => x.slice(0, 7) === mk && C.weekday(x) === 4);
+  const u0 = Object.keys(unidades)[0];
+  const un = { ...unidades, [u0]: { ...unidades[u0], extras: { [d]: { tipo: 'horario', ini: '09:30', fim: '16:00' } } } };
+  const dia = C.unidadesNoDia(un, d)[u0];
+  assert.deepEqual(dia.horario[4], ['09:30', '16:00']);
+  assert.deepEqual(dia.minimos, unidades[u0].minimos); assert.deepEqual(dia.abre, unidades[u0].abre);
+  const ps = equipe();
+  const r = E.gerarRei({ weeks, pessoas: ps, unidades: un, unavailable: ferias });
+  const c = E.horarioUnico({ weeks, mk, pessoas: ps, unidades: un, folgas: r.folgas, cobre: r.cobre, unavailable: ferias, almoco: 60 });
+  const p = ps.find((x) => x.unidade === u0 && c[x.id].dias[d] && !(r.cobre[x.id] || {})[d]);
+  assert.equal(c[p.id].dias[d].fim, '16:00'); // sai às 16h
+  assert.equal(c[p.id].mes.alvo % 504, 0); // o dia conta como dia normal na meta (8h24 por dia trabalhado)
+});

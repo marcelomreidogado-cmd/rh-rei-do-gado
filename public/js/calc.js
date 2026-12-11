@@ -529,6 +529,8 @@ export function unidadesNoDia(unidades, d) {
     const x = u.extras && u.extras[d];
     if (!x) { out[id] = u; continue; }
     if (x.tipo === 'fechado') { out[id] = { ...u, abre: (u.abre || []).filter((w) => w !== dow) }; continue; }
+    // v1.35.3: 'horario' = dia NORMAL com outro horario de funcionamento (ex.: 24/12 ate 16h) — nao e feriado: mesmos minimos
+    if (x.tipo === 'horario') { const horario = { ...(u.horario || {}) }; if (x.ini && x.fim) horario[dow] = [x.ini, x.fim]; out[id] = { ...u, horario }; continue; }
     const ref = (u.abre || []).includes(2) ? 2 : (u.abre || [])[0] ?? dow;
     const minimos = {}; for (const [f, arr] of Object.entries(u.minimos || {})) { const a = [...(arr || [0, 0, 0, 0, 0, 0, 0])]; if (!(u.abre || []).includes(dow)) a[dow] = a[ref] || 0; if (x.minimos && x.minimos[f] != null && x.minimos[f] !== '') a[dow] = Math.max(0, Number(x.minimos[f]) || 0); minimos[f] = a; }
     const horario = { ...(u.horario || {}) }; if (x.ini && x.fim) horario[dow] = [x.ini, x.fim];
