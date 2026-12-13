@@ -225,7 +225,7 @@ function telaEscala() {
   const sozinho = modo === 'rei' ? E.coberturaFixa({ weeks, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable }).sozinho : new Set(); // v1.36
   const perdoa = new Set(sozinho);
   const perdoaGrade = new Set(sozinho); // v1.36.2: a grade perdoa so a primeira funcao com falta na loja/dia (igual ao resumo)
-  const faltas = C.faltas5x2({ weeks, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, inicio: m.inicio }).filter((x) => x.date.slice(0, 7) === mk).map((x) => { const k = `${x.unidade}|${x.date}`; if (!perdoa.has(k)) return x; perdoa.delete(k); return { ...x, falta: x.falta - 1 }; }).filter((x) => x.falta > 0); // quem fica faz as duas: perdoa 1 pessoa por loja/dia
+  const faltas = C.faltas5x2({ weeks, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, inicio: m.inicio }).filter((x) => x.date.slice(0, 7) === mk).map((x) => { const k = `${x.unidade}|${x.date}`; if (x.falta !== 1 || !perdoa.has(k)) return x; perdoa.delete(k); return { ...x, falta: 0 }; }).filter((x) => x.falta > 0); // quem fica faz as duas: perdoa 1 pessoa por loja/dia, so onde falta exatamente 1 (igual a grade)
   const dias = []; for (let d = C.monthStart(mk) > weeks[0][0] ? C.monthStart(mk) : weeks[0][0]; d <= C.monthEnd(mk); d = C.isoAddDays(d, 1)) if (d.slice(0, 7) === mk) dias.push(d);
   const avisos = modo === 'rei' ? [] : C.gerar5x2({ weeks, pessoas: m.pessoas, unidades: m.unidades, semFolga: m.semFolga, domingo3: m.domingo3, unavailable: m.unavailable }).avisos;
   const comp = modo === 'rei' && ['comp', 'unico'].includes(m.horasModo);
