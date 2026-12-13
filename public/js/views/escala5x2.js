@@ -37,7 +37,7 @@ const iniciais = (n) => { const t = String(n).trim().split(/\s+/); return (t[0][
 
 let versao = 'A'; // v1.36: 'A' = escala oficial do mes · 'B' = segunda versao para comparar (nao apaga a oficial)
 /** Grava o mes na versao que esta aberta. */
-const salvaMes = (data) => (versao === 'B' ? D.save5x2MesB(mk, data) : D.save5x2Mes(mk, data));
+const salvaMes = (data) => { if (versao === 'B') st.mesB = data; else st.mesA = data; return versao === 'B' ? D.save5x2MesB(mk, data) : D.save5x2Mes(mk, data); };
 export async function render(el, month) {
   root = el; mk = month;
   try { modo = sessionStorage.getItem('5x2modo') || modo; } catch (e) { /* sem storage */ }
@@ -223,7 +223,7 @@ function telaEscala() {
   if (!weeks.length) return `<div class="empty"><p>A escala 5x2 começa em ${esc(C.fmtDMY(inicio5x2()))}.</p></div>`;
   if (!m.folgas) return `<div class="empty"><button class="btn primary" data-act="gerar">Gerar escala de ${esc(C.monthLabel(mk))}</button></div>`;
   const sozinho = modo === 'rei' ? E.coberturaFixa({ weeks, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable }).sozinho : new Set(); // v1.36
-  const faltas = C.faltas5x2({ weeks, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, inicio: m.inicio }).filter((x) => x.date.slice(0, 7) === mk && !sozinho.has(`${x.unidade}|${x.date}`));
+  const faltas = C.faltas5x2({ weeks, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, inicio: m.inicio }).filter((x) => x.date.slice(0, 7) === mk).map((x) => { const k = `${x.unidade}|${x.date}`; if (!sozinho.has(k)) return x; sozinho.delete(k); return { ...x, falta: x.falta - 1 }; }).filter((x) => x.falta > 0); // quem fica faz as duas: perdoa 1 pessoa por loja/dia
   const dias = []; for (let d = C.monthStart(mk) > weeks[0][0] ? C.monthStart(mk) : weeks[0][0]; d <= C.monthEnd(mk); d = C.isoAddDays(d, 1)) if (d.slice(0, 7) === mk) dias.push(d);
   const avisos = modo === 'rei' ? [] : C.gerar5x2({ weeks, pessoas: m.pessoas, unidades: m.unidades, semFolga: m.semFolga, domingo3: m.domingo3, unavailable: m.unavailable }).avisos;
   const comp = modo === 'rei' && ['comp', 'unico'].includes(m.horasModo);
@@ -819,7 +819,7 @@ function wire() {
       else if (act === 'meuhorario') abrirMeuHorario();
       else if (act === 'hsloja') { lojaHs = b.dataset.u; draw(); }
       else if (act === 'versao') { await trocaVersao(b.dataset.v); }
-      else if (act === 'usarB') { if (await confirmBox('Usar a versão B como a escala oficial do mês? A versão A atual passa a ser a versão B (nada é apagado).', { okLabel: 'Usar a B' })) { const a0 = st.mesA, b0 = st.mesB; await D.save5x2Mes(mk, b0); if (a0) await D.save5x2MesB(mk, a0); st.mesA = b0; st.mesB = a0; versao = 'A'; st.mes = st.mesA; toast('A versão B agora é a oficial.'); draw(); } }
+      else if (act === 'usarB') { if (await confirmBox('Usar a versão B como a escala oficial do mês? A versão A atual passa a ser a versão B (nada é apagado).', { okLabel: 'Usar a B' })) { const a0 = versao === 'A' ? st.mes : st.mesA, b0 = versao === 'B' ? st.mes : st.mesB; await D.save5x2Mes(mk, b0); if (a0) await D.save5x2MesB(mk, a0); st.mesA = b0; st.mesB = a0; versao = 'A'; st.mes = st.mesA; toast('A versão B agora é a oficial.'); draw(); } }
       else if (act === 'hloja' && st.mes) { st.mes = { ...st.mes, horarioLoja: b.dataset.v === 'loja' }; await salvaMes(st.mes); draw(); }
       else if (act === 'aplicasug') { const sg = sugCache[+b.dataset.i]; const o = sg?.opcoes[+(b.dataset.o || 0)]; if (o?.aplica) { await salvar(o.aplica.folgas, o.aplica.cobre); toast('Sugestão aplicada.'); draw(); } }
       else if (act === 'maissug') abrirSugestoes(+b.dataset.i);
@@ -847,7 +847,7 @@ async function trocaVersao(v) {
   st.mes = v === 'B' ? st.mesB : st.mesA;
   draw();
 }
-const barraVersao = () => (modo === 'rei' && st.mesA ? `<div class="x5-versao"><span>Escala:</span><div class="seg sm"><button class="${versao === 'A' ? 'on' : ''}" data-act="versao" data-v="A">Versão A (oficial)</button><button class="${versao === 'B' ? 'on' : ''}" data-act="versao" data-v="B">${st.mesB ? 'Versão B' : '＋ Gerar versão B'}</button></div>${versao === 'B' ? '<button class="btn sm" data-act="usarB">Usar a B como oficial</button><span class="muted small">Comparando: a oficial continua sendo a A.</span>' : ''}</div>` : '');
+const barraVersao = () => (modo === 'rei' && st.mesA ? `<div class="x5-versao"><span>Escala:</span><div class="seg sm"><button class="${versao === 'A' ? 'on' : ''}" data-act="versao" data-v="A">Versão A (oficial)</button><button class="${versao === 'B' ? 'on' : ''}" data-act="versao" data-v="B">${st.mesB ? 'Versão B' : '＋ Gerar versão B'}</button></div>${versao === 'B' ? '<button class="btn sm" data-act="usarB">Usar a B como oficial</button>' : ''}</div>` : '');
 async function gerar(ids = null) {
   if (modo === 'rei') {
     let equipe = ids || st.mes?.equipe || [];
