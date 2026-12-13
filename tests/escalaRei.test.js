@@ -417,3 +417,29 @@ test('v1.35.3: "Horário diferente (dia normal)" — 24/12 até 16h não é feri
   assert.equal(c[p.id].dias[d].fim, '16:00'); // sai às 16h
   assert.equal(c[p.id].mes.alvo % 504, 0); // o dia conta como dia normal na meta (8h24 por dia trabalhado)
 });
+
+test('v1.36: cobertura fixa da Equipe, em cadeia, e dias em que quem fica faz as duas funções', () => {
+  // Rei do Gado (nomes fictícios): Bingen = bruno (atend.) + jef (híbrido) · Correas = van (híbrido) + tha (manip.)
+  // Coronel = gus, jai (atend.) + car, pau, igo (manip.)
+  const ps = [P('bruno', 'bingen', 'atendimento', false, { naFolga: '-' }), P('jef', 'bingen', 'h', true, { naFolga: 'igo' }),
+    P('van', 'correas', 'h', false, { naFolga: 'gus' }), P('tha', 'correas', 'manipulacao', false, { naFolga: '-' }),
+    P('gus', 'coronel', 'atendimento', true, { naFolga: 'jef' }), P('jai', 'coronel', 'atendimento', false, { naFolga: 'jef' }),
+    P('car', 'coronel', 'manipulacao', true), P('pau', 'coronel', 'manipulacao', true), P('igo', 'coronel', 'manipulacao', true)];
+  const d = '2026-12-16'; const so = (id) => ({ [id]: [d] }); const wk = [[d]];
+  // Vanderlei folga -> Gustavo vai para Correas -> Jeferson vai para a Coronel -> Igor vai para o Bingen
+  let r = E.coberturaFixa({ weeks: wk, pessoas: ps, unidades, folgas: so('van') });
+  assert.equal(r.cobre.gus[d], 'correas'); assert.equal(r.cobre.jef[d], 'coronel'); assert.equal(r.cobre.igo[d], 'bingen');
+  // Bruno folga -> ninguém vai para o Bingen (Jeferson faz as duas) e o dia não é "abaixo do mínimo"
+  r = E.coberturaFixa({ weeks: wk, pessoas: ps, unidades, folgas: so('bruno') });
+  assert.deepEqual(r.cobre, {}); assert.ok(r.sozinho.has(`bingen|${d}`));
+  const c = E.cobrirRei({ weeks: wk, pessoas: ps, unidades, folgas: so('bruno') });
+  assert.ok(!Object.values(c).some((m) => m[d] === 'bingen'), 'ninguém vai para o Bingen');
+  // Thais folga -> Vanderlei sozinho em Correas
+  r = E.coberturaFixa({ weeks: wk, pessoas: ps, unidades, folgas: so('tha') });
+  assert.ok(r.sozinho.has(`correas|${d}`));
+  // Jeferson folga -> Igor vai para o Bingen
+  r = E.coberturaFixa({ weeks: wk, pessoas: ps, unidades, folgas: so('jef') });
+  assert.equal(r.cobre.igo[d], 'bingen');
+  // sem regras na equipe: nada muda (cobertura automática de antes)
+  assert.deepEqual(E.coberturaFixa({ weeks: wk, pessoas: equipe(), unidades, folgas: so('ana') }).cobre, {});
+});

@@ -35,11 +35,14 @@ function montaSiglas(unidades) {
 const sigla = (n) => siglas[limpa(n)] || limpa(n).slice(0, 3);
 const iniciais = (n) => { const t = String(n).trim().split(/\s+/); return (t[0][0] + (t[1] && t[1].length > 2 ? t[1][0] : (t[2] || '')[0] || '')).toUpperCase(); };
 
+let versao = 'A'; // v1.36: 'A' = escala oficial do mes · 'B' = segunda versao para comparar (nao apaga a oficial)
+/** Grava o mes na versao que esta aberta. */
+const salvaMes = (data) => { if (versao === 'B') st.mesB = data; else st.mesA = data; return versao === 'B' ? D.save5x2MesB(mk, data) : D.save5x2Mes(mk, data); };
 export async function render(el, month) {
   root = el; mk = month;
   try { modo = sessionStorage.getItem('5x2modo') || modo; } catch (e) { /* sem storage */ }
   if (modo === 'outro') st = { outro: await D.load5x2Outro() };
-  else st = await D.load5x2(mk);
+  else { st = await D.load5x2(mk); versao = 'A'; st.mesA = st.mes; }
   draw();
 }
 
@@ -57,7 +60,7 @@ function modelo() {
   const hor = horarioRei(cfg);
   const unidades = Object.fromEntries(C.STORES.map((s) => [s.id, { nome: s.nome, ...cfg.lojas[s.id], horario: hor, extras: extrasDe(s.id) }]));
   const lista = equipeLista().filter((p) => equipe.has(p.id) && unidades[p.unidade] && !foraDoMes(p));
-  const pessoas = lista.map((p) => ({ id: p.id, nome: p.nome, unidade: p.unidade, funcao: p.funcao === C.HIBRIDO ? 'atendimento' : p.funcao, funcoes: p.funcao === C.HIBRIDO ? ['atendimento', 'manipulacao'] : [p.funcao], podeCobrir: p.podeCobrir !== false, folgaFixa: p.folgaFixa ?? null, prefereLoja: p.prefereLoja || null, empId: p.empId || null, extra: !!p.extra }));
+  const pessoas = lista.map((p) => ({ id: p.id, nome: p.nome, unidade: p.unidade, funcao: p.funcao === C.HIBRIDO ? 'atendimento' : p.funcao, funcoes: p.funcao === C.HIBRIDO ? ['atendimento', 'manipulacao'] : [p.funcao], podeCobrir: p.podeCobrir !== false, folgaFixa: p.folgaFixa ?? null, prefereLoja: p.prefereLoja || null, naFolga: p.naFolga || '', empId: p.empId || null, extra: !!p.extra }));
   const porId = Object.fromEntries(pessoas.map((p) => [p.id, p]));
   // afastamento (atestado, ferias...) so para quem veio do cadastro de funcionarios
   const ini = inicio5x2();
@@ -127,7 +130,7 @@ function draw() {
     <span class="spacer"></span>
     <button class="btn" data-act="ajustes">${modo === 'outro' ? '✏️ Cadastro do negócio' : '⚙ Ajustes'}</button>
     ${temEscala() ? `${modo === 'rei' ? '<button class="btn" data-act="equipe">👥 Equipe</button>' : ''}<button class="btn" data-act="extra">📅 Feriado / dia especial</button><button class="btn" data-act="print">🖨 Imprimir</button>` : ''}</div>
-    ${temEscala() ? `<div class="x5-cobmodo"><span>Quem cobre outra loja:</span><div class="seg"><button class="${manual() ? '' : 'on'}" data-act="cobmodo" data-v="auto">Automático</button><button class="${manual() ? 'on' : ''}" data-act="cobmodo" data-v="manual">✋ Eu escolho</button></div>${manual() ? '<small>Clique no número da loja para escolher quem vem cobrir. Clique no dia de uma pessoa para trabalhar, folgar ou cobrir.</small>' : ''}</div>` : ''}`;
+    ${temEscala() ? `<div class="x5-cobmodo"><span>Quem cobre outra loja:</span><div class="seg"><button class="${manual() ? '' : 'on'}" data-act="cobmodo" data-v="auto">Automático</button><button class="${manual() ? 'on' : ''}" data-act="cobmodo" data-v="manual">✋ Eu escolho</button></div>${manual() ? '<small>Clique no número da loja para escolher quem vem cobrir. Clique no dia de uma pessoa para trabalhar, folgar ou cobrir.</small>' : ''}</div>` : ''}${barraVersao()}`;
   let body;
   if (modo === 'rei' && inicio5x2() && C.monthEnd(mk) < inicio5x2()) body = `<div class="empty"><p>A escala 5x2 começa em ${esc(C.fmtDMY(inicio5x2()))}.</p></div>`;
   else if (modo === 'rei' && !st.mes) body = telaEquipe();
@@ -158,8 +161,9 @@ function editorEquipe(box, lista, marcados) {
       <td class="c"><input type="checkbox" class="eq-cobre" ${p.podeCobrir !== false ? 'checked' : ''}></td>
       <td><select class="in eq-fixa" title="Folga fixa escolhida por você (vazio = a folga gira)"><option value="">Gira</option>${[2, 3, 4, 5].map((d) => `<option value="${d}" ${p.folgaFixa != null && Number(p.folgaFixa) === d ? 'selected' : ''}>${C.DIAS_SEM[d]}</option>`).join('')}</select></td>
       <td><select class="in eq-pref" ${p.podeCobrir !== false ? '' : 'disabled'} title="Loja que essa pessoa vai cobrir primeiro">${`<option value="">${p.podeCobrir !== false ? 'Qualquer' : '—'}</option>`}${C.STORES.filter((x) => x.id !== p.unidade).map((x) => `<option value="${x.id}" ${p.prefereLoja === x.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></td>
+      <td><select class="in eq-nafolga" title="Quando essa pessoa folga (ou sai para cobrir), quem vai para a loja dela">${modo === 'rei' ? `<option value="">Automático</option><option value="-" ${p.naFolga === '-' ? 'selected' : ''}>Ninguém (quem fica faz as duas)</option>${lista.filter((q) => q.id !== p.id && q.nome).map((q) => `<option value="${esc(q.id)}" ${p.naFolga === q.id ? 'selected' : ''}>${esc(nomeCurto(q.nome))}</option>`).join('')}` : '<option value="">Automático</option>'}</select></td>
       <td><button type="button" class="icon-btn" data-eq-del="${esc(p.id)}" title="Tirar da lista">✕</button></td></tr>`; }).join('');
-  const desenha = () => { box.innerHTML = `<div class="table-wrap"><table class="grid x5-eq"><thead><tr><th title="Entra no mês">Mês</th><th>Nome</th><th>Loja</th><th>Função</th><th title="Pode ir a outra loja cobrir folga">Cobre outras lojas</th><th title="Dia fixo de folga escolhido por você; vazio = gira">Folga fixa</th><th title="Loja que essa pessoa cobre primeiro">Prefere cobrir</th><th></th></tr></thead><tbody>${linhas()}</tbody></table></div>
+  const desenha = () => { box.innerHTML = `<div class="table-wrap"><table class="grid x5-eq"><thead><tr><th title="Entra no mês">Mês</th><th>Nome</th><th>Loja</th><th>Função</th><th title="Pode ir a outra loja cobrir folga">Cobre outras lojas</th><th title="Dia fixo de folga escolhido por você; vazio = gira">Folga fixa</th><th title="Loja que essa pessoa cobre primeiro">Prefere cobrir</th><th title="Quando essa pessoa folga, quem vai para a loja dela">Na folga, quem cobre</th><th></th></tr></thead><tbody>${linhas()}</tbody></table></div>
     <button type="button" class="btn sm" data-eq-add="1">＋ Incluir extra</button>`; };
   const ler = () => {
     for (const tr of box.querySelectorAll('tr[data-eq]')) {
@@ -167,6 +171,7 @@ function editorEquipe(box, lista, marcados) {
       p.nome = tr.querySelector('.eq-nome').value.trim(); p.unidade = tr.querySelector('.eq-loja').value; p.funcao = tr.querySelector('.eq-fun').value;
       p.podeCobrir = tr.querySelector('.eq-cobre').checked;
       const pf = tr.querySelector('.eq-pref').value; p.prefereLoja = p.podeCobrir && pf && pf !== p.unidade ? pf : null;
+      const nf = tr.querySelector('.eq-nafolga'); p.naFolga = nf ? nf.value : '';
       const fx = tr.querySelector('.eq-fixa').value; p.folgaFixa = fx === '' ? null : Number(fx); // v1.30: quem escolhe é o Marcelo
       if (tr.querySelector('.eq-mes').checked) marcados.add(p.id); else marcados.delete(p.id);
     }
@@ -217,7 +222,8 @@ function telaEscala() {
   const weeks = semanas();
   if (!weeks.length) return `<div class="empty"><p>A escala 5x2 começa em ${esc(C.fmtDMY(inicio5x2()))}.</p></div>`;
   if (!m.folgas) return `<div class="empty"><button class="btn primary" data-act="gerar">Gerar escala de ${esc(C.monthLabel(mk))}</button></div>`;
-  const faltas = C.faltas5x2({ weeks, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, inicio: m.inicio }).filter((x) => x.date.slice(0, 7) === mk);
+  const sozinho = modo === 'rei' ? E.coberturaFixa({ weeks, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable }).sozinho : new Set(); // v1.36
+  const faltas = C.faltas5x2({ weeks, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, inicio: m.inicio }).filter((x) => x.date.slice(0, 7) === mk).map((x) => { const k = `${x.unidade}|${x.date}`; if (!sozinho.has(k)) return x; sozinho.delete(k); return { ...x, falta: x.falta - 1 }; }).filter((x) => x.falta > 0); // quem fica faz as duas: perdoa 1 pessoa por loja/dia
   const dias = []; for (let d = C.monthStart(mk) > weeks[0][0] ? C.monthStart(mk) : weeks[0][0]; d <= C.monthEnd(mk); d = C.isoAddDays(d, 1)) if (d.slice(0, 7) === mk) dias.push(d);
   const avisos = modo === 'rei' ? [] : C.gerar5x2({ weeks, pessoas: m.pessoas, unidades: m.unidades, semFolga: m.semFolga, domingo3: m.domingo3, unavailable: m.unavailable }).avisos;
   const comp = modo === 'rei' && ['comp', 'unico'].includes(m.horasModo);
@@ -750,7 +756,7 @@ function abrirDia(pid, d) {
         const hdia = { ...(st.mes.horasDia || {}) }; const meu = { ...(hdia[pid] || {}) };
         if (hs.dataset.hdsalva) meu[d] = [ini, fim]; else delete meu[d];
         hdia[pid] = meu; st.mes = { ...st.mes, horasDia: hdia }; md.close();
-        await D.save5x2Mes(mk, st.mes); draw(); return;
+        await salvaMes(st.mes); draw(); return;
       }
       const b = ev.target.closest('[data-op]'); if (!b) return;
       const k = b.dataset.op; md.close();
@@ -812,9 +818,12 @@ function wire() {
       else if (act === 'tmodo') { if (b.dataset.v === 'manual') abrirMeuHorario(); else { await setTcfg({ turnosModo: 'auto' }); draw(); } }
       else if (act === 'meuhorario') abrirMeuHorario();
       else if (act === 'hsloja') { lojaHs = b.dataset.u; draw(); }
-      else if (act === 'hloja' && st.mes) { st.mes = { ...st.mes, horarioLoja: b.dataset.v === 'loja' }; await D.save5x2Mes(mk, st.mes); draw(); }
+      else if (act === 'versao') { await trocaVersao(b.dataset.v); }
+      else if (act === 'usarB') { if (await confirmBox('Usar a versão B como a escala oficial do mês? A versão A atual passa a ser a versão B (nada é apagado).', { okLabel: 'Usar a B' })) { const a0 = versao === 'A' ? st.mes : st.mesA, b0 = versao === 'B' ? st.mes : st.mesB; await D.save5x2Mes(mk, b0); if (a0) await D.save5x2MesB(mk, a0); st.mesA = b0; st.mesB = a0; versao = 'A'; st.mes = st.mesA; toast('A versão B agora é a oficial.'); draw(); } }
+      else if (act === 'hloja' && st.mes) { st.mes = { ...st.mes, horarioLoja: b.dataset.v === 'loja' }; await salvaMes(st.mes); draw(); }
       else if (act === 'aplicasug') { const sg = sugCache[+b.dataset.i]; const o = sg?.opcoes[+(b.dataset.o || 0)]; if (o?.aplica) { await salvar(o.aplica.folgas, o.aplica.cobre); toast('Sugestão aplicada.'); draw(); } }
       else if (act === 'maissug') abrirSugestoes(+b.dataset.i);
+      else if (act === 'refazer' && versao === 'B') { toast('Para alterar a equipe, volte para a versão A (oficial).', 'err'); }
       else if (act === 'refazer') { if (await confirmBox('Voltar para a confirmação da equipe? A escala deste mês será refeita.', { okLabel: 'Alterar equipe' })) { const extras = extrasMes(); await D.save5x2Mes(mk, { extras, confirmado: false }); st.extrasSalvos = extras; st.mes = null; draw(); } } // v1.34.9: alterar equipe NAO apaga os feriados do mes
       else if (act === 'ajustes') (modo === 'outro' ? abrirCadastro() : abrirAjustes());
       else if (act === 'extra') abrirExtra();
@@ -825,6 +834,20 @@ function wire() {
   });
 }
 
+/** v1.36: troca entre a escala oficial (A) e a versao B; a B nasce gerada com a mesma equipe e os mesmos feriados. */
+async function trocaVersao(v) {
+  if (v === versao) return;
+  if (versao === 'A') st.mesA = st.mes; else st.mesB = st.mes;
+  versao = v;
+  if (v === 'B' && !st.mesB) {
+    if (!st.mesA) { versao = 'A'; return toast('Gere a escala oficial primeiro.', 'err'); }
+    st.mes = { ...st.mesA }; await gerar(st.mesA.equipe); st.mesB = st.mes; toast('Versão B gerada — a versão A (oficial) continua igual.');
+    return;
+  }
+  st.mes = v === 'B' ? st.mesB : st.mesA;
+  draw();
+}
+const barraVersao = () => (modo === 'rei' && st.mesA ? `<div class="x5-versao"><span>Escala:</span><div class="seg sm"><button class="${versao === 'A' ? 'on' : ''}" data-act="versao" data-v="A">Versão A (oficial)</button><button class="${versao === 'B' ? 'on' : ''}" data-act="versao" data-v="B">${st.mesB ? 'Versão B' : '＋ Gerar versão B'}</button></div>${versao === 'B' ? '<button class="btn sm" data-act="usarB">Usar a B como oficial</button>' : ''}</div>` : '');
 async function gerar(ids = null) {
   if (modo === 'rei') {
     let equipe = ids || st.mes?.equipe || [];
@@ -861,12 +884,17 @@ async function salvaTurno(pid, d, i) {
   else { const mm = st.outro.meses?.[mk] || {}; const t = { ...(mm.turnos || {}) }; t[pid] = { ...(t[pid] || {}), [d]: i }; st.outro.meses = { ...(st.outro.meses || {}), [mk]: { ...mm, turnos: t } }; }
 }
 async function salvar(folgas, cobre) {
-  if (modo === 'rei') { st.mes.folgas = folgas; st.mes.cobre = cobre; await D.save5x2Mes(mk, st.mes); }
+  if (modo === 'rei') { st.mes.folgas = folgas; st.mes.cobre = cobre; await salvaMes(st.mes); if (versao === 'B') st.mesB = st.mes; else st.mesA = st.mes; }
   else { st.outro.meses = { ...(st.outro.meses || {}), [mk]: { ...(st.outro.meses?.[mk] || {}), folgas, cobre } }; await D.save5x2Outro(st.outro); }
 }
 
 async function gravaExtras(lista) {
-  if (modo === 'rei') { st.mes = st.mes ? { ...st.mes, extras: lista } : null; st.extrasSalvos = lista; await D.save5x2Mes(mk, st.mes || { extras: lista, confirmado: false }); }
+  if (modo === 'rei') { // v1.36: feriados valem para as duas versoes
+    st.mes = st.mes ? { ...st.mes, extras: lista } : null; st.extrasSalvos = lista;
+    const a0 = versao === 'A' ? st.mes : st.mesA, b0 = versao === 'B' ? st.mes : st.mesB;
+    await D.save5x2Mes(mk, a0 ? { ...a0, extras: lista } : { extras: lista, confirmado: false }); if (a0) st.mesA = { ...a0, extras: lista };
+    if (b0) { await D.save5x2MesB(mk, { ...b0, extras: lista }); st.mesB = { ...b0, extras: lista }; }
+  }
   else { st.outro.meses = { ...(st.outro.meses || {}), [mk]: { ...(st.outro.meses?.[mk] || {}), extras: lista } }; await D.save5x2Outro(st.outro); }
 }
 

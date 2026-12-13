@@ -385,7 +385,7 @@ const turnosDoBanco = (t) => (t ? Object.fromEntries(Object.entries(t).map(([d, 
 const docParaBanco = (o) => (o && o.turnosDias ? { ...o, turnosDias: turnosParaBanco(o.turnosDias) } : o);
 const docDoBanco = (o) => (o && o.turnosDias ? { ...o, turnosDias: turnosDoBanco(o.turnosDias) } : o);
 export async function load5x2(mk) {
-  const [doc, cfg0] = await Promise.all([S.store.get(COL.sundays, `5x2-${mk}`), S.store.get(COL.sundays, '5x2-cfg')]);
+  const [doc, cfg0, docB] = await Promise.all([S.store.get(COL.sundays, `5x2-${mk}`), S.store.get(COL.sundays, '5x2-cfg'), S.store.get(COL.sundays, `5x2-${mk}-B`)]);
   const cfg = docDoBanco(cfg0);
   const base = default5x2Cfg();
   const c = cfg ? { ...base, ...cfg, lojas: { ...base.lojas, ...(cfg.lojas || {}) } } : base;
@@ -394,9 +394,11 @@ export async function load5x2(mk) {
   const [ant, prox] = await Promise.all([S.store.get(COL.sundays, `5x2-${mA}`), S.store.get(COL.sundays, `5x2-${mP}`)]);
   const viz = (x, m) => (x && x.confirmado ? { mk: m, folgas: x.folgas || null, cobre: x.cobre || {}, plano: x.plano || {}, extras: x.extras || [] } : null);
   // v1.34.9: os feriados/dias especiais do mes ficam guardados mesmo quando a escala volta para a confirmacao da equipe
-  return { cfg: c, mes: doc && doc.confirmado ? doc : null, extrasSalvos: (doc && doc.extras) || [], vizinhos: { ant: viz(ant, mA), prox: viz(prox, mP) } };
+  // v1.36: versao B do mes (para comparar com a oficial sem apagar nada) — so a oficial vale para os meses vizinhos
+  return { cfg: c, mes: doc && doc.confirmado ? doc : null, mesB: docB && docB.confirmado ? docB : null, extrasSalvos: (doc && doc.extras) || [], vizinhos: { ant: viz(ant, mA), prox: viz(prox, mP) } };
 }
 export async function save5x2Mes(mk, data) { await S.store.set(COL.sundays, `5x2-${mk}`, { ...data, updatedAt: nowIso(), updatedBy: S.user?.id || '' }); }
+export async function save5x2MesB(mk, data) { await S.store.set(COL.sundays, `5x2-${mk}-B`, { ...data, updatedAt: nowIso(), updatedBy: S.user?.id || '' }); }
 export async function clear5x2Mes(mk) { await S.store.del(COL.sundays, `5x2-${mk}`); }
 export async function save5x2Cfg(cfg) { await S.store.set(COL.sundays, '5x2-cfg', { ...docParaBanco(cfg), updatedAt: nowIso(), updatedBy: S.user?.id || '' }); await log('escala_5x2_ajustes', ''); }
 export async function load5x2Outro() { return docDoBanco(await S.store.get(COL.sundays, '5x2-outro')) || { unidades: [], funcoes: [], pessoas: [], semFolga: [6], domingo3: true, meses: {} }; }
