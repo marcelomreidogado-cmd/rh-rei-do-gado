@@ -173,8 +173,49 @@ export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable
  * cuja loja nao fica pior sem ele. Prefere quem ja cobriu AQUELA loja (mesma pessoa), depois quem cobriu menos.
  * Coberturas ja lancadas (inicial) ficam. Retorna {pessoaId: {data: loja}}.
  */
-export function cobrirRei({ weeks, pessoas, unidades, folgas, cobre: inicial = {}, unavailable = () => '', aprendido = {} }) {
+/**
+ * v1.36 (Marcelo 13/12): COBERTURA FIXA de cada loja, escolhida na Equipe ("Na folga, quem cobre"):
+ *  p.naFolga = '' automatico · '-' ninguem (quem fica na loja faz as duas funcoes, ex.: Bruno folga -> Jeferson sozinho)
+ *            · id de outra pessoa (ex.: Jeferson folga -> Igor vai para o Bingen).
+ * Vale em cadeia: Vanderlei folga -> Gustavo H. vai para Correas -> a Coronel fica sem um atendente -> Jeferson vai
+ * para a Coronel -> Igor vai para o Bingen. Devolve {cobre, sozinho: Set('loja|data')} — nos dias "sozinho" ninguem
+ * e mandado para a loja e o dia nao aparece como abaixo do minimo (a pessoa que fica faz as duas funcoes).
+ */
+export function coberturaFixa({ weeks, pessoas, unidades, folgas, cobre: inicial = {}, unavailable = () => '' }) {
   const cobre = JSON.parse(JSON.stringify(inicial || {}));
+  const sozinho = new Set();
+  const porId = Object.fromEntries(pessoas.map((p) => [p.id, p]));
+  if (!pessoas.some((p) => p.naFolga)) return { cobre, sozinho };
+  for (const week of weeks) for (const d of week) {
+    const un = C.unidadesNoDia(unidades, d);
+    const abre = (u) => !!un[u] && (un[u].abre || []).includes(C.weekday(d)) && !C.fechadoEm(unidades[u], d);
+    const fora = (p) => unavailable(p.id, d) || (folgas[p.id] || []).includes(d);
+    const ondeEsta = (p) => (fora(p) ? null : (cobre[p.id] || {})[d] || p.unidade);
+    const fila = pessoas.filter((p) => fora(p) && abre(p.unidade)).concat(pessoas.filter((p) => !fora(p) && (cobre[p.id] || {})[d] && (cobre[p.id] || {})[d] !== p.unidade && abre(p.unidade)));
+    const visto = new Set();
+    while (fila.length) {
+      const a = fila.shift(); if (visto.has(a.id)) continue; visto.add(a.id);
+      const r = a.naFolga;
+      if (!r) continue;
+      if (r === '-') { sozinho.add(`${a.unidade}|${d}`); continue; }
+      const c = porId[r];
+      if (!c || fora(c) || c.unidade === a.unidade || ondeEsta(c) !== c.unidade || !abre(c.unidade)) continue; // quem cobre nao esta disponivel: fica no automatico
+      (cobre[c.id] = cobre[c.id] || {})[d] = a.unidade;
+      fila.push(c); // saiu da loja dela: a regra dela vale tambem (cadeia)
+    }
+    // "sozinho" so vale se quem ficou na loja faz as duas funcoes
+    for (const k of [...sozinho].filter((x) => x.endsWith(`|${d}`))) {
+      const u = k.split('|')[0];
+      const ficam = pessoas.filter((p) => ondeEsta(p) === u);
+      if (!ficam.some((p) => (p.funcoes || [p.funcao]).length > 1)) sozinho.delete(k);
+    }
+  }
+  return { cobre, sozinho };
+}
+
+export function cobrirRei({ weeks, pessoas, unidades, folgas, cobre: inicial = {}, unavailable = () => '', aprendido = {} }) {
+  const fixa = coberturaFixa({ weeks, pessoas, unidades, folgas, cobre: inicial, unavailable });
+  const cobre = fixa.cobre;
   const vezes = {}, afin = JSON.parse(JSON.stringify(aprendido || {})); // v1.34.6: comeca com o que foi feito no mes anterior
   const conta = (id, u) => { vezes[id] = (vezes[id] || 0) + 1; (afin[id] = afin[id] || {})[u] = (afin[id][u] || 0) + 1; };
   for (const [id, m] of Object.entries(cobre)) for (const u of Object.values(m)) conta(id, u);
@@ -184,7 +225,7 @@ export function cobrirRei({ weeks, pessoas, unidades, folgas, cobre: inicial = {
     const fora = new Set(pessoas.filter((p) => unavailable(p.id, d) || (folgas[p.id] || []).includes(d)).map((p) => p.id));
     const fixo = {}; for (const [id, m] of Object.entries(cobre)) if (m && m[d]) fixo[id] = m[d];
     const r = C.simulaDia({ pessoas, unidades: C.unidadesNoDia(unidades, d), dow: C.weekday(d), fora, cobre: fixo, vezes, pref });
-    for (const [id, u] of Object.entries(r.cobre)) if (!(cobre[id] || {})[d]) { (cobre[id] = cobre[id] || {})[d] = u; conta(id, u); }
+    for (const [id, u] of Object.entries(r.cobre)) if (!(cobre[id] || {})[d] && !fixa.sozinho.has(`${u}|${d}`)) { (cobre[id] = cobre[id] || {})[d] = u; conta(id, u); }
   }
   return cobre;
 }
