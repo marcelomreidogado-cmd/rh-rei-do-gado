@@ -224,6 +224,7 @@ function telaEscala() {
   if (!m.folgas) return `<div class="empty"><button class="btn primary" data-act="gerar">Gerar escala de ${esc(C.monthLabel(mk))}</button></div>`;
   const sozinho = modo === 'rei' ? E.coberturaFixa({ weeks, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable }).sozinho : new Set(); // v1.36
   const perdoa = new Set(sozinho);
+  const perdoaGrade = new Set(sozinho); // v1.36.2: a grade perdoa so a primeira funcao com falta na loja/dia (igual ao resumo)
   const faltas = C.faltas5x2({ weeks, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, inicio: m.inicio }).filter((x) => x.date.slice(0, 7) === mk).map((x) => { const k = `${x.unidade}|${x.date}`; if (!perdoa.has(k)) return x; perdoa.delete(k); return { ...x, falta: x.falta - 1 }; }).filter((x) => x.falta > 0); // quem fica faz as duas: perdoa 1 pessoa por loja/dia
   const dias = []; for (let d = C.monthStart(mk) > weeks[0][0] ? C.monthStart(mk) : weeks[0][0]; d <= C.monthEnd(mk); d = C.isoAddDays(d, 1)) if (d.slice(0, 7) === mk) dias.push(d);
   const avisos = modo === 'rei' ? [] : C.gerar5x2({ weeks, pessoas: m.pessoas, unidades: m.unidades, semFolga: m.semFolga, domingo3: m.domingo3, unavailable: m.unavailable }).avisos;
@@ -294,7 +295,7 @@ function telaEscala() {
       ${Object.keys(m.funcoes).filter((f) => gente.some((p) => C.funcoesP(p).includes(f))).map((f) => `<tr class="cont"><td class="nm">${esc(m.funcoes[f])} na loja</td>${diasCols.map((d) => { if (d[0] === 'S') return semCol('v'); const w = C.weekday(d); if (!aD(d)) return `<td class="fech ${w === 1 ? 'sem' : ''}"></td>`; if (m.inicio && d < m.inicio) return `<td class="pre ${w === 0 ? 'dom' : ''}"></td>`;
         const tem = C.naUnidade5x2({ pessoas: m.pessoas, unidade: u, unidades: m.unidades, funcao: f, d, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable }); const min = ((nd(d).minimos || {})[f] || [])[w] || 0;
         const vazio = tz.vazio(u, d, m);
-        const so = modo === 'rei' && sozinho.has(`${u}|${d}`) && !vazio && tem >= min - 1; // v1.36.1: quem fica faz as duas funcoes
+        const so = modo === 'rei' && tem === min - 1 && !vazio && perdoaGrade.delete(`${u}|${d}`); // v1.36.2: quem fica faz as duas funcoes — perdoa 1 pessoa por loja/dia
         const bx = (tem < min || vazio) && !so ? (modo === 'rei' ? 'abaixo' : 'baixo') : '';
         return `<td class="cc ${bx} ${w === 0 ? 'dom' : ''}" data-u="${esc(u)}" data-f="${esc(f)}" data-d="${d}" title="${tem} de ${min} no mínimo${modo === 'rei' && tem < min ? ' — abaixo do mínimo: avaliar extra ou ajuste' : ''}${vazio ? ` — ninguém no turno de ${esc(vazio.toLowerCase())}` : ''} — clique para escolher quem vem cobrir">${tem}</td>`; }).join('')}<td></td><td></td>${comp ? '<td></td>' : ''}</tr>`).join('')}
       ${(() => { // quem vem de outra loja cobrir: uma linha com o NOME de cada um e o horario nos dias que vem
