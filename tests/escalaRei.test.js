@@ -469,3 +469,10 @@ test('v1.37: terças do mês e observação de domingos', () => {
   assert.deepEqual(E.domingosDoMes('2027-01'), { domingos: 5, gruposCom2Folgas: 2 });
   assert.deepEqual(E.domingosDoMes('2027-02'), { domingos: 4, gruposCom2Folgas: 1 });
 });
+
+test('v1.37.1: domingos contados a partir do início da 5x2; primeira terça pula feriado', () => {
+  assert.equal(E.domingosDoMes('2026-12', '2026-12-14').domingos, 2);
+  const un = { abre: [0, 2, 3, 4, 5, 6], horario: {}, extras: { '2027-09-07': { tipo: 'feriado' } } };
+  assert.equal(E.primeiraTerca('2027-09', un), '2027-09-14');
+  assert.equal(E.primeiraTerca('2027-09', { ...un, extras: { '2027-09-07': { tipo: 'horario' } } }), '2027-09-07');
+});

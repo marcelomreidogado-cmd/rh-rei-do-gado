@@ -470,13 +470,13 @@ function painelPessoas(m, carga) {
     const gente = m.pessoas.filter((p) => p.unidade === u && carga[p.id]).sort((a, b) => a.nome.localeCompare(b.nome));
     const v = vem(u);
     const dc = modoHorario() === 'dia' ? diaCedoMes(m)[u] : '';
-    const escolhe = dc ? `<div class="hp-dia"><span>Dia de entrar mais cedo:</span>${E.tercasDoMes(mk).map((d) => `<button class="chip ${d === dc ? 'on' : ''}" data-act="diacedo" data-u="${esc(u)}" data-d="${d}" title="Todos da loja entram mais cedo nesta terça pelo que falta no mês; quem folga faz no próximo dia que trabalhar">Ter ${esc(C.fmtDM(d))}</button>`).join('')}</div>` : '';
+    const escolhe = dc ? `<div class="hp-dia"><span>Dia de entrar mais cedo:</span>${E.tercasDoMes(mk).map((d) => { const un = m.unidades[u]; const nao = (m.inicio && d < m.inicio) || !C.abreEm(un, d) || C.fechadoEm(un, d) || ((un.extras || {})[d] && un.extras[d].tipo !== 'horario'); return `<button class="chip ${d === dc ? 'on' : ''}" ${nao ? 'disabled' : ''} data-act="diacedo" data-u="${esc(u)}" data-d="${d}" title="Todos da loja entram mais cedo nesta terça pelo que falta no mês; quem folga faz no próximo dia que trabalhar">Ter ${esc(C.fmtDM(d))}</button>`; }).join('')}</div>` : '';
     return `<h4 class="hp-loja">${esc(un.nome)}</h4>${escolhe}<div class="table-wrap"><table class="grid hp"><thead><tr><th data-col="nome">Pessoa</th><th>Ter a Sex<small>entrada às saída</small></th><th>Sábado<small>entrada às saída</small></th><th>Domingo<small>entrada às saída</small></th><th>Dia diferente / outra loja</th><th class="num">Domingos</th><th class="num">Mês</th></tr></thead>
       <tbody>${gente.map((p) => linha(p, u)).join('')}${v ? `<tr class="hp-sub"><td colspan="7">Vem cobrir de outra loja</td></tr>${v}` : ''}</tbody></table></div>`;
   };
   const md = modoHorario();
-  const dm = E.domingosDoMes(mk);
-  const obs = `<p class="hp-obs-mes ${dm.domingos >= 5 ? 'warn' : ''}"><b>${dm.domingos} domingos no mês.</b> ${dm.gruposCom2Folgas === 2 ? 'Com a folga de domingo a cada 3 semanas, 2 dos 3 grupos folgam 2 domingos (ficam com horas a mais) e 1 grupo trabalha 4 domingos (fica devendo mais — entra mais cedo).' : dm.gruposCom2Folgas === 1 ? '1 dos 3 grupos folga 2 domingos (fica com horas a mais); os outros trabalham 3 domingos.' : ''}</p>`;
+  const dm = E.domingosDoMes(mk, m.inicio);
+  const obs = `<p class="hp-obs-mes ${dm.domingos >= 5 ? 'warn' : ''}"><b>${dm.domingos} domingos no mês${m.inicio && m.inicio.slice(0, 7) === mk ? ' na escala 5x2' : ''}.</b> ${dm.gruposCom2Folgas === 2 ? 'Com a folga de domingo a cada 3 semanas, 2 dos 3 grupos folgam 2 domingos (ficam com horas a mais) e 1 grupo trabalha 4 domingos (fica devendo mais — entra mais cedo).' : dm.gruposCom2Folgas === 1 ? '1 dos 3 grupos folga 2 domingos (fica com horas a mais); os outros trabalham 3 domingos.' : ''}</p>`;
   const txt = md === 'loja' ? 'mesma entrada para todos da loja no mês' : md === 'dia' ? 'horário da loja todo dia; o que falta sai num dia só' : 'mesmo horário o mês inteiro';
   return `<section class="hs-card hp-card"><div class="hs-top"><h3>Horário de cada um</h3><span>${txt}</span><span class="spacer"></span>
     <div class="seg sm"><button class="${md === 'pessoa' ? 'on' : ''}" data-act="hloja" data-v="pessoa" title="Cada pessoa com a entrada que fecha as horas dela no mês">Por pessoa</button><button class="${md === 'loja' ? 'on' : ''}" data-act="hloja" data-v="loja" title="Uma entrada só para todos da loja no mês; o saldo de cada um aparece na coluna Mês">Igual para todos da loja</button><button class="${md === 'dia' ? 'on' : ''}" data-act="hloja" data-v="dia" title="Todo mundo no horário da loja; numa terça do mês cada um entra mais cedo pelo que falta (quem folga, no próximo dia que trabalhar)">Um dia no mês</button></div></div>${obs}${lojas.map(bloco).join('')}</section>`;
@@ -840,7 +840,7 @@ function wire() {
       else if (act === 'aplicasug') { const sg = sugCache[+b.dataset.i]; const o = sg?.opcoes[+(b.dataset.o || 0)]; if (o?.aplica) { await salvar(o.aplica.folgas, o.aplica.cobre); toast('Sugestão aplicada.'); draw(); } }
       else if (act === 'maissug') abrirSugestoes(+b.dataset.i);
       else if (act === 'refazer' && versao === 'B') { toast('Para alterar a equipe, volte para a versão A (oficial).', 'err'); }
-      else if (act === 'refazer') { if (await confirmBox('Voltar para a confirmação da equipe? A escala deste mês será refeita.', { okLabel: 'Alterar equipe' })) { const extras = extrasMes(); await D.save5x2Mes(mk, { extras, confirmado: false }); st.extrasSalvos = extras; st.mes = null; draw(); } } // v1.34.9: alterar equipe NAO apaga os feriados do mes
+      else if (act === 'refazer') { if (await confirmBox('Voltar para a confirmação da equipe? A escala deste mês será refeita.', { okLabel: 'Alterar equipe' })) { const extras = extrasMes(); const hs = D.horarioDoMes(st.mes || st.horarioSalvo); await D.save5x2Mes(mk, { extras, confirmado: false, ...hs }); st.extrasSalvos = extras; st.horarioSalvo = hs; st.mes = null; draw(); } } // v1.34.9: alterar equipe NAO apaga os feriados do mes
       else if (act === 'ajustes') (modo === 'outro' ? abrirCadastro() : abrirAjustes());
       else if (act === 'extra') abrirExtra();
       else if (act === 'equipe') abrirEquipe();
@@ -869,7 +869,7 @@ async function gerar(ids = null) {
     let equipe = ids || st.mes?.equipe || [];
     if (!ids && lerEquipeTela) { const r = lerEquipeTela(); if (!r.lista.length) return toast('Inclua pelo menos uma pessoa.', 'err'); equipe = await salvaEquipe(r.lista, r.marcados); }
     if (!equipe.length) return toast('Marque pelo menos uma pessoa.', 'err');
-    st.mes = { equipe, confirmado: true, folgas: {}, turnos: {}, extras: extrasMes(), horarioLoja: !!st.mes?.horarioLoja, horarioModo: st.mes?.horarioModo || null, diaCedo: st.mes?.diaCedo || {}, horasDia: st.mes?.horasDia || {} };
+    st.mes = { equipe, confirmado: true, folgas: {}, turnos: {}, extras: extrasMes(), ...D.horarioDoMes(st.mes || st.horarioSalvo || {}) }; // v1.37.1: mantem modo, terca e horarios a mao
   }
   const m = modelo();
   if (modo === 'rei') { // v1.26: regras de 24/11 (folga fixa / solta, mesma pessoa cobre, compensatoria)

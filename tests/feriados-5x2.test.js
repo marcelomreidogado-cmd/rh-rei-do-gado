@@ -26,3 +26,16 @@ test('a tela não usa mais o apagar do mês no "alterar equipe"', () => {
   assert.ok(!/act === 'refazer'[^\n]*clear5x2Mes/.test(src));
   assert.match(src, /extras: extrasMes\(\),/); // ao confirmar a equipe, os feriados guardados voltam
 });
+
+test('v1.37.1: "alterar equipe" guarda o modo do horário, a terça de cada loja e os horários feitos à mão', async () => {
+  const hs = { horarioModo: 'dia', horarioLoja: false, diaCedo: { coronel: '2027-01-19' }, horasDia: { a: { '2027-01-06': ['10:00', '16:00'] } } };
+  await D.save5x2Mes('2027-01', { equipe: ['a'], confirmado: true, folgas: {}, extras: [], ...hs });
+  const st0 = await D.load5x2('2027-01');
+  await D.save5x2Mes('2027-01', { extras: [], confirmado: false, ...D.horarioDoMes(st0.mes) });
+  const st = await D.load5x2('2027-01');
+  assert.equal(st.mes, null);
+  assert.deepEqual(st.horarioSalvo, hs);
+  const src = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
+  assert.match(src, /act === 'refazer'[^\n]*horarioDoMes/);
+  assert.match(src, /\.\.\.D\.horarioDoMes\(st\.mes \|\| st\.horarioSalvo/);
+});

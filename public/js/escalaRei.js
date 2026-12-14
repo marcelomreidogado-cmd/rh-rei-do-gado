@@ -404,7 +404,7 @@ export function primeiraTerca(mk, un, inicio = '') {
     const iso = `${mk}-${String(d).padStart(2, '0')}`;
     if (C.weekday(iso) !== 2) continue;
     if (!primeira) primeira = iso;
-    if ((inicio && iso < inicio) || !un || !(un.abre || []).includes(2) || C.fechadoEm(un, iso) || (un.extras || {})[iso]) continue;
+    if ((inicio && iso < inicio) || !un || !(un.abre || []).includes(2) || C.fechadoEm(un, iso) || ((un.extras || {})[iso] && un.extras[iso].tipo !== 'horario')) continue;
     return iso;
   }
   return primeira;
@@ -418,9 +418,9 @@ export function tercasDoMes(mk) {
 }
 
 /** v1.37: domingos do mes no calendario e quantos cada grupo folga (ciclo de 3 semanas) — observacao da escala. */
-export function domingosDoMes(mk) {
+export function domingosDoMes(mk, inicio = '') {
   const [y, mo] = mk.split('-').map(Number); const fim = new Date(Date.UTC(y, mo, 0)).getUTCDate();
-  let n = 0; for (let d = 1; d <= fim; d++) if (C.weekday(`${mk}-${String(d).padStart(2, '0')}`) === 0) n++;
+  let n = 0; for (let d = 1; d <= fim; d++) { const iso = `${mk}-${String(d).padStart(2, '0')}`; if (C.weekday(iso) === 0 && !(inicio && iso < inicio)) n++; }
   return { domingos: n, gruposCom2Folgas: n >= 5 ? 2 : n === 4 ? 1 : 0 };
 }
 
