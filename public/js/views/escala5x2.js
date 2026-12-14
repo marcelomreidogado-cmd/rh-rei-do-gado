@@ -938,8 +938,10 @@ async function marcaSemAuto(pid, d, bloquear) {
   st.mes = { ...st.mes, semAuto: [...s] };
 }
 
-async function salvar(folgas, cobre, manter = []) {
-  if (modo === 'rei') cobre = semAutoFerias(cobre, manter);
+async function salvar(folgas, cobre, manter = null) {
+  // v1.38: so nas edicoes de UM dia (abrirDia/abrirCobrir passam 'manter') tira a cobertura de ferias calculada na tela;
+  // gerar, refazer e sugestoes gravam o que calcularam inteiro (a cobertura de ferias de la foi feita com as folgas certas)
+  if (modo === 'rei' && manter) cobre = semAutoFerias(cobre, manter);
   if (modo === 'rei') { st.mes.folgas = folgas; st.mes.cobre = cobre; await salvaMes(st.mes); if (versao === 'B') st.mesB = st.mes; else st.mesA = st.mes; }
   else { st.outro.meses = { ...(st.outro.meses || {}), [mk]: { ...(st.outro.meses?.[mk] || {}), folgas, cobre } }; await D.save5x2Outro(st.outro); }
 }
