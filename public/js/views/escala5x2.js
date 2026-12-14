@@ -915,7 +915,7 @@ async function gerar(ids = null) {
     // Escala de domingo antiga nao manda mais neste mes
     const ant5x2 = st.vizinhos?.ant && st.vizinhos.ant.folgas ? st.vizinhos.ant : null;
     const gruposAntes = ant5x2
-      ? { ...E.gruposDaFolga5x2(ant5x2.folgas) }
+      ? { ...gruposViz(), ...E.gruposDaFolga5x2(ant5x2.folgas) } // sem domingo de folga no mes anterior: fica o grupo do plano (Igor/Jeferson -> 17/01)
       : { ...E.gruposDaEscalaDomingo({ escalas: escDom, pessoas: m.pessoas, unavailable: m.unavailable }), ...gruposViz() };
     const domingosFixos = ant5x2 ? {} : E.domingosDecididos({ escalas: escDom, pessoas: m.pessoas, inicio: m.inicio });
     const aprendido = E.aprendizadoCobertura(st.vizinhos?.ant?.cobre); // coberturas do mes anterior, com os ajustes a mao

@@ -573,3 +573,12 @@ test('v1.38.2: grupo do domingo continua da 5x2 do mês anterior (3 semanas depo
   assert.equal(prox('bruno', '2027-01-10'), '2027-01-24');
   assert.equal(prox('paulo', '2026-12-27'), '2027-01-10');
 });
+
+test('v1.38.2: quem não folgou domingo no mês anterior mantém o grupo do plano', () => {
+  const plano = { igor: 2, bruno: 0 };
+  const g = { ...plano, ...E.gruposDaFolga5x2({ bruno: ['2027-01-03'], igor: ['2026-12-22'] }) };
+  assert.equal(g.igor, 2);
+  assert.notEqual(g.bruno, undefined);
+  const src = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
+  assert.match(src, /\{ \.\.\.gruposViz\(\), \.\.\.E\.gruposDaFolga5x2\(ant5x2\.folgas\) \}/);
+});
