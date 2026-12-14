@@ -213,10 +213,16 @@ function abrirEquipe() {
   const marcados = new Set(st.mes?.equipe || []);
   let ler = null;
   openModal({
-    title: `Equipe da escala — ${C.monthLabel(mk)}`, wide: true, body: '<div id="eqmodal"></div><p class="muted small">Salvar refaz a escala do mês com essa equipe.</p>',
+    title: `Equipe da escala — ${C.monthLabel(mk)}`, wide: true, body: '<div id="eqmodal"></div><p class="muted small">"Salvar sem refazer" guarda quem cobre, férias de verdade e os outros dados sem mexer na escala. "Gerar de novo" refaz o mês (para incluir ou tirar alguém).</p>',
     onMount: (m) => { ler = editorEquipe(m.$('#eqmodal'), lista, marcados); },
-    actions: [{ label: 'Cancelar' }, { label: 'Salvar e gerar de novo', kind: 'primary', onClick: async () => {
+    actions: [{ label: 'Cancelar' }, { label: 'Salvar sem refazer a escala', onClick: async () => {
+      // v1.38.1 (14/12): mudar quem cobre, ferias de verdade, nome, preferencia... SEM apagar os ajustes a mao do mes
+      const r = ler(); const antes = new Set(st.mes?.equipe || []);
+      if (st.mes && (r.marcados.size !== antes.size || [...r.marcados].some((id) => !antes.has(id)))) { toast('Para incluir ou tirar alguém do mês, use "Salvar e gerar de novo".', 'err'); return false; }
+      await salvaEquipe(r.lista, r.marcados); draw(); toast('Equipe salva. A escala do mês não foi refeita.');
+    } }, { label: 'Salvar e gerar de novo', kind: 'primary', onClick: async () => {
       const r = ler(); if (!r.marcados.size) { toast('Marque pelo menos uma pessoa.', 'err'); return false; }
+      if (st.mes?.folgas && !(await confirmBox('Gerar de novo refaz a escala do mês e apaga os ajustes feitos à mão. Continuar?', { okLabel: 'Gerar de novo' }))) return false;
       const ids = await salvaEquipe(r.lista, r.marcados);
       st.mes = { ...(st.mes || {}), equipe: ids }; await gerar(ids);
     } }],
