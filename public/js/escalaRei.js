@@ -383,6 +383,7 @@ export function horarioUnicoDias({ horario = {}, abre = [], almoco = 60, jornada
 export function horarioUnico(args) {
   // v1.35 (Marcelo 10/12): "igual para todos da loja" — uma entrada so por loja no mes (media do que cada um precisa,
   // de 5 em 5 min), sem dia diferente e sem passar diferenca para o mes seguinte: o saldo de cada um aparece na coluna Mes.
+  if (args.diaCedo) return horarioUnicoPessoa({ ...args, igualLoja: false }); // v1.37: "um dia no mes"
   if (!args.igualLoja) return horarioUnicoPessoa(args);
   const r0 = horarioUnicoPessoa(args), fixaDe = {};
   const lojas = [...new Set(args.pessoas.map((p) => p.unidade))];
@@ -395,7 +396,35 @@ export function horarioUnico(args) {
   return horarioUnicoPessoa({ ...args, fixaDe });
 }
 
-function horarioUnicoPessoa({ weeks, mk, pessoas, unidades, folgas, cobre = {}, unavailable = () => '', almoco = 60, jornada = 0, inicio = '', horasDia = {}, fixaDe = null }) {
+/** v1.37: primeira terca do mes em que a loja abre normalmente (sem feriado/dia especial), a partir do inicio da 5x2. */
+export function primeiraTerca(mk, un, inicio = '') {
+  const [y, mo] = mk.split('-').map(Number); const fim = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  let primeira = '';
+  for (let d = 1; d <= fim; d++) {
+    const iso = `${mk}-${String(d).padStart(2, '0')}`;
+    if (C.weekday(iso) !== 2) continue;
+    if (!primeira) primeira = iso;
+    if ((inicio && iso < inicio) || !un || !(un.abre || []).includes(2) || C.fechadoEm(un, iso) || (un.extras || {})[iso]) continue;
+    return iso;
+  }
+  return primeira;
+}
+
+/** v1.37: tercas do mes (para escolher o dia de entrar mais cedo). */
+export function tercasDoMes(mk) {
+  const [y, mo] = mk.split('-').map(Number); const fim = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  const out = []; for (let d = 1; d <= fim; d++) { const iso = `${mk}-${String(d).padStart(2, '0')}`; if (C.weekday(iso) === 2) out.push(iso); }
+  return out;
+}
+
+/** v1.37: domingos do mes no calendario e quantos cada grupo folga (ciclo de 3 semanas) — observacao da escala. */
+export function domingosDoMes(mk) {
+  const [y, mo] = mk.split('-').map(Number); const fim = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  let n = 0; for (let d = 1; d <= fim; d++) if (C.weekday(`${mk}-${String(d).padStart(2, '0')}`) === 0) n++;
+  return { domingos: n, gruposCom2Folgas: n >= 5 ? 2 : n === 4 ? 1 : 0 };
+}
+
+function horarioUnicoPessoa({ weeks, mk, pessoas, unidades, folgas, cobre = {}, unavailable = () => '', almoco = 60, jornada = 0, inicio = '', horasDia = {}, fixaDe = null, diaCedo = null }) {
   const noMes = (d) => d.slice(0, 7) === mk;
   const out = {};
   for (const p of pessoas) {
@@ -422,10 +451,25 @@ function horarioUnicoPessoa({ weeks, mk, pessoas, unidades, folgas, cobre = {}, 
     const alvo = Math.round(C.metaSemanal(C.monthStart(mk), jornada) * 60 / 5) * lista.filter((t) => noMes(t.d) && !t.especial).length;
     const base = lista.filter((t) => noMes(t.d) && !t.especial).reduce((s, t) => s + trabU(t.a, t.b, almoco), 0);
     const diasMes = lista.filter((t) => noMes(t.d) && util(t));
-    const { fixa, extras } = fixaDe && fixaDe[p.id] != null ? { fixa: fixaDe[p.id], extras: [] } : entradaDoMes(alvo - base, diasMes.length);
-    // o dia diferente: primeira terca (ou primeiro dia util) de uma semana com domingo
-    const ordem = [...diasMes].sort((x, y) => (y.comDom - x.comDom) || (C.weekday(x.d) - C.weekday(y.d)) || x.d.localeCompare(y.d));
-    const extraDe = new Map(ordem.slice(0, extras.length).map((t, i) => [t.d, extras[i]]));
+    let fixa, extras, extraDe;
+    if (diaCedo) {
+      // v1.37 (Marcelo 14/12): "um dia no mes" — todo mundo entra no horario da loja e o que falta no mes sai num dia so
+      // (a terca escolhida para a loja); quem folga nesse dia faz no proximo dia que trabalhar. No maximo 2h por dia;
+      // o que passar vai para o proximo dia trabalhado. Quem tem sobra no mes nao entra mais cedo.
+      fixa = 0;
+      const dia = diaCedo[p.unidade] || primeiraTerca(mk, unidades[p.unidade], inicio);
+      const falta = Math.max(0, Math.ceil((alvo - base) / 5) * 5);
+      const ord = [...diasMes].sort((x, y) => x.d.localeCompare(y.d));
+      const fila = [...ord.filter((t) => t.d >= dia), ...ord.filter((t) => t.d < dia).reverse()];
+      extraDe = new Map(); let r = falta;
+      for (const t of fila) { if (r <= 0) break; const q = Math.min(MAX_CEDO, r); extraDe.set(t.d, q); r -= q; }
+      extras = [...extraDe.values()];
+    } else {
+      ({ fixa, extras } = fixaDe && fixaDe[p.id] != null ? { fixa: fixaDe[p.id], extras: [] } : entradaDoMes(alvo - base, diasMes.length));
+      // o dia diferente: primeira terca (ou primeiro dia util) de uma semana com domingo
+      const ordem = [...diasMes].sort((x, y) => (y.comDom - x.comDom) || (C.weekday(x.d) - C.weekday(y.d)) || x.d.localeCompare(y.d));
+      extraDe = new Map(ordem.slice(0, extras.length).map((t, i) => [t.d, extras[i]]));
+    }
     const dias = {};
     for (const t of lista) {
       if (util(t)) t.a -= fixa + (extraDe.get(t.d) || 0);

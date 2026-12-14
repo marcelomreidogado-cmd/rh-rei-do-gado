@@ -443,3 +443,29 @@ test('v1.36: cobertura fixa da Equipe, em cadeia, e dias em que quem fica faz as
   // sem regras na equipe: nada muda (cobertura automática de antes)
   assert.deepEqual(E.coberturaFixa({ weeks: wk, pessoas: equipe(), unidades, folgas: so('ana') }).cobre, {});
 });
+
+test('v1.37: "um dia no mês" — todo mundo no horário da loja e o que falta sai na terça escolhida (quem folga, no próximo dia)', () => {
+  const ps = equipe();
+  const r = E.gerarRei({ weeks, pessoas: ps, unidades, unavailable: ferias });
+  const base = { weeks, mk, pessoas: ps, unidades, folgas: r.folgas, cobre: r.cobre, unavailable: ferias, almoco: 60 };
+  const dia = {}; for (const u of Object.keys(unidades)) dia[u] = E.primeiraTerca(mk, unidades[u]);
+  const c = E.horarioUnico({ ...base, diaCedo: dia });
+  for (const p of ps) {
+    const x = c[p.id]; if (!x.n) continue;
+    assert.equal(x.fixa, 0, `${p.id} sem entrada fixa`);
+    const dif = Object.entries(x.dias).filter(([, t]) => t.diferente && !t.manual).map(([d]) => d);
+    for (const d of dif) { assert.ok(d >= dia[p.unidade] || !Object.keys(x.dias).some((y) => y >= dia[p.unidade] && [2, 3, 4, 5].includes(C.weekday(y))), `${p.id} ${d} antes da terça`); }
+    for (const e of x.extras) assert.ok(e > 0 && e <= 120 && e % 5 === 0, `${p.id} ${e}`);
+    if (x.mes.alvo > x.mes.min + 0) assert.fail(`${p.id} ficou devendo ${x.mes.alvo - x.mes.min}`);
+    // quem trabalha na terça escolhida e deve horas entra mais cedo nela
+    if (x.extras.length && x.dias[dia[p.unidade]] && [2, 3, 4, 5].includes(C.weekday(dia[p.unidade]))) assert.ok(dif[0] === dia[p.unidade] || x.dias[dia[p.unidade]].manual, `${p.id} na terça`);
+    // dias normais de terça a sexta: no horário da loja
+    for (const [d, t] of Object.entries(x.dias)) if (d.slice(0, 7) === mk && [2, 3, 4, 5].includes(C.weekday(d)) && !t.diferente && !(r.cobre[p.id] || {})[d]) assert.equal(t.ini, unidades[p.unidade].horario[C.weekday(d)][0], `${p.id} ${d}`);
+  }
+});
+
+test('v1.37: terças do mês e observação de domingos', () => {
+  assert.deepEqual(E.tercasDoMes('2027-01'), ['2027-01-05', '2027-01-12', '2027-01-19', '2027-01-26']);
+  assert.deepEqual(E.domingosDoMes('2027-01'), { domingos: 5, gruposCom2Folgas: 2 });
+  assert.deepEqual(E.domingosDoMes('2027-02'), { domingos: 4, gruposCom2Folgas: 1 });
+});

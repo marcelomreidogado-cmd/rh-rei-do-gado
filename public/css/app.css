@@ -287,6 +287,9 @@ table.grid.hp td.hp-ent{font-size:var(--fs-m)}
 table.grid.hp td small.bad{color:var(--red)}
 h4.hp-loja{margin:14px 0 6px;font-size:var(--fs-m);color:var(--ink);border-left:4px solid var(--red);padding-left:8px}
 h4.hp-loja:first-of-type{margin-top:4px}
+/* v1.37: um dia no mes — escolha da terca e observacao dos domingos */
+.hp-dia{display:flex;gap:6px;align-items:center;overflow-x:auto;margin:0 0 6px;font-size:var(--fs-s)}.hp-dia>span{white-space:nowrap;color:var(--muted)}.hp-dia .chip{white-space:nowrap}.hp-dia .chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.hp-obs-mes{margin:4px 0 8px;font-size:var(--fs-s);color:var(--muted)}.hp-obs-mes.warn{color:var(--ink);background:var(--aviso-claro);border-left:3px solid var(--aviso);padding:4px 8px;border-radius:var(--r-s)}
 table.grid.hp td.hp-obs{white-space:normal;min-width:180px}table.grid.hp td.hp-obs .badge,table.grid.hp tr.hp-vem .badge{margin:1px 4px 1px 0}
 table.grid.hp tr.hp-sub td{background:var(--info-claro);color:var(--blue);font-weight:650;font-size:var(--fs-s);padding:5px 8px}
 table.grid.hp tr.hp-vem td{white-space:normal}table.grid.hp tr.hp-vem td.c-nome{color:var(--blue)}
