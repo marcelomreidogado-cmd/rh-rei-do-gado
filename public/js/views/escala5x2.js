@@ -57,7 +57,7 @@ function modelo() {
   }
   const cfg = st.cfg;
   const equipe = new Set(st.mes?.equipe || []);
-  const hor = horarioRei(cfg);
+  const hor = horarioRei(cfg, mk); // v1.37.2: horario que vale no mes
   const unidades = Object.fromEntries(C.STORES.map((s) => [s.id, { nome: s.nome, ...cfg.lojas[s.id], horario: hor, extras: extrasDe(s.id) }]));
   const lista = equipeLista().filter((p) => equipe.has(p.id) && unidades[p.unidade] && !foraDoMes(p));
   const pessoas = lista.map((p) => ({ id: p.id, nome: p.nome, unidade: p.unidade, funcao: p.funcao === C.HIBRIDO ? 'atendimento' : p.funcao, funcoes: p.funcao === C.HIBRIDO ? ['atendimento', 'manipulacao'] : [p.funcao], podeCobrir: p.podeCobrir !== false, folgaFixa: p.folgaFixa ?? null, prefereLoja: p.prefereLoja || null, naFolga: p.naFolga || '', empId: p.empId || null, extra: !!p.extra }));
@@ -102,7 +102,9 @@ function equipeLista() {
 const foraDoMes = (p) => { if (!p.empId) return false; const e = S.employees.find((x) => x.id === p.empId); return !!e && !C.activeInMonth(e, mk); };
 
 /** Horario de funcionamento do Rei do Gado: o mesmo para todas as lojas (antes era por loja: usa o primeiro preenchido). */
-const horarioRei = (cfg) => (cfg.horario && Object.keys(cfg.horario).length ? cfg.horario : (Object.values(cfg.lojas || {}).find((l) => l.horario && Object.keys(l.horario).length) || {}).horario || {});
+const horarioBase = (cfg) => (cfg.horario && Object.keys(cfg.horario).length ? cfg.horario : (Object.values(cfg.lojas || {}).find((l) => l.horario && Object.keys(l.horario).length) || {}).horario || {});
+/** v1.37.2 (Marcelo 14/12): horario das lojas pode mudar a partir de um mes (cfg.horarios = {'AAAA-MM': horario}); meses antes ficam com o anterior. */
+const horarioRei = (cfg, mes = '') => E.horarioVigente(cfg.horarios, mes, horarioBase(cfg));
 /** Inicio da escala 5x2 (v1.29, ex.: 2026-12-16): antes dele a aba nao planeja nada (6x1 antigo). So no Rei do Gado. */
 const inicio5x2 = () => (modo === 'rei' ? st.cfg?.inicio5x2 || '' : '');
 /** Semanas do mes que entram na 5x2 (sem as que terminam antes do inicio). */
@@ -1006,12 +1008,14 @@ function abrirAjustes() {
     body: `${C.STORES.map((s) => `<div class="x5-aj"><h3>${esc(s.nome)}</h3><p class="muted small">Dias que abre</p>${chipsDias('abre-' + s.id, c.lojas[s.id].abre)}<p class="muted small">Mínimo de pessoas por dia</p>${tabelaMin(s.id, FUN_REI, c.lojas[s.id].minimos, c.lojas[s.id].abre)}</div>`).join('')}
       <div class="x5-aj"><h3>Folgas</h3><p class="muted small">Dias em que ninguém folga</p>${chipsDias('semfolga', c.semFolga || [6])}
       <label class="inline"><input type="checkbox" id="dom3" ${c.domingo3 !== false ? 'checked' : ''}> Folga no domingo a cada 3 semanas</label></div>
-      <div class="x5-aj"><h3>Horário de funcionamento (todas as lojas)</h3>${tabelaHorario('todas', horarioRei(c), ORDEM_DIAS)}<p class="muted small">Feriado ou loja abrindo numa segunda: botão “Feriado / dia especial” na escala do mês.</p></div>
+      <div class="x5-aj"><h3>Horário de funcionamento (todas as lojas)</h3>${tabelaHorario('todas', horarioRei(c, mk), ORDEM_DIAS)}<label class="inline">Vale a partir de <input class="in" type="month" id="hor_desde" value="${esc(mk)}"></label><p class="muted small">Os meses antes continuam com o horário que já tinham. Feriado ou loja abrindo numa segunda: botão “Feriado / dia especial” na escala do mês.</p></div>
       <div class="x5-aj"><h3>Início da escala 5x2</h3><label class="inline">Começa em <input class="in" type="date" id="ini5x2" value="${esc(c.inicio5x2 || '')}"></label></div>
       <div class="x5-aj"><h3>Carga horária</h3>${campoIntervalo(c)}</div>`,
     actions: [{ label: 'Cancelar' }, { label: 'Salvar', kind: 'primary', onClick: async (m) => {
       const lojas = {}; for (const s of C.STORES) lojas[s.id] = { abre: lerDias(m, 'abre-' + s.id), minimos: lerMin(m, s.id, FUN_REI) };
-      st.cfg = { ...c, lojas, horario: lerHorario(m, 'todas'), semFolga: lerDias(m, 'semfolga'), domingo3: m.$('#dom3').checked, inicio5x2: m.$('#ini5x2').value || '', ...lerCarga(m) };
+      const hN = lerHorario(m, 'todas'), desde = m.$('#hor_desde').value || mk;
+      const horarios = JSON.stringify(hN) === JSON.stringify(horarioRei(c, desde)) ? (c.horarios || {}) : { ...(c.horarios || {}), [desde]: hN }; // so grava se mudou
+      st.cfg = { ...c, lojas, horarios, semFolga: lerDias(m, 'semfolga'), domingo3: m.$('#dom3').checked, inicio5x2: m.$('#ini5x2').value || '', ...lerCarga(m) };
       await D.save5x2Cfg(st.cfg);
       draw(); // v1.35: salvar os Ajustes nao refaz mais a escala (apagava os ajustes a mao) — use "gerar de novo" se quiser
       toast(st.mes ? 'Ajustes salvos. A escala não foi refeita — use "gerar de novo" se quiser refazer.' : 'Ajustes salvos.');

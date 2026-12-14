@@ -476,3 +476,28 @@ test('v1.37.1: domingos contados a partir do início da 5x2; primeira terça pul
   assert.equal(E.primeiraTerca('2027-09', un), '2027-09-14');
   assert.equal(E.primeiraTerca('2027-09', { ...un, extras: { '2027-09-07': { tipo: 'horario' } } }), '2027-09-07');
 });
+
+test('v1.37.2: horário das lojas a partir de um mês (dezembro fica com o antigo)', () => {
+  const base = { 2: ['09:30', '19:00'], 6: ['09:00', '19:30'] }, novo = { 2: ['09:00', '19:00'], 6: ['09:00', '19:00'] };
+  assert.deepEqual(E.horarioVigente({ '2027-01': novo }, '2026-12', base), base);
+  assert.deepEqual(E.horarioVigente({ '2027-01': novo }, '2027-01', base), novo);
+  assert.deepEqual(E.horarioVigente({ '2027-01': novo }, '2027-05', base), novo);
+  assert.deepEqual(E.horarioVigente({}, '2027-05', base), base);
+});
+
+test('v1.37.2: "um dia no mês" acima de 1h vai em duas terças (a escolhida e a seguinte)', () => {
+  const ps = equipe();
+  const r = E.gerarRei({ weeks, pessoas: ps, unidades, unavailable: ferias });
+  const ts = E.tercasDoMes(mk);
+  const dia = {}; for (const u of Object.keys(unidades)) dia[u] = ts[0];
+  // força falta grande: horario da loja curto
+  const curto = Object.fromEntries(Object.entries(unidades).map(([u, x]) => [u, { ...x, horario: { ...x.horario, 2: ['10:00', '19:00'], 3: ['10:00', '19:00'], 4: ['10:00', '19:00'], 5: ['10:00', '19:00'] } }]));
+  const c = E.horarioUnico({ weeks, mk, pessoas: ps, unidades: curto, folgas: r.folgas, cobre: r.cobre, unavailable: ferias, almoco: 60, diaCedo: dia });
+  let viu = false;
+  for (const p of ps) {
+    const x = c[p.id]; const tot = x.extras.reduce((a, b) => a + b, 0);
+    if (tot > 60) { viu = true; assert.ok(x.extras.length >= 2, `${p.id} dividiu`); const dias = Object.entries(x.dias).filter(([, t]) => t.diferente && !t.manual).map(([d]) => d).sort(); assert.ok(dias.some((d) => d >= ts[1]), `${p.id} segunda parte na terça seguinte ou depois: ${dias}`); }
+    for (const e of x.extras) assert.ok(e <= 120);
+  }
+  assert.ok(viu, 'cenário com mais de 1h');
+});

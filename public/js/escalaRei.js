@@ -351,7 +351,7 @@ const UNICO_UTEIS = [2, 3, 4, 5];
 const hmU = (t) => { const m = /^(\d{1,2}):?(\d{2})?$/.exec(String(t || '').trim()); return m ? +m[1] * 60 + +(m[2] || 0) : null; };
 const hhmmU = (x) => `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`;
 const trabU = (a, b, almoco) => { const d = b - a; return d > 360 ? d - almoco : d > 240 ? d - 15 : d; };
-const MAX_CEDO = 120, SOBRA_OK = 15, EXTRA_DIA = 30;
+const MAX_CEDO = 120, SOBRA_OK = 15, EXTRA_DIA = 30, DIVIDE_ACIMA = 60; // v1.37.2: "um dia no mes" acima de 1h vai em 2 tercas
 
 /** Entrada fixa do mes: {fixa, extras:[min a mais em cada dia diferente]} para pagar `falta` minutos em `n` dias. */
 export function entradaDoMes(falta, n) {
@@ -410,6 +410,12 @@ export function primeiraTerca(mk, un, inicio = '') {
   return primeira;
 }
 
+/** v1.37.2: horario das lojas que vale no mes — o de maior 'AAAA-MM' <= mes; sem nenhum, o horario base. */
+export function horarioVigente(horarios = {}, mes = '', base = {}) {
+  const ks = Object.keys(horarios || {}).filter((k) => !mes || k <= mes).sort();
+  return ks.length ? horarios[ks[ks.length - 1]] : base;
+}
+
 /** v1.37: tercas do mes (para escolher o dia de entrar mais cedo). */
 export function tercasDoMes(mk) {
   const [y, mo] = mk.split('-').map(Number); const fim = new Date(Date.UTC(y, mo, 0)).getUTCDate();
@@ -460,9 +466,17 @@ function horarioUnicoPessoa({ weeks, mk, pessoas, unidades, folgas, cobre = {}, 
       const dia = diaCedo[p.unidade] || primeiraTerca(mk, unidades[p.unidade], inicio);
       const falta = Math.max(0, Math.ceil((alvo - base) / 5) * 5);
       const ord = [...diasMes].sort((x, y) => x.d.localeCompare(y.d));
-      const fila = [...ord.filter((t) => t.d >= dia), ...ord.filter((t) => t.d < dia).reverse()];
-      extraDe = new Map(); let r = falta;
-      for (const t of fila) { if (r <= 0) break; const q = Math.min(MAX_CEDO, r); extraDe.set(t.d, q); r -= q; }
+      // v1.37.2 (Marcelo 14/12): passou de 1h, divide em DUAS tercas (a escolhida e a seguinte; se for a ultima, a anterior)
+      const ts = tercasDoMes(mk), i = ts.indexOf(dia), dia2 = ts[i + 1] || ts[i - 1];
+      const partes = falta > DIVIDE_ACIMA && dia2 ? [[dia, Math.ceil(falta / 2 / 5) * 5], [dia2, falta - Math.ceil(falta / 2 / 5) * 5]] : [[dia, falta]];
+      extraDe = new Map(); let sobra = 0;
+      for (const [alvoDia, q0] of partes) {
+        let r = q0;
+        const fila = [...ord.filter((t) => t.d >= alvoDia), ...ord.filter((t) => t.d < alvoDia).reverse()];
+        for (const t of fila) { if (r <= 0) break; if (extraDe.has(t.d)) continue; const q = Math.min(MAX_CEDO, r); extraDe.set(t.d, q); r -= q; }
+        sobra += r;
+      }
+      for (const t of ord) { if (sobra <= 0) break; const ja = extraDe.get(t.d) || 0; const q = Math.min(MAX_CEDO - ja, sobra); if (q > 0) { extraDe.set(t.d, ja + q); sobra -= q; } }
       extras = [...extraDe.values()];
     } else {
       ({ fixa, extras } = fixaDe && fixaDe[p.id] != null ? { fixa: fixaDe[p.id], extras: [] } : entradaDoMes(alvo - base, diasMes.length));
