@@ -443,3 +443,61 @@ test('v1.36: cobertura fixa da Equipe, em cadeia, e dias em que quem fica faz as
   // sem regras na equipe: nada muda (cobertura automática de antes)
   assert.deepEqual(E.coberturaFixa({ weeks: wk, pessoas: equipe(), unidades, folgas: so('ana') }).cobre, {});
 });
+
+test('v1.37: "um dia no mês" — todo mundo no horário da loja e o que falta sai na terça escolhida (quem folga, no próximo dia)', () => {
+  const ps = equipe();
+  const r = E.gerarRei({ weeks, pessoas: ps, unidades, unavailable: ferias });
+  const base = { weeks, mk, pessoas: ps, unidades, folgas: r.folgas, cobre: r.cobre, unavailable: ferias, almoco: 60 };
+  const dia = {}; for (const u of Object.keys(unidades)) dia[u] = E.primeiraTerca(mk, unidades[u]);
+  const c = E.horarioUnico({ ...base, diaCedo: dia });
+  for (const p of ps) {
+    const x = c[p.id]; if (!x.n) continue;
+    assert.equal(x.fixa, 0, `${p.id} sem entrada fixa`);
+    const dif = Object.entries(x.dias).filter(([, t]) => t.diferente && !t.manual).map(([d]) => d);
+    for (const d of dif) { assert.ok(d >= dia[p.unidade] || !Object.keys(x.dias).some((y) => y >= dia[p.unidade] && [2, 3, 4, 5].includes(C.weekday(y))), `${p.id} ${d} antes da terça`); }
+    for (const e of x.extras) assert.ok(e > 0 && e <= 120 && e % 5 === 0, `${p.id} ${e}`);
+    if (x.mes.alvo > x.mes.min + 0) assert.fail(`${p.id} ficou devendo ${x.mes.alvo - x.mes.min}`);
+    // quem trabalha na terça escolhida e deve horas entra mais cedo nela
+    if (x.extras.length && x.dias[dia[p.unidade]] && [2, 3, 4, 5].includes(C.weekday(dia[p.unidade]))) assert.ok(dif[0] === dia[p.unidade] || x.dias[dia[p.unidade]].manual, `${p.id} na terça`);
+    // dias normais de terça a sexta: no horário da loja
+    for (const [d, t] of Object.entries(x.dias)) if (d.slice(0, 7) === mk && [2, 3, 4, 5].includes(C.weekday(d)) && !t.diferente && !(r.cobre[p.id] || {})[d]) assert.equal(t.ini, unidades[p.unidade].horario[C.weekday(d)][0], `${p.id} ${d}`);
+  }
+});
+
+test('v1.37: terças do mês e observação de domingos', () => {
+  assert.deepEqual(E.tercasDoMes('2027-01'), ['2027-01-05', '2027-01-12', '2027-01-19', '2027-01-26']);
+  assert.deepEqual(E.domingosDoMes('2027-01'), { domingos: 5, gruposCom2Folgas: 2 });
+  assert.deepEqual(E.domingosDoMes('2027-02'), { domingos: 4, gruposCom2Folgas: 1 });
+});
+
+test('v1.37.1: domingos contados a partir do início da 5x2; primeira terça pula feriado', () => {
+  assert.equal(E.domingosDoMes('2026-12', '2026-12-14').domingos, 2);
+  const un = { abre: [0, 2, 3, 4, 5, 6], horario: {}, extras: { '2027-09-07': { tipo: 'feriado' } } };
+  assert.equal(E.primeiraTerca('2027-09', un), '2027-09-14');
+  assert.equal(E.primeiraTerca('2027-09', { ...un, extras: { '2027-09-07': { tipo: 'horario' } } }), '2027-09-07');
+});
+
+test('v1.37.2: horário das lojas a partir de um mês (dezembro fica com o antigo)', () => {
+  const base = { 2: ['09:30', '19:00'], 6: ['09:00', '19:30'] }, novo = { 2: ['09:00', '19:00'], 6: ['09:00', '19:00'] };
+  assert.deepEqual(E.horarioVigente({ '2027-01': novo }, '2026-12', base), base);
+  assert.deepEqual(E.horarioVigente({ '2027-01': novo }, '2027-01', base), novo);
+  assert.deepEqual(E.horarioVigente({ '2027-01': novo }, '2027-05', base), novo);
+  assert.deepEqual(E.horarioVigente({}, '2027-05', base), base);
+});
+
+test('v1.37.2: "um dia no mês" acima de 1h vai em duas terças (a escolhida e a seguinte)', () => {
+  const ps = equipe();
+  const r = E.gerarRei({ weeks, pessoas: ps, unidades, unavailable: ferias });
+  const ts = E.tercasDoMes(mk);
+  const dia = {}; for (const u of Object.keys(unidades)) dia[u] = ts[0];
+  // força falta grande: horario da loja curto
+  const curto = Object.fromEntries(Object.entries(unidades).map(([u, x]) => [u, { ...x, horario: { ...x.horario, 2: ['10:00', '19:00'], 3: ['10:00', '19:00'], 4: ['10:00', '19:00'], 5: ['10:00', '19:00'] } }]));
+  const c = E.horarioUnico({ weeks, mk, pessoas: ps, unidades: curto, folgas: r.folgas, cobre: r.cobre, unavailable: ferias, almoco: 60, diaCedo: dia });
+  let viu = false;
+  for (const p of ps) {
+    const x = c[p.id]; const tot = x.extras.reduce((a, b) => a + b, 0);
+    if (tot > 60) { viu = true; assert.ok(x.extras.length >= 2, `${p.id} dividiu`); const dias = Object.entries(x.dias).filter(([, t]) => t.diferente && !t.manual).map(([d]) => d).sort(); assert.ok(dias.some((d) => d >= ts[1]), `${p.id} segunda parte na terça seguinte ou depois: ${dias}`); }
+    for (const e of x.extras) assert.ok(e <= 120);
+  }
+  assert.ok(viu, 'cenário com mais de 1h');
+});

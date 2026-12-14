@@ -384,6 +384,12 @@ const turnosParaBanco = (t) => (t ? Object.fromEntries(Object.entries(t).map(([d
 const turnosDoBanco = (t) => (t ? Object.fromEntries(Object.entries(t).map(([d, l]) => [d, (l || []).map((x) => (typeof x === 'string' ? x.split('|') : x))])) : t);
 const docParaBanco = (o) => (o && o.turnosDias ? { ...o, turnosDias: turnosParaBanco(o.turnosDias) } : o);
 const docDoBanco = (o) => (o && o.turnosDias ? { ...o, turnosDias: turnosDoBanco(o.turnosDias) } : o);
+/** v1.37.1: o que o Marcelo escolheu no horario do mes (fica guardado mesmo com a escala voltando para a confirmacao). */
+export function horarioDoMes(doc) {
+  if (!doc) return {};
+  return { horarioModo: doc.horarioModo || null, horarioLoja: !!doc.horarioLoja, diaCedo: doc.diaCedo || {}, horasDia: doc.horasDia || {} };
+}
+
 export async function load5x2(mk) {
   const [doc, cfg0, docB] = await Promise.all([S.store.get(COL.sundays, `5x2-${mk}`), S.store.get(COL.sundays, '5x2-cfg'), S.store.get(COL.sundays, `5x2-${mk}-B`)]);
   const cfg = docDoBanco(cfg0);
@@ -395,7 +401,8 @@ export async function load5x2(mk) {
   const viz = (x, m) => (x && x.confirmado ? { mk: m, folgas: x.folgas || null, cobre: x.cobre || {}, plano: x.plano || {}, extras: x.extras || [] } : null);
   // v1.34.9: os feriados/dias especiais do mes ficam guardados mesmo quando a escala volta para a confirmacao da equipe
   // v1.36: versao B do mes (para comparar com a oficial sem apagar nada) — so a oficial vale para os meses vizinhos
-  return { cfg: c, mes: doc && doc.confirmado ? doc : null, mesB: docB && docB.confirmado ? docB : null, extrasSalvos: (doc && doc.extras) || [], vizinhos: { ant: viz(ant, mA), prox: viz(prox, mP) } };
+  return { cfg: c, mes: doc && doc.confirmado ? doc : null, mesB: docB && docB.confirmado ? docB : null, extrasSalvos: (doc && doc.extras) || [], horarioSalvo: horarioDoMes(doc), // v1.37.1: modo de horario, terca e horarios a mao sobrevivem ao "alterar equipe"
+    vizinhos: { ant: viz(ant, mA), prox: viz(prox, mP) } };
 }
 export async function save5x2Mes(mk, data) { await S.store.set(COL.sundays, `5x2-${mk}`, { ...data, updatedAt: nowIso(), updatedBy: S.user?.id || '' }); }
 export async function save5x2MesB(mk, data) { await S.store.set(COL.sundays, `5x2-${mk}-B`, { ...data, updatedAt: nowIso(), updatedBy: S.user?.id || '' }); }
