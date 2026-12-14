@@ -181,25 +181,30 @@ export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable
  * para a Coronel -> Igor vai para o Bingen. Devolve {cobre, sozinho: Set('loja|data')} — nos dias "sozinho" ninguem
  * e mandado para a loja e o dia nao aparece como abaixo do minimo (a pessoa que fica faz as duas funcoes).
  */
-export function coberturaFixa({ weeks, pessoas, unidades, folgas, cobre: inicial = {}, unavailable = () => '' }) {
+export function coberturaFixa({ weeks, pessoas, unidades, folgas, cobre: inicial = {}, unavailable = () => '', ausente = null, soAusentes = false }) {
   const cobre = JSON.parse(JSON.stringify(inicial || {}));
   const sozinho = new Set();
   const porId = Object.fromEntries(pessoas.map((p) => [p.id, p]));
-  if (!pessoas.some((p) => p.naFolga)) return { cobre, sozinho };
+  if (!pessoas.some((p) => p.naFolga || p.naFerias)) return { cobre, sozinho };
+  // v1.38 (Marcelo 14/12): nas ferias/afastamento vale a regra "Nas ferias, quem cobre" (vazio = a mesma da folga).
+  // soAusentes: so parte de quem esta de ferias/afastado (usado na tela para preencher sozinho a cobertura das ferias).
+  const estaAusente = ausente || unavailable;
   for (const week of weeks) for (const d of week) {
     const un = C.unidadesNoDia(unidades, d);
     const abre = (u) => !!un[u] && (un[u].abre || []).includes(C.weekday(d)) && !C.fechadoEm(unidades[u], d);
     const fora = (p) => unavailable(p.id, d) || (folgas[p.id] || []).includes(d);
     const ondeEsta = (p) => (fora(p) ? null : (cobre[p.id] || {})[d] || p.unidade);
-    const fila = pessoas.filter((p) => fora(p) && abre(p.unidade)).concat(pessoas.filter((p) => !fora(p) && (cobre[p.id] || {})[d] && (cobre[p.id] || {})[d] !== p.unidade && abre(p.unidade)));
+    const fila = soAusentes ? pessoas.filter((p) => estaAusente(p.id, d) && abre(p.unidade))
+      : pessoas.filter((p) => fora(p) && abre(p.unidade)).concat(pessoas.filter((p) => !fora(p) && (cobre[p.id] || {})[d] && (cobre[p.id] || {})[d] !== p.unidade && abre(p.unidade)));
     const visto = new Set();
     while (fila.length) {
       const a = fila.shift(); if (visto.has(a.id)) continue; visto.add(a.id);
-      const r = a.naFolga;
+      const r = (a.naFerias && estaAusente(a.id, d)) ? a.naFerias : a.naFolga;
       if (!r) continue;
       if (r === '-') { sozinho.add(`${a.unidade}|${d}`); continue; }
       const c = porId[r];
       if (!c || fora(c) || c.unidade === a.unidade || ondeEsta(c) !== c.unidade || !abre(c.unidade)) continue; // quem cobre nao esta disponivel: fica no automatico
+      if (soAusentes && pessoas.some((q) => (inicial[q.id] || {})[d] === a.unidade)) continue; // v1.38: ja tem alguem cobrindo essa loja no dia (a mao) — nao mexe
       (cobre[c.id] = cobre[c.id] || {})[d] = a.unidade;
       fila.push(c); // saiu da loja dela: a regra dela vale tambem (cadeia)
     }
