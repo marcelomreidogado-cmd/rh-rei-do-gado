@@ -1066,9 +1066,10 @@ function abrirAjustes() {
     actions: [{ label: 'Cancelar' }, { label: 'Salvar', kind: 'primary', onClick: async (m) => {
       const lojas = {}; for (const s of C.STORES) lojas[s.id] = { abre: lerDias(m, 'abre-' + s.id), minimos: lerMin(m, s.id, FUN_REI) };
       const hN = lerHorario(m, 'todas'), desde = m.$('#hor_desde').value || mk;
-      const horarios = JSON.stringify(hN) === JSON.stringify(horarioRei(c, desde)) ? (c.horarios || {}) : { ...(c.horarios || {}), [desde]: hN }; // so grava se mudou
+      const mudouH = JSON.stringify(hN) !== JSON.stringify(horarioRei(c, desde));
+      const horarios = mudouH ? { ...(c.horarios || {}), [desde]: hN } : (c.horarios || {}); // so grava se mudou
       // v1.38.1: em 14/12 o horario de janeiro foi salvo com "a partir de" dezembro (mes aberto) e mudou dezembro sem querer — confirma
-      if (horarios !== c.horarios && desde <= new Date().toISOString().slice(0, 7) && !(await confirmBox(`O horário novo vai valer a partir de ${C.monthLabel(desde)}, que já está em andamento (muda a escala desse mês). Para valer só depois, troque o "Vale a partir de". Salvar assim mesmo?`, { okLabel: 'Salvar assim mesmo' }))) return false;
+      if (mudouH && desde <= new Date().toISOString().slice(0, 7) && !(await confirmBox(`O horário novo vai valer a partir de ${C.monthLabel(desde)}, que já está em andamento (muda a escala desse mês). Para valer só depois, troque o "Vale a partir de". Salvar assim mesmo?`, { okLabel: 'Salvar assim mesmo' }))) return false;
       st.cfg = { ...c, lojas, horarios, semFolga: lerDias(m, 'semfolga'), domingo3: m.$('#dom3').checked, inicio5x2: m.$('#ini5x2').value || '', ...lerCarga(m) };
       await D.save5x2Cfg(st.cfg);
       draw(); // v1.35: salvar os Ajustes nao refaz mais a escala (apagava os ajustes a mao) — use "gerar de novo" se quiser
