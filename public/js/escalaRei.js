@@ -378,7 +378,7 @@ const UNICO_UTEIS = [2, 3, 4, 5];
 const hmU = (t) => { const m = /^(\d{1,2}):?(\d{2})?$/.exec(String(t || '').trim()); return m ? +m[1] * 60 + +(m[2] || 0) : null; };
 const hhmmU = (x) => `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`;
 const trabU = (a, b, almoco) => { const d = b - a; return d > 360 ? d - almoco : d > 240 ? d - 15 : d; };
-const MAX_CEDO = 120, SOBRA_OK = 15, EXTRA_DIA = 30, DIVIDE_ACIMA = 60; // v1.37.2: "um dia no mes" acima de 1h vai em 2 tercas
+const MAX_CEDO = 120, SOBRA_OK = 15, EXTRA_DIA = 30, DIVIDE_ACIMA = 60, MAX_DIA_TRAB = 600; // v1.37.2: "um dia no mes" acima de 1h vai em 2 tercas
 
 /** Entrada fixa do mes: {fixa, extras:[min a mais em cada dia diferente]} para pagar `falta` minutos em `n` dias. */
 export function entradaDoMes(falta, n) {
@@ -505,14 +505,16 @@ function horarioUnicoPessoa({ weeks, mk, pessoas, unidades, folgas, cobre = {}, 
       // v1.37.2 (Marcelo 14/12): passou de 1h, divide em DUAS tercas (a escolhida e a seguinte; se for a ultima, a anterior)
       const ts = tercasDoMes(mk), i = ts.indexOf(dia), dia2 = ts[i + 1] || ts[i - 1];
       const partes = falta > DIVIDE_ACIMA && dia2 ? [[dia, Math.ceil(falta / 2 / 5) * 5], [dia2, falta - Math.ceil(falta / 2 / 5) * 5]] : [[dia, falta]];
+      // v1.38.4 (14/12): nunca passar de 10h de trabalho no dia (com a loja 9-19 = 9h, entra no maximo 1h mais cedo; o resto vai para outro dia)
+      const cabe = (t) => Math.max(0, Math.floor((MAX_DIA_TRAB - trabU(t.a, t.b, almoco)) / 5) * 5);
       extraDe = new Map(); let sobra = 0;
       for (const [alvoDia, q0] of partes) {
         let r = q0;
         const fila = [...ord.filter((t) => t.d >= alvoDia), ...ord.filter((t) => t.d < alvoDia).reverse()];
-        for (const t of fila) { if (r <= 0) break; if (extraDe.has(t.d)) continue; const q = Math.min(MAX_CEDO, r); extraDe.set(t.d, q); r -= q; }
+        for (const t of fila) { if (r <= 0) break; if (extraDe.has(t.d)) continue; const q = Math.min(MAX_CEDO, cabe(t), r); if (q <= 0) continue; extraDe.set(t.d, q); r -= q; }
         sobra += r;
       }
-      for (const t of ord) { if (sobra <= 0) break; const ja = extraDe.get(t.d) || 0; const q = Math.min(MAX_CEDO - ja, sobra); if (q > 0) { extraDe.set(t.d, ja + q); sobra -= q; } }
+      for (const t of ord) { if (sobra <= 0) break; const ja = extraDe.get(t.d) || 0; const q = Math.min(MAX_CEDO - ja, cabe(t) - ja, sobra); if (q > 0) { extraDe.set(t.d, ja + q); sobra -= q; } }
       extras = [...extraDe.values()];
     } else {
       ({ fixa, extras } = fixaDe && fixaDe[p.id] != null ? { fixa: fixaDe[p.id], extras: [] } : entradaDoMes(alvo - base, diasMes.length));
