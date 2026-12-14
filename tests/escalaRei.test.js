@@ -554,3 +554,31 @@ test('v1.38.1: férias de verdade na escala (Gustavo: cadastro 30/12, sai de ver
   assert.equal(E.ausenciaReal('férias', '2027-07-10', fr), 'férias'); // outras ferias, longe, continuam
   assert.equal(E.ausenciaReal('férias', '2027-01-05', null), 'férias');
 });
+
+test('v1.38.2: quem sai de férias no meio do mês ganha folga nas semanas em que trabalha inteiras', () => {
+  const ps = equipe();
+  const alvo = ps.find((p) => p.unidade === Object.keys(unidades)[0]);
+  const ini = weeks[1][1]; // ferias a partir da terca da 2a semana ate o fim
+  const fer = (id, d) => (id === alvo.id && d >= ini ? 'férias' : '');
+  const r = E.gerarRei({ weeks, pessoas: ps, unidades, unavailable: fer });
+  const sem0 = weeks[0].filter((d) => C.weekday(d) !== 1);
+  assert.ok((r.folgas[alvo.id] || []).some((d) => sem0.includes(d)), 'folga na 1a semana');
+  for (const w of weeks.slice(1)) assert.ok(!(r.folgas[alvo.id] || []).some((d) => w.includes(d) && C.weekday(d) !== 1), 'sem folga nas semanas de ferias');
+});
+
+test('v1.38.2: grupo do domingo continua da 5x2 do mês anterior (3 semanas depois do último domingo de folga)', () => {
+  const g = E.gruposDaFolga5x2({ bruno: ['2026-12-16', '2027-01-03'], igor: ['2026-12-16', '2026-12-22'], paulo: ['2026-12-20'] });
+  assert.equal(g.igor, undefined);
+  const prox = (id, ini) => { for (let d = ini; ; d = C.isoAddDays(d, 7)) { const seg = C.isoAddDays(d, -6); if ((C.semanaCorrida(seg) + g[id]) % 3 === 0) return d; } };
+  assert.equal(prox('bruno', '2027-01-10'), '2027-01-24');
+  assert.equal(prox('paulo', '2026-12-27'), '2027-01-10');
+});
+
+test('v1.38.2: quem não folgou domingo no mês anterior mantém o grupo do plano', () => {
+  const plano = { igor: 2, bruno: 0 };
+  const g = { ...plano, ...E.gruposDaFolga5x2({ bruno: ['2027-01-03'], igor: ['2026-12-22'] }) };
+  assert.equal(g.igor, 2);
+  assert.notEqual(g.bruno, undefined);
+  const src = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
+  assert.match(src, /\{ \.\.\.gruposViz\(\), \.\.\.E\.gruposDaFolga5x2\(ant5x2\.folgas\) \}/);
+});
