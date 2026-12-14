@@ -911,8 +911,13 @@ async function gerar(ids = null) {
     // v1.34.5: grupos do domingo continuam da Escala de domingo antiga (mes atual e anterior); mes vizinho da 5x2 vale mais
     const escDom = [];
     for (const k of [C.addMonths(mk, -1), mk]) { try { escDom.push(await D.loadSundays(k)); } catch { /* sem escala de domingo */ } }
-    const gruposAntes = { ...E.gruposDaEscalaDomingo({ escalas: escDom, pessoas: m.pessoas, unavailable: m.unavailable }), ...gruposViz() };
-    const domingosFixos = E.domingosDecididos({ escalas: escDom, pessoas: m.pessoas, inicio: m.inicio });
+    // v1.38.2: com a 5x2 do mes anterior confirmada, os domingos seguem dela (ultimo domingo de folga de cada um) e a
+    // Escala de domingo antiga nao manda mais neste mes
+    const ant5x2 = st.vizinhos?.ant && st.vizinhos.ant.folgas ? st.vizinhos.ant : null;
+    const gruposAntes = ant5x2
+      ? { ...E.gruposDaFolga5x2(ant5x2.folgas) }
+      : { ...E.gruposDaEscalaDomingo({ escalas: escDom, pessoas: m.pessoas, unavailable: m.unavailable }), ...gruposViz() };
+    const domingosFixos = ant5x2 ? {} : E.domingosDecididos({ escalas: escDom, pessoas: m.pessoas, inicio: m.inicio });
     const aprendido = E.aprendizadoCobertura(st.vizinhos?.ant?.cobre); // coberturas do mes anterior, com os ajustes a mao
     const args = { weeks: semanas(), pessoas: m.pessoas, unidades: m.unidades, semFolga: m.semFolga, unavailable: m.unavailable, inicio: m.inicio, decididas: decididasViz(), gruposAntes, domingosFixos, aprendido };
     const r = E.gerarRei(args); // v1.30: folga fixa só a escolhida na Equipe; o resto gira

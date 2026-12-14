@@ -38,7 +38,9 @@ export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable
   void todasFixas;
   const fixoFolga = (p) => p.folgaFixa != null && p.folgaFixa !== '' && candidatos(unidades[p.unidade] || {}, semFolga).includes(Number(p.folgaFixa));
   const dias = weeks.flat();
-  const fora0 = new Set(pessoas.filter((p) => dias.filter((d) => unavailable(p.id, d)).length * 2 >= dias.length).map((p) => p.id));
+  // v1.38.2 (14/12): so fica de fora do mes inteiro quem esta afastado o mes TODO. Antes bastava metade do mes — o Gustavo H.
+  // (ferias de 11/01 a 30/01) ficava sem folga na semana de 04 a 10/01 e trabalhava 6 dias.
+  const fora0 = new Set(pessoas.filter((p) => dias.every((d) => unavailable(p.id, d))).map((p) => p.id));
   const ativos = pessoas.filter((p) => !fora0.has(p.id) && unidades[p.unidade]);
   const rede = (dow, fora, d = null) => C.simulaDia({ pessoas, unidades: d ? C.unidadesNoDia(unidades, d) : unidades, dow, fora }).total;
   const ordem = [...ativos].sort((a, b) => a.unidade.localeCompare(b.unidade) || ehVolante(a) - ehVolante(b) || C.funcoesP(a).length - C.funcoesP(b).length || a.funcao.localeCompare(b.funcao) || a.nome.localeCompare(b.nome));
@@ -109,6 +111,9 @@ export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable
     const feito = new Set();
     for (const p of ativos) {
       dele[p.id] = [];
+      // v1.38.2: semana com ferias/afastamento em parte: so ganha folga se ainda trabalharia mais de 5 dias (5x2)
+      const afast = [2, 3, 4, 5, 6, 0].filter((dw) => C.ehAfastamento(unavailable(p.id, data(dw)))).length;
+      if (afast && 6 - afast <= 5) { feito.add(p.id); continue; }
       // semana que vira o mes: a parte do mes vizinho ja esta decidida; se a folga da semana (fora a segunda) ja
       // caiu la, a pessoa nao ganha outra aqui
       const ja = ((decididas && decididas.folgas && decididas.folgas[p.id]) || []).filter((d) => week.includes(d) && decP(p, d));
@@ -330,6 +335,23 @@ export function domingosDecididos({ escalas = [], pessoas = [], inicio = '' }) {
     if (!trab.size) continue;
     out[d] = {};
     for (const p of pessoas) if (naEscala.has(p.id)) out[d][p.id] = trab.has(p.id) ? 'trabalha' : 'folga';
+  }
+  return out;
+}
+
+/**
+ * v1.38.2 (Marcelo 14/12): o grupo do domingo continua da 5x2 do mes anterior (o ultimo domingo de folga de cada um la,
+ * mais a semana que vira o mes) — nao mais da Escala de domingo antiga, que em janeiro deixava o Igor e o Jeferson sem
+ * nenhum domingo e o Bruno e a Thais com 03 e 10/01. Quem nao folgou domingo no mes anterior fica sem grupo (o gerador
+ * escolhe, espalhando por loja/funcao).
+ */
+export function gruposDaFolga5x2(folgasAnteriores = {}) {
+  const out = {};
+  for (const [id, l] of Object.entries(folgasAnteriores || {})) {
+    const doms = (l || []).filter((d) => C.weekday(d) === 0).sort();
+    if (!doms.length) continue;
+    const seg = C.isoAddDays(doms[doms.length - 1], -6);
+    out[id] = ((-C.semanaCorrida(seg)) % 3 + 3) % 3;
   }
   return out;
 }
