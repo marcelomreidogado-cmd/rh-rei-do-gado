@@ -80,7 +80,11 @@ function modelo() {
   // v1.38 (Marcelo 14/12): ferias/afastamento ja entram com quem cobre (Equipe -> "Nas ferias, quem cobre", ou a regra da folga),
   // sem precisar gerar de novo. So completa: nunca tira nem troca cobertura que ja esta na escala.
   const ausente = (id, d) => (ini && d < ini) || !porId[id]?.empId ? '' : awayReason(porId[id].empId, d);
-  if (folgas) cobre = E.coberturaFixa({ weeks: semanas(), pessoas, unidades, folgas, cobre, unavailable, ausente, soAusentes: true }).cobre;
+  autoFerias = new Map();
+  if (folgas) {
+    const antes = cobre; cobre = E.coberturaFixa({ weeks: semanas(), pessoas, unidades, folgas, cobre, unavailable, ausente, soAusentes: true, bloqueado: new Set(st.mes?.semAuto || []) }).cobre;
+    for (const [id, mm] of Object.entries(cobre)) for (const [d, u] of Object.entries(mm || {})) if ((antes[id] || {})[d] !== u) autoFerias.set(`${id}|${d}`, u);
+  }
   return { unidades, funcoes: FUN_REI, pessoas, semFolga: cfg.semFolga || [6], domingo3: cfg.domingo3 !== false, folgas, cobre, turnoMan: st.mes?.turnos || {}, plano: st.mes?.plano || {}, unavailable, inicio: ini, ...cargaCfg(cfg), horasModo: 'unico' };
 }
 /** Almoco e jornada semanal (vazio = 42h na transicao, 40h a partir de 16/12/2027). */
@@ -786,8 +790,10 @@ function abrirDia(pid, d) {
       if (dono) { await salvaDiaVizinho(dono, pid, d, k); return; }
       const fl = new Set(m.folgas[pid] || []); k === 'F' ? fl.add(d) : fl.delete(d);
       const cb = { ...(m.cobre[pid] || {}) }; if (k !== 'T' && k !== 'F') cb[d] = k; else delete cb[d];
+      const tira = k === 'T' && autoFerias.has(`${pid}|${d}`); // v1.38: tirar a cobertura de ferias = fica na loja dele (guardado)
+      if (tira || autoFerias.has(`${pid}|${d}`)) await marcaSemAuto(pid, d, tira);
       if (b.dataset.tn !== undefined) await salvaTurno(pid, d, +b.dataset.tn);
-      await salvar({ ...m.folgas, [pid]: [...fl].sort() }, { ...m.cobre, [pid]: cb });
+      await salvar({ ...m.folgas, [pid]: [...fl].sort() }, { ...m.cobre, [pid]: cb }, [`${pid}|${d}`]);
       draw();
     }),
     actions: [{ label: 'Fechar' }],
@@ -815,7 +821,8 @@ function abrirCobrir(u, f, d) {
       const pid = (v || t).dataset[v ? 'vem' : 'tira']; md.close();
       const dono = semanaDoVizinho(d); if (dono) { await salvaDiaVizinho(dono, pid, d, v ? u : 'T'); return; } // v1.38
       const cb = { ...(m.cobre[pid] || {}) }; if (v) cb[d] = u; else delete cb[d];
-      await salvar(m.folgas, { ...m.cobre, [pid]: cb });
+      if (autoFerias.has(`${pid}|${d}`)) await marcaSemAuto(pid, d, !v); // v1.38: tirou a cobertura de ferias — fica guardado
+      await salvar(m.folgas, { ...m.cobre, [pid]: cb }, [`${pid}|${d}`]);
       draw();
     }),
     actions: [{ label: 'Fechar' }],
@@ -917,7 +924,22 @@ async function salvaDiaVizinho(dono, pid, d, k) {
   toast(`Salvo na escala de ${C.monthLabel(dono)} (a semana é de lá).`); draw();
 }
 
-async function salvar(folgas, cobre) {
+/** v1.38: coberturas de ferias calculadas na tela (nao sao gravadas: continuam se ajustando sozinhas se as ferias mudarem). */
+let autoFerias = new Map();
+const semAutoFerias = (cobre, manter = []) => {
+  const fica = new Set(manter); const out = {};
+  for (const [id, mm] of Object.entries(cobre || {})) out[id] = Object.fromEntries(Object.entries(mm || {}).filter(([d, u]) => fica.has(`${id}|${d}`) || autoFerias.get(`${id}|${d}`) !== u));
+  return out;
+};
+
+/** v1.38: a cobertura de ferias que o Marcelo tirou a mao nao volta sozinha (st.mes.semAuto = ['pessoa|data']). */
+async function marcaSemAuto(pid, d, bloquear) {
+  const s = new Set(st.mes?.semAuto || []); const k = `${pid}|${d}`; if (bloquear) s.add(k); else s.delete(k);
+  st.mes = { ...st.mes, semAuto: [...s] };
+}
+
+async function salvar(folgas, cobre, manter = []) {
+  if (modo === 'rei') cobre = semAutoFerias(cobre, manter);
   if (modo === 'rei') { st.mes.folgas = folgas; st.mes.cobre = cobre; await salvaMes(st.mes); if (versao === 'B') st.mesB = st.mes; else st.mesA = st.mes; }
   else { st.outro.meses = { ...(st.outro.meses || {}), [mk]: { ...(st.outro.meses?.[mk] || {}), folgas, cobre } }; await D.save5x2Outro(st.outro); }
 }

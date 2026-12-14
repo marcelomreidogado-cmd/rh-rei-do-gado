@@ -523,3 +523,12 @@ test('v1.38: férias usam "Nas férias, quem cobre" e completam a escala em cade
   const r3 = E.coberturaFixa({ weeks, pessoas: ps, unidades: unid, folgas: { jef: ['2027-01-12'] }, cobre: {} });
   assert.equal(r3.cobre.igor['2027-01-12'], 'bingen');
 });
+
+test('v1.38: cobertura de férias tirada à mão não volta sozinha (bloqueado)', () => {
+  const unid = { coronel: { abre: [2], horario: {}, minimos: {} }, bingen: { abre: [2], horario: {}, minimos: {} } };
+  const ps = [{ id: 'gus', unidade: 'coronel', funcoes: ['atendimento'], naFerias: 'jef' }, { id: 'jef', unidade: 'bingen', funcoes: ['atendimento', 'manipulacao'], naFolga: 'igor' }, { id: 'igor', unidade: 'coronel', funcoes: ['manipulacao'] }];
+  const fer = (id) => (id === 'gus' ? 'férias' : '');
+  const r = E.coberturaFixa({ weeks: [['2027-01-12']], pessoas: ps, unidades: unid, folgas: {}, cobre: {}, unavailable: fer, ausente: fer, soAusentes: true, bloqueado: new Set(['jef|2027-01-12']) });
+  assert.equal((r.cobre.jef || {})['2027-01-12'], undefined);
+  assert.equal((r.cobre.igor || {})['2027-01-12'], undefined);
+});

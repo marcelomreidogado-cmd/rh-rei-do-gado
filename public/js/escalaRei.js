@@ -181,7 +181,7 @@ export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable
  * para a Coronel -> Igor vai para o Bingen. Devolve {cobre, sozinho: Set('loja|data')} — nos dias "sozinho" ninguem
  * e mandado para a loja e o dia nao aparece como abaixo do minimo (a pessoa que fica faz as duas funcoes).
  */
-export function coberturaFixa({ weeks, pessoas, unidades, folgas, cobre: inicial = {}, unavailable = () => '', ausente = null, soAusentes = false }) {
+export function coberturaFixa({ weeks, pessoas, unidades, folgas, cobre: inicial = {}, unavailable = () => '', ausente = null, soAusentes = false, bloqueado = new Set() }) {
   const cobre = JSON.parse(JSON.stringify(inicial || {}));
   const sozinho = new Set();
   const porId = Object.fromEntries(pessoas.map((p) => [p.id, p]));
@@ -204,7 +204,7 @@ export function coberturaFixa({ weeks, pessoas, unidades, folgas, cobre: inicial
       if (r === '-') { sozinho.add(`${a.unidade}|${d}`); continue; }
       const c = porId[r];
       if (!c || fora(c) || c.unidade === a.unidade || ondeEsta(c) !== c.unidade || !abre(c.unidade)) continue; // quem cobre nao esta disponivel: fica no automatico
-      if (soAusentes && pessoas.some((q) => (inicial[q.id] || {})[d] === a.unidade)) continue; // v1.38: ja tem alguem cobrindo essa loja no dia (a mao) — nao mexe
+      if (soAusentes && (bloqueado.has(`${c.id}|${d}`) || pessoas.some((q) => (inicial[q.id] || {})[d] === a.unidade))) continue; // v1.38: tirado a mao / ja tem alguem cobrindo // v1.38: ja tem alguem cobrindo essa loja no dia (a mao) — nao mexe
       (cobre[c.id] = cobre[c.id] || {})[d] = a.unidade;
       fila.push(c); // saiu da loja dela: a regra dela vale tambem (cadeia)
     }
