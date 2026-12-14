@@ -415,6 +415,15 @@ export function primeiraTerca(mk, un, inicio = '') {
   return primeira;
 }
 
+/** v1.38.1: motivo de ausencia na escala com as ferias "de verdade" (fr = {ini, fim}) no lugar das do cadastro (ate 45 dias delas). */
+export function ausenciaReal(w, d, fr) {
+  if (fr && fr.ini && fr.fim) {
+    if (d >= fr.ini && d <= fr.fim) return 'férias';
+    if (w === 'férias' && Math.abs(Date.parse(d) - Date.parse(fr.ini)) / 864e5 <= 45) return '';
+  }
+  return w;
+}
+
 /** v1.37.2: horario das lojas que vale no mes — o de maior 'AAAA-MM' <= mes; sem nenhum, o horario base. */
 export function horarioVigente(horarios = {}, mes = '', base = {}) {
   const ks = Object.keys(horarios || {}).filter((k) => !mes || k <= mes).sort();

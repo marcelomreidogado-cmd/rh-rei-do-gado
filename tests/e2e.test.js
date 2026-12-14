@@ -529,7 +529,7 @@ test('E2E: escala 5x2 Rei do Gado (regras de 24/11) — folga fixa/rotativa, que
   await page.click('[data-act=equipe]'); await page.waitForSelector('#eqmodal .x5-eq');
   assert.match(await page.locator('#eqmodal').innerText(), /Folga fixa/);
   await page.click('#eqmodal [data-eq-add]'); await page.locator('#eqmodal tr[data-eq]').last().locator('.eq-nome').fill('Folguista Dois');
-  await page.click('.modal-foot button:has-text("Salvar e gerar de novo")'); await page.waitForSelector('td.nm:has-text("Folguista")');
+  await page.click('.modal-foot button:has-text("Salvar e gerar de novo")'); const okG = page.locator('.modal-foot button:has-text("Gerar de novo")').last(); await okG.waitFor({ timeout: 3000 }).then(() => okG.click()).catch(() => {}); await page.waitForSelector('td.nm:has-text("Folguista")');
   if (process.env.SHOT_DIR) await page.screenshot({ path: path.join(process.env.SHOT_DIR, 'escala5x2.png'), fullPage: true });
   // ajuste à mão: clicar no dia abre o menu (trabalha / folga / cobrir loja X)
   const cel = page.locator('td.c:not(.f):not(.cob)').first(); const p = await cel.getAttribute('data-p'), d = await cel.getAttribute('data-d');
