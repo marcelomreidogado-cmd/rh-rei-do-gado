@@ -582,3 +582,12 @@ test('v1.38.2: quem não folgou domingo no mês anterior mantém o grupo do plan
   const src = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
   assert.match(src, /\{ \.\.\.gruposViz\(\), \.\.\.E\.gruposDaFolga5x2\(ant5x2\.folgas\) \}/);
 });
+
+test('v1.38.4: "um dia no mês" nunca passa de 10h de trabalho no dia (loja 9-19: no máximo 1h mais cedo)', () => {
+  const ps = equipe();
+  const r = E.gerarRei({ weeks, pessoas: ps, unidades, unavailable: ferias });
+  const u9 = Object.fromEntries(Object.entries(unidades).map(([u, x]) => [u, { ...x, horario: { ...x.horario, 2: ['09:00', '19:00'], 3: ['09:00', '19:00'], 4: ['09:00', '19:00'], 5: ['09:00', '19:00'], 6: ['09:00', '19:00'] } }]));
+  const dia = {}; for (const u of Object.keys(unidades)) dia[u] = E.tercasDoMes(mk)[0];
+  const c = E.horarioUnico({ weeks, mk, pessoas: ps, unidades: u9, folgas: r.folgas, cobre: r.cobre, unavailable: ferias, almoco: 60, diaCedo: dia });
+  for (const p of ps) for (const e of c[p.id].extras) assert.ok(e <= 60, `${p.id} ${e}`);
+});
