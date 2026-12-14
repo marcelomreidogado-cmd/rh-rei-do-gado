@@ -60,14 +60,14 @@ function modelo() {
   const hor = horarioRei(cfg, mk); // v1.37.2: horario que vale no mes
   const unidades = Object.fromEntries(C.STORES.map((s) => [s.id, { nome: s.nome, ...cfg.lojas[s.id], horario: hor, extras: extrasDe(s.id) }]));
   const lista = equipeLista().filter((p) => equipe.has(p.id) && unidades[p.unidade] && !foraDoMes(p));
-  const pessoas = lista.map((p) => ({ id: p.id, nome: p.nome, unidade: p.unidade, funcao: p.funcao === C.HIBRIDO ? 'atendimento' : p.funcao, funcoes: p.funcao === C.HIBRIDO ? ['atendimento', 'manipulacao'] : [p.funcao], podeCobrir: p.podeCobrir !== false, folgaFixa: p.folgaFixa ?? null, prefereLoja: p.prefereLoja || null, naFolga: p.naFolga || '', naFerias: p.naFerias || '', empId: p.empId || null, extra: !!p.extra }));
+  const pessoas = lista.map((p) => ({ id: p.id, nome: p.nome, unidade: p.unidade, funcao: p.funcao === C.HIBRIDO ? 'atendimento' : p.funcao, funcoes: p.funcao === C.HIBRIDO ? ['atendimento', 'manipulacao'] : [p.funcao], podeCobrir: p.podeCobrir !== false, folgaFixa: p.folgaFixa ?? null, prefereLoja: p.prefereLoja || null, naFolga: p.naFolga || '', naFerias: p.naFerias || '', feriasReal: p.feriasReal || null, empId: p.empId || null, extra: !!p.extra }));
   const porId = Object.fromEntries(pessoas.map((p) => [p.id, p]));
   // afastamento (atestado, ferias...) so para quem veio do cadastro de funcionarios
   const ini = inicio5x2();
   const unavailable = (id, d) => {
     if (ini && d < ini) return 'antes da 5x2';
     const p = porId[id]; if (p && C.fechadoEm(unidades[p.unidade], d)) return 'feriado — loja fechada';
-    return p?.empId ? awayReason(p.empId, d) : '';
+    return motivoAus(p, d);
   };
   // v1.29: a semana que vira o mes pertence ao mes em que comeca — os dias dela vem ao vivo da escala desse mes
   const dv = decididasViz(); let folgas = st.mes?.folgas || null, cobre = st.mes?.cobre || {};
@@ -79,7 +79,7 @@ function modelo() {
   }
   // v1.38 (Marcelo 14/12): ferias/afastamento ja entram com quem cobre (Equipe -> "Nas ferias, quem cobre", ou a regra da folga),
   // sem precisar gerar de novo. So completa: nunca tira nem troca cobertura que ja esta na escala.
-  const ausente = (id, d) => (ini && d < ini) || !porId[id]?.empId ? '' : awayReason(porId[id].empId, d);
+  const ausente = (id, d) => (ini && d < ini) ? '' : motivoAus(porId[id], d);
   autoFerias = new Map();
   if (folgas) {
     const antes = cobre; cobre = E.coberturaFixa({ weeks: semanas(), pessoas, unidades, folgas, cobre, unavailable, ausente, soAusentes: true, bloqueado: new Set(st.mes?.semAuto || []) }).cobre;
@@ -163,7 +163,7 @@ function telaEquipe() {
 const FUN_EQ = { atendimento: 'Atendimento', manipulacao: 'Manipulação', hibrido: 'Atend./Manip.' };
 /** Editor da equipe: marca quem entra no mes, troca nome/loja/funcao, "cobre outras lojas", inclui extra, remove. */
 function editorEquipe(box, lista, marcados) {
-  const linhas = () => lista.map((p) => { const af = p.empId ? afastamentoNoMes(p.empId) : '';
+  const linhas = () => lista.map((p) => { const af = p.empId ? afastamentoNoMes(p.empId, p) : '';
     return `<tr data-eq="${esc(p.id)}"><td><input type="checkbox" class="eq-mes" ${marcados.has(p.id) ? 'checked' : ''} title="Entra na escala deste mês"></td>
       <td><input class="in eq-nome" value="${esc(p.nome)}" placeholder="Nome">${p.extra ? ' <span class="badge">extra</span>' : ''}${af ? ` <span class="badge warn">${esc(af)}</span>` : ''}</td>
       <td><select class="in eq-loja">${C.STORES.map((s) => `<option value="${s.id}" ${p.unidade === s.id ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select></td>
@@ -173,8 +173,9 @@ function editorEquipe(box, lista, marcados) {
       <td><select class="in eq-pref" ${p.podeCobrir !== false ? '' : 'disabled'} title="Loja que essa pessoa vai cobrir primeiro">${`<option value="">${p.podeCobrir !== false ? 'Qualquer' : '—'}</option>`}${C.STORES.filter((x) => x.id !== p.unidade).map((x) => `<option value="${x.id}" ${p.prefereLoja === x.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></td>
       <td><select class="in eq-nafolga" title="Quando essa pessoa folga (ou sai para cobrir), quem vai para a loja dela">${modo === 'rei' ? `<option value="">Automático</option><option value="-" ${p.naFolga === '-' ? 'selected' : ''}>Ninguém (quem fica faz as duas)</option>${lista.filter((q) => q.id !== p.id && q.nome).map((q) => `<option value="${esc(q.id)}" ${p.naFolga === q.id ? 'selected' : ''}>${esc(nomeCurto(q.nome))}</option>`).join('')}` : '<option value="">Automático</option>'}</select></td>
       <td><select class="in eq-naferias" title="Nas férias ou afastamento, quem vai para a loja dela (vazio = igual à folga)">${modo === 'rei' ? `<option value="">Igual à folga</option><option value="-" ${p.naFerias === '-' ? 'selected' : ''}>Ninguém (quem fica faz as duas)</option>${lista.filter((q) => q.id !== p.id && q.nome).map((q) => `<option value="${esc(q.id)}" ${p.naFerias === q.id ? 'selected' : ''}>${esc(nomeCurto(q.nome))}</option>`).join('')}` : '<option value="">Igual à folga</option>'}</select></td>
+      <td class="eq-fr">${p.empId ? `<input class="in eq-fr-ini" type="date" value="${esc(p.feriasReal?.ini || '')}" title="Sai de férias em"><input class="in eq-fr-fim" type="date" value="${esc(p.feriasReal?.fim || '')}" title="Último dia de férias">` : '—'}</td>
       <td><button type="button" class="icon-btn" data-eq-del="${esc(p.id)}" title="Tirar da lista">✕</button></td></tr>`; }).join('');
-  const desenha = () => { box.innerHTML = `<div class="table-wrap"><table class="grid x5-eq"><thead><tr><th title="Entra no mês">Mês</th><th>Nome</th><th>Loja</th><th>Função</th><th title="Pode ir a outra loja cobrir folga">Cobre outras lojas</th><th title="Dia fixo de folga escolhido por você; vazio = gira">Folga fixa</th><th title="Loja que essa pessoa cobre primeiro">Prefere cobrir</th><th title="Quando essa pessoa folga, quem vai para a loja dela">Na folga, quem cobre</th><th title="Nas férias ou afastamento, quem vai para a loja dela">Nas férias, quem cobre</th><th></th></tr></thead><tbody>${linhas()}</tbody></table></div>
+  const desenha = () => { box.innerHTML = `<div class="table-wrap"><table class="grid x5-eq"><thead><tr><th title="Entra no mês">Mês</th><th>Nome</th><th>Loja</th><th>Função</th><th title="Pode ir a outra loja cobrir folga">Cobre outras lojas</th><th title="Dia fixo de folga escolhido por você; vazio = gira">Folga fixa</th><th title="Loja que essa pessoa cobre primeiro">Prefere cobrir</th><th title="Quando essa pessoa folga, quem vai para a loja dela">Na folga, quem cobre</th><th title="Nas férias ou afastamento, quem vai para a loja dela">Nas férias, quem cobre</th><th title="Se as férias no cadastro estão adiantadas (para não vencer), coloque aqui as datas em que a pessoa sai de verdade — a escala usa estas">Férias de verdade</th><th></th></tr></thead><tbody>${linhas()}</tbody></table></div>
     <button type="button" class="btn sm" data-eq-add="1">＋ Incluir extra</button>`; };
   const ler = () => {
     for (const tr of box.querySelectorAll('tr[data-eq]')) {
@@ -184,6 +185,8 @@ function editorEquipe(box, lista, marcados) {
       const pf = tr.querySelector('.eq-pref').value; p.prefereLoja = p.podeCobrir && pf && pf !== p.unidade ? pf : null;
       const nf = tr.querySelector('.eq-nafolga'); p.naFolga = nf ? nf.value : '';
       const nfe = tr.querySelector('.eq-naferias'); p.naFerias = nfe ? nfe.value : ''; // v1.38
+      const fri = tr.querySelector('.eq-fr-ini'), frf = tr.querySelector('.eq-fr-fim'); // v1.38.1: ferias de verdade
+      p.feriasReal = fri && frf && fri.value && frf.value && fri.value <= frf.value ? { ini: fri.value, fim: frf.value } : null;
       const fx = tr.querySelector('.eq-fixa').value; p.folgaFixa = fx === '' ? null : Number(fx); // v1.30: quem escolhe é o Marcelo
       if (tr.querySelector('.eq-mes').checked) marcados.add(p.id); else marcados.delete(p.id);
     }
@@ -221,8 +224,17 @@ function abrirEquipe() {
 }
 
 /** Afastamento do funcionario dentro do mes, em texto curto (ex.: "atestado até 10/12"). */
-function afastamentoNoMes(id) {
-  const dias = []; for (let d = C.monthStart(mk); d <= C.monthEnd(mk); d = C.isoAddDays(d, 1)) { const w = awayReason(id, d); if (w && w !== 'fora do quadro') dias.push([d, w]); }
+/**
+ * v1.38.1 (Marcelo 14/12): ferias "de verdade" na escala. No cadastro as ferias podem estar adiantadas (para nao vencer),
+ * mas a pessoa sai em outra data — ex.: Gustavo H. registrado em 30/12, sai de verdade em 11/01. Com feriasReal {ini, fim}
+ * na Equipe, a escala usa essas datas e ignora as ferias do cadastro perto delas (45 dias). Atestado/licenca continuam.
+ */
+function motivoAus(p, d) {
+  if (!p?.empId) return '';
+  return E.ausenciaReal(awayReason(p.empId, d), d, p.feriasReal);
+}
+function afastamentoNoMes(id, pessoa = null) {
+  const dias = []; for (let d = C.monthStart(mk); d <= C.monthEnd(mk); d = C.isoAddDays(d, 1)) { const w = pessoa ? motivoAus(pessoa, d) : awayReason(id, d); if (w && w !== 'fora do quadro') dias.push([d, w]); }
   if (!dias.length) return '';
   const [d0, w0] = dias[0], dl = dias[dias.length - 1][0];
   return dias.length === C.daysInMonth(mk) ? `${w0} o mês todo` : `${w0} ${C.fmtDM(d0)}${dl !== d0 ? ' a ' + C.fmtDM(dl) : ''}`;
@@ -1055,6 +1067,8 @@ function abrirAjustes() {
       const lojas = {}; for (const s of C.STORES) lojas[s.id] = { abre: lerDias(m, 'abre-' + s.id), minimos: lerMin(m, s.id, FUN_REI) };
       const hN = lerHorario(m, 'todas'), desde = m.$('#hor_desde').value || mk;
       const horarios = JSON.stringify(hN) === JSON.stringify(horarioRei(c, desde)) ? (c.horarios || {}) : { ...(c.horarios || {}), [desde]: hN }; // so grava se mudou
+      // v1.38.1: em 14/12 o horario de janeiro foi salvo com "a partir de" dezembro (mes aberto) e mudou dezembro sem querer — confirma
+      if (horarios !== c.horarios && desde <= new Date().toISOString().slice(0, 7) && !(await confirmBox(`O horário novo vai valer a partir de ${C.monthLabel(desde)}, que já está em andamento (muda a escala desse mês). Para valer só depois, troque o "Vale a partir de". Salvar assim mesmo?`, { okLabel: 'Salvar assim mesmo' }))) return false;
       st.cfg = { ...c, lojas, horarios, semFolga: lerDias(m, 'semfolga'), domingo3: m.$('#dom3').checked, inicio5x2: m.$('#ini5x2').value || '', ...lerCarga(m) };
       await D.save5x2Cfg(st.cfg);
       draw(); // v1.35: salvar os Ajustes nao refaz mais a escala (apagava os ajustes a mao) — use "gerar de novo" se quiser

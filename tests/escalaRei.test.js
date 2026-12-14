@@ -544,3 +544,13 @@ test('v1.38: gerar com Gustavo de férias e Jeferson de folga — Igor continua 
   const src = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
   assert.match(src, /if \(modo === 'rei' && manter\) cobre = semAutoFerias/);
 });
+
+test('v1.38.1: férias de verdade na escala (Gustavo: cadastro 30/12, sai de verdade 11/01 a 30/01)', () => {
+  const fr = { ini: '2027-01-11', fim: '2027-01-30' };
+  assert.equal(E.ausenciaReal('férias', '2027-01-05', fr), ''); // no cadastro ja esta de ferias, mas trabalha
+  assert.equal(E.ausenciaReal('', '2027-01-20', fr), 'férias');
+  assert.equal(E.ausenciaReal('', '2027-01-31', fr), '');
+  assert.equal(E.ausenciaReal('atestado', '2027-01-05', fr), 'atestado'); // atestado continua
+  assert.equal(E.ausenciaReal('férias', '2027-07-10', fr), 'férias'); // outras ferias, longe, continuam
+  assert.equal(E.ausenciaReal('férias', '2027-01-05', null), 'férias');
+});
