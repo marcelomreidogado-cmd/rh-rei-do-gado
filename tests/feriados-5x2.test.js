@@ -39,3 +39,17 @@ test('v1.37.1: "alterar equipe" guarda o modo do horário, a terça de cada loja
   assert.match(src, /act === 'refazer'[^\n]*horarioDoMes/);
   assert.match(src, /\.\.\.D\.horarioDoMes\(st\.mes \|\| st\.horarioSalvo/);
 });
+
+test('v1.38: dia da semana que vira o mês (ex.: 03/01) muda direto na escala do mês dono (dezembro)', async () => {
+  await D.save5x2Mes('2026-12', { equipe: ['igor', 'jef'], confirmado: true, folgas: { jef: ['2027-01-03'] }, cobre: {}, extras: [] });
+  const r = await D.editaDiaVizinho('2026-12', 'igor', '2027-01-03', 'bingen');
+  assert.equal(r.cobre.igor['2027-01-03'], 'bingen');
+  const st = await D.load5x2('2027-01');
+  assert.equal(st.vizinhos.ant.cobre.igor['2027-01-03'], 'bingen');
+  assert.deepEqual(st.vizinhos.ant.folgas.jef, ['2027-01-03']);
+  const r2 = await D.editaDiaVizinho('2026-12', 'igor', '2027-01-03', 'T');
+  assert.equal(r2.cobre.igor['2027-01-03'], undefined);
+  assert.equal(await D.editaDiaVizinho('2025-01', 'igor', '2025-01-03', 'F'), null);
+  const src = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
+  assert.match(src, /if \(dono\) \{ await salvaDiaVizinho\(dono, pid, d, v \? u : 'T'\); return; \}/);
+});

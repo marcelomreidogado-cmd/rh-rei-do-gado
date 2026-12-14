@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 // Escala 5x2 do Rei do Gado v1.26 — regras aprovadas em 24/11/2026 (claude/ESCALA-5x2-REGRAS.md). Dados ficticios.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -500,4 +501,46 @@ test('v1.37.2: "um dia no mês" acima de 1h vai em duas terças (a escolhida e a
     for (const e of x.extras) assert.ok(e <= 120);
   }
   assert.ok(viu, 'cenário com mais de 1h');
+});
+
+test('v1.38: férias usam "Nas férias, quem cobre" e completam a escala em cadeia sem trocar o que está à mão', () => {
+  const unid = { coronel: { abre: [0, 2, 3, 4, 5, 6], horario: {}, minimos: {} }, bingen: { abre: [0, 2, 3, 4, 5, 6], horario: {}, minimos: {} } };
+  const ps = [
+    { id: 'gus', unidade: 'coronel', funcao: 'atendimento', funcoes: ['atendimento'], naFolga: '', naFerias: 'jef' },
+    { id: 'jef', unidade: 'bingen', funcao: 'atendimento', funcoes: ['atendimento', 'manipulacao'], naFolga: 'igor' },
+    { id: 'igor', unidade: 'coronel', funcao: 'manipulacao', funcoes: ['manipulacao'], naFolga: '' },
+    { id: 'bru', unidade: 'bingen', funcao: 'atendimento', funcoes: ['atendimento'], naFolga: '-' },
+  ];
+  const weeks = [['2027-01-12', '2027-01-13']];
+  const ferias = (id, d) => (id === 'gus' ? 'férias' : '');
+  const r = E.coberturaFixa({ weeks, pessoas: ps, unidades: unid, folgas: {}, cobre: {}, unavailable: ferias, ausente: ferias, soAusentes: true });
+  assert.equal(r.cobre.jef['2027-01-12'], 'coronel');
+  assert.equal(r.cobre.igor['2027-01-12'], 'bingen');
+  // a mao: Bruno... ninguem; se ja tem alguem cobrindo a Coronel no dia, nao mexe
+  const r2 = E.coberturaFixa({ weeks, pessoas: ps, unidades: unid, folgas: {}, cobre: { bru: { '2027-01-13': 'coronel' } }, unavailable: ferias, ausente: ferias, soAusentes: true });
+  assert.equal((r2.cobre.jef || {})['2027-01-13'], undefined);
+  assert.equal(r2.cobre.bru['2027-01-13'], 'coronel');
+  // na folga (sem ferias) a regra continua a da folga
+  const r3 = E.coberturaFixa({ weeks, pessoas: ps, unidades: unid, folgas: { jef: ['2027-01-12'] }, cobre: {} });
+  assert.equal(r3.cobre.igor['2027-01-12'], 'bingen');
+});
+
+test('v1.38: cobertura de férias tirada à mão não volta sozinha (bloqueado)', () => {
+  const unid = { coronel: { abre: [2], horario: {}, minimos: {} }, bingen: { abre: [2], horario: {}, minimos: {} } };
+  const ps = [{ id: 'gus', unidade: 'coronel', funcoes: ['atendimento'], naFerias: 'jef' }, { id: 'jef', unidade: 'bingen', funcoes: ['atendimento', 'manipulacao'], naFolga: 'igor' }, { id: 'igor', unidade: 'coronel', funcoes: ['manipulacao'] }];
+  const fer = (id) => (id === 'gus' ? 'férias' : '');
+  const r = E.coberturaFixa({ weeks: [['2027-01-12']], pessoas: ps, unidades: unid, folgas: {}, cobre: {}, unavailable: fer, ausente: fer, soAusentes: true, bloqueado: new Set(['jef|2027-01-12']) });
+  assert.equal((r.cobre.jef || {})['2027-01-12'], undefined);
+  assert.equal((r.cobre.igor || {})['2027-01-12'], undefined);
+});
+
+test('v1.38: gerar com Gustavo de férias e Jeferson de folga — Igor continua no Bingen', () => {
+  const unid = { coronel: { abre: [2, 3], horario: {}, minimos: {} }, bingen: { abre: [2, 3], horario: {}, minimos: {} } };
+  const ps = [{ id: 'gus', unidade: 'coronel', funcoes: ['atendimento'], naFerias: 'jef' }, { id: 'jef', unidade: 'bingen', funcoes: ['atendimento', 'manipulacao'], naFolga: 'igor' }, { id: 'igor', unidade: 'coronel', funcoes: ['manipulacao'] }];
+  const fer = (id) => (id === 'gus' ? 'férias' : '');
+  const r = E.coberturaFixa({ weeks: [['2027-01-12', '2027-01-13']], pessoas: ps, unidades: unid, folgas: { jef: ['2027-01-13'] }, cobre: {}, unavailable: fer });
+  assert.equal(r.cobre.igor['2027-01-13'], 'bingen');
+  assert.equal(r.cobre.jef['2027-01-12'], 'coronel');
+  const src = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
+  assert.match(src, /if \(modo === 'rei' && manter\) cobre = semAutoFerias/);
 });

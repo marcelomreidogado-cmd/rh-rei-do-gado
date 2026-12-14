@@ -60,7 +60,7 @@ function modelo() {
   const hor = horarioRei(cfg, mk); // v1.37.2: horario que vale no mes
   const unidades = Object.fromEntries(C.STORES.map((s) => [s.id, { nome: s.nome, ...cfg.lojas[s.id], horario: hor, extras: extrasDe(s.id) }]));
   const lista = equipeLista().filter((p) => equipe.has(p.id) && unidades[p.unidade] && !foraDoMes(p));
-  const pessoas = lista.map((p) => ({ id: p.id, nome: p.nome, unidade: p.unidade, funcao: p.funcao === C.HIBRIDO ? 'atendimento' : p.funcao, funcoes: p.funcao === C.HIBRIDO ? ['atendimento', 'manipulacao'] : [p.funcao], podeCobrir: p.podeCobrir !== false, folgaFixa: p.folgaFixa ?? null, prefereLoja: p.prefereLoja || null, naFolga: p.naFolga || '', empId: p.empId || null, extra: !!p.extra }));
+  const pessoas = lista.map((p) => ({ id: p.id, nome: p.nome, unidade: p.unidade, funcao: p.funcao === C.HIBRIDO ? 'atendimento' : p.funcao, funcoes: p.funcao === C.HIBRIDO ? ['atendimento', 'manipulacao'] : [p.funcao], podeCobrir: p.podeCobrir !== false, folgaFixa: p.folgaFixa ?? null, prefereLoja: p.prefereLoja || null, naFolga: p.naFolga || '', naFerias: p.naFerias || '', empId: p.empId || null, extra: !!p.extra }));
   const porId = Object.fromEntries(pessoas.map((p) => [p.id, p]));
   // afastamento (atestado, ferias...) so para quem veio do cadastro de funcionarios
   const ini = inicio5x2();
@@ -76,6 +76,14 @@ function modelo() {
     folgas = Object.fromEntries(Object.entries(folgas).map(([id, l]) => [id, dv.folgas[id] ? [...(l || []).filter((d) => !dset.has(d)), ...dv.folgas[id]].sort() : l]));
     cobre = Object.fromEntries(Object.entries(cobre).map(([id, mm]) => [id, Object.fromEntries(Object.entries(mm || {}).filter(([d]) => !dset.has(d)))]));
     for (const d of dset) { const x = donoDe(d); for (const [id, mm] of Object.entries(x?.cobre || {})) if (mm && mm[d]) (cobre[id] = cobre[id] || {})[d] = mm[d]; }
+  }
+  // v1.38 (Marcelo 14/12): ferias/afastamento ja entram com quem cobre (Equipe -> "Nas ferias, quem cobre", ou a regra da folga),
+  // sem precisar gerar de novo. So completa: nunca tira nem troca cobertura que ja esta na escala.
+  const ausente = (id, d) => (ini && d < ini) || !porId[id]?.empId ? '' : awayReason(porId[id].empId, d);
+  autoFerias = new Map();
+  if (folgas) {
+    const antes = cobre; cobre = E.coberturaFixa({ weeks: semanas(), pessoas, unidades, folgas, cobre, unavailable, ausente, soAusentes: true, bloqueado: new Set(st.mes?.semAuto || []) }).cobre;
+    for (const [id, mm] of Object.entries(cobre)) for (const [d, u] of Object.entries(mm || {})) if ((antes[id] || {})[d] !== u) autoFerias.set(`${id}|${d}`, u);
   }
   return { unidades, funcoes: FUN_REI, pessoas, semFolga: cfg.semFolga || [6], domingo3: cfg.domingo3 !== false, folgas, cobre, turnoMan: st.mes?.turnos || {}, plano: st.mes?.plano || {}, unavailable, inicio: ini, ...cargaCfg(cfg), horasModo: 'unico' };
 }
@@ -164,8 +172,9 @@ function editorEquipe(box, lista, marcados) {
       <td><select class="in eq-fixa" title="Folga fixa escolhida por você (vazio = a folga gira)"><option value="">Gira</option>${[2, 3, 4, 5].map((d) => `<option value="${d}" ${p.folgaFixa != null && Number(p.folgaFixa) === d ? 'selected' : ''}>${C.DIAS_SEM[d]}</option>`).join('')}</select></td>
       <td><select class="in eq-pref" ${p.podeCobrir !== false ? '' : 'disabled'} title="Loja que essa pessoa vai cobrir primeiro">${`<option value="">${p.podeCobrir !== false ? 'Qualquer' : '—'}</option>`}${C.STORES.filter((x) => x.id !== p.unidade).map((x) => `<option value="${x.id}" ${p.prefereLoja === x.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></td>
       <td><select class="in eq-nafolga" title="Quando essa pessoa folga (ou sai para cobrir), quem vai para a loja dela">${modo === 'rei' ? `<option value="">Automático</option><option value="-" ${p.naFolga === '-' ? 'selected' : ''}>Ninguém (quem fica faz as duas)</option>${lista.filter((q) => q.id !== p.id && q.nome).map((q) => `<option value="${esc(q.id)}" ${p.naFolga === q.id ? 'selected' : ''}>${esc(nomeCurto(q.nome))}</option>`).join('')}` : '<option value="">Automático</option>'}</select></td>
+      <td><select class="in eq-naferias" title="Nas férias ou afastamento, quem vai para a loja dela (vazio = igual à folga)">${modo === 'rei' ? `<option value="">Igual à folga</option><option value="-" ${p.naFerias === '-' ? 'selected' : ''}>Ninguém (quem fica faz as duas)</option>${lista.filter((q) => q.id !== p.id && q.nome).map((q) => `<option value="${esc(q.id)}" ${p.naFerias === q.id ? 'selected' : ''}>${esc(nomeCurto(q.nome))}</option>`).join('')}` : '<option value="">Igual à folga</option>'}</select></td>
       <td><button type="button" class="icon-btn" data-eq-del="${esc(p.id)}" title="Tirar da lista">✕</button></td></tr>`; }).join('');
-  const desenha = () => { box.innerHTML = `<div class="table-wrap"><table class="grid x5-eq"><thead><tr><th title="Entra no mês">Mês</th><th>Nome</th><th>Loja</th><th>Função</th><th title="Pode ir a outra loja cobrir folga">Cobre outras lojas</th><th title="Dia fixo de folga escolhido por você; vazio = gira">Folga fixa</th><th title="Loja que essa pessoa cobre primeiro">Prefere cobrir</th><th title="Quando essa pessoa folga, quem vai para a loja dela">Na folga, quem cobre</th><th></th></tr></thead><tbody>${linhas()}</tbody></table></div>
+  const desenha = () => { box.innerHTML = `<div class="table-wrap"><table class="grid x5-eq"><thead><tr><th title="Entra no mês">Mês</th><th>Nome</th><th>Loja</th><th>Função</th><th title="Pode ir a outra loja cobrir folga">Cobre outras lojas</th><th title="Dia fixo de folga escolhido por você; vazio = gira">Folga fixa</th><th title="Loja que essa pessoa cobre primeiro">Prefere cobrir</th><th title="Quando essa pessoa folga, quem vai para a loja dela">Na folga, quem cobre</th><th title="Nas férias ou afastamento, quem vai para a loja dela">Nas férias, quem cobre</th><th></th></tr></thead><tbody>${linhas()}</tbody></table></div>
     <button type="button" class="btn sm" data-eq-add="1">＋ Incluir extra</button>`; };
   const ler = () => {
     for (const tr of box.querySelectorAll('tr[data-eq]')) {
@@ -174,6 +183,7 @@ function editorEquipe(box, lista, marcados) {
       p.podeCobrir = tr.querySelector('.eq-cobre').checked;
       const pf = tr.querySelector('.eq-pref').value; p.prefereLoja = p.podeCobrir && pf && pf !== p.unidade ? pf : null;
       const nf = tr.querySelector('.eq-nafolga'); p.naFolga = nf ? nf.value : '';
+      const nfe = tr.querySelector('.eq-naferias'); p.naFerias = nfe ? nfe.value : ''; // v1.38
       const fx = tr.querySelector('.eq-fixa').value; p.folgaFixa = fx === '' ? null : Number(fx); // v1.30: quem escolhe é o Marcelo
       if (tr.querySelector('.eq-mes').checked) marcados.add(p.id); else marcados.delete(p.id);
     }
@@ -745,7 +755,7 @@ const situacao = (m, u, f, d) => {
 const diaTxt = (d) => `${C.DIAS_SEM_LONGO[C.weekday(d)].toLowerCase()} ${C.fmtDM(d)}`;
 /** Clique no dia de uma pessoa: escolher trabalhar na própria loja, folga ou cobrir uma loja (mostra o que falta em cada uma). */
 function abrirDia(pid, d) {
-  const dono = semanaDoVizinho(d); if (dono) { toast(`Essa semana é da escala de ${C.monthLabel(dono)} — mude por lá.`); return; }
+  const dono = semanaDoVizinho(d); // v1.38: a semana e do mes vizinho — a mudanca vai para a escala dele (antes bloqueava)
   const m = modelo();
   const p = m.pessoas.find((x) => x.id === pid); if (!p) return;
   const folga = (m.folgas[pid] || []).includes(d), vai = (m.cobre[pid] || {})[d];
@@ -777,10 +787,13 @@ function abrirDia(pid, d) {
       }
       const b = ev.target.closest('[data-op]'); if (!b) return;
       const k = b.dataset.op; md.close();
+      if (dono) { await salvaDiaVizinho(dono, pid, d, k); return; }
       const fl = new Set(m.folgas[pid] || []); k === 'F' ? fl.add(d) : fl.delete(d);
       const cb = { ...(m.cobre[pid] || {}) }; if (k !== 'T' && k !== 'F') cb[d] = k; else delete cb[d];
+      const tira = k === 'T' && autoFerias.has(`${pid}|${d}`); // v1.38: tirar a cobertura de ferias = fica na loja dele (guardado)
+      if (tira || autoFerias.has(`${pid}|${d}`)) await marcaSemAuto(pid, d, tira);
       if (b.dataset.tn !== undefined) await salvaTurno(pid, d, +b.dataset.tn);
-      await salvar({ ...m.folgas, [pid]: [...fl].sort() }, { ...m.cobre, [pid]: cb });
+      await salvar({ ...m.folgas, [pid]: [...fl].sort() }, { ...m.cobre, [pid]: cb }, [`${pid}|${d}`]);
       draw();
     }),
     actions: [{ label: 'Fechar' }],
@@ -806,8 +819,10 @@ function abrirCobrir(u, f, d) {
     onMount: (md) => md.el.addEventListener('click', async (ev) => {
       const v = ev.target.closest('[data-vem]'), t = ev.target.closest('[data-tira]'); if (!v && !t) return;
       const pid = (v || t).dataset[v ? 'vem' : 'tira']; md.close();
+      const dono = semanaDoVizinho(d); if (dono) { await salvaDiaVizinho(dono, pid, d, v ? u : 'T'); return; } // v1.38
       const cb = { ...(m.cobre[pid] || {}) }; if (v) cb[d] = u; else delete cb[d];
-      await salvar(m.folgas, { ...m.cobre, [pid]: cb });
+      if (autoFerias.has(`${pid}|${d}`)) await marcaSemAuto(pid, d, !v); // v1.38: tirou a cobertura de ferias — fica guardado
+      await salvar(m.folgas, { ...m.cobre, [pid]: cb }, [`${pid}|${d}`]);
       draw();
     }),
     actions: [{ label: 'Fechar' }],
@@ -901,7 +916,32 @@ async function salvaTurno(pid, d, i) {
   if (modo === 'rei') { const t = { ...(st.mes.turnos || {}) }; t[pid] = { ...(t[pid] || {}), [d]: i }; st.mes.turnos = t; }
   else { const mm = st.outro.meses?.[mk] || {}; const t = { ...(mm.turnos || {}) }; t[pid] = { ...(t[pid] || {}), [d]: i }; st.outro.meses = { ...(st.outro.meses || {}), [mk]: { ...mm, turnos: t } }; }
 }
-async function salvar(folgas, cobre) {
+/** v1.38: grava o dia na escala do mes dono da semana e atualiza a tela (sem recarregar a pagina). */
+async function salvaDiaVizinho(dono, pid, d, k) {
+  const r = await D.editaDiaVizinho(dono, pid, d, k);
+  if (!r) { toast(`A escala de ${C.monthLabel(dono)} não está confirmada — mude por lá.`, 'err'); return; }
+  for (const x of [st.vizinhos?.ant, st.vizinhos?.prox]) if (x && x.mk === dono) { x.folgas = r.folgas; x.cobre = r.cobre; }
+  toast(`Salvo na escala de ${C.monthLabel(dono)} (a semana é de lá).`); draw();
+}
+
+/** v1.38: coberturas de ferias calculadas na tela (nao sao gravadas: continuam se ajustando sozinhas se as ferias mudarem). */
+let autoFerias = new Map();
+const semAutoFerias = (cobre, manter = []) => {
+  const fica = new Set(manter); const out = {};
+  for (const [id, mm] of Object.entries(cobre || {})) out[id] = Object.fromEntries(Object.entries(mm || {}).filter(([d, u]) => fica.has(`${id}|${d}`) || autoFerias.get(`${id}|${d}`) !== u));
+  return out;
+};
+
+/** v1.38: a cobertura de ferias que o Marcelo tirou a mao nao volta sozinha (st.mes.semAuto = ['pessoa|data']). */
+async function marcaSemAuto(pid, d, bloquear) {
+  const s = new Set(st.mes?.semAuto || []); const k = `${pid}|${d}`; if (bloquear) s.add(k); else s.delete(k);
+  st.mes = { ...st.mes, semAuto: [...s] };
+}
+
+async function salvar(folgas, cobre, manter = null) {
+  // v1.38: so nas edicoes de UM dia (abrirDia/abrirCobrir passam 'manter') tira a cobertura de ferias calculada na tela;
+  // gerar, refazer e sugestoes gravam o que calcularam inteiro (a cobertura de ferias de la foi feita com as folgas certas)
+  if (modo === 'rei' && manter) cobre = semAutoFerias(cobre, manter);
   if (modo === 'rei') { st.mes.folgas = folgas; st.mes.cobre = cobre; await salvaMes(st.mes); if (versao === 'B') st.mesB = st.mes; else st.mesA = st.mes; }
   else { st.outro.meses = { ...(st.outro.meses || {}), [mk]: { ...(st.outro.meses?.[mk] || {}), folgas, cobre } }; await D.save5x2Outro(st.outro); }
 }
