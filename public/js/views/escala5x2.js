@@ -282,7 +282,7 @@ function telaEscala() {
   // depois de cada domingo (e no fim do mes) uma coluna com as horas da semana: quanto fez, quanto falta ou passa
   // v1.40 (Marcelo 15/12): a semana que vira o mes aparece INTEIRA (segunda a domingo) nos dois meses — espelho: em dezembro
   // aparecem 01 a 03/01 e em janeiro 28 a 31/12. Mexer em qualquer um dos dois grava na escala dona da semana.
-  const diasG = weeks.flat();
+  const diasG = modo === 'rei' ? weeks.flat() : dias; // Outro negocio (FINI) nao tem mes dono da semana: fica como era
   const fimSem = new Set(diasG.filter((d, i) => C.weekday(d) === 0 || i === diasG.length - 1));
   const diasCols = carga ? diasG.flatMap((d) => (fimSem.has(d) ? [d, 'S' + d] : [d])) : diasG;
   const segDe = (d) => C.isoAddDays(d, -((C.weekday(d) + 6) % 7));
