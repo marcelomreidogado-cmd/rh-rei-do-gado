@@ -645,3 +645,116 @@ export function garanteAbertura({ weeks, pessoas, unidades, folgas, cobre = {}, 
   if (mexeu) for (const p of pessoas) { const c = carga[p.id]; if (!c) continue; for (const s of c.semanas) { const ds = weeks.find((w) => w[0] === s.inicio) || []; const esp = s.especiais || 0; const tot = ds.reduce((a, x) => a + (c.dias[x] ? c.dias[x].horas : 0), 0); s.normais = Math.round((tot - esp) * 10000) / 10000; s.horas = Math.round(tot * 10000) / 10000; } }
   return mexeu;
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// v1.39 (Marcelo 15/12): a escala se confere sozinha quando ele mexe — semana com folga a mais/a menos e domingo
+// fora do ciclo de 3 semanas (inclusive entre dezembro e janeiro). Ela nunca troca nada sozinha, a nao ser cortar a
+// folga a mais na hora em que ele marca uma folga (avisando qual tirou); o resto aparece como sugestao com Aplicar.
+// ---------------------------------------------------------------------------------------------------------------
+const lojaFechadaNoDia = (un, d) => !!un && !(un.abre || []).includes(C.weekday(d)) && !C.fechadoEm(un, d);
+
+/** Folgas da pessoa na semana: dia de loja fechada (segunda) + folgas marcadas. Feriado com a loja fechada nao conta. */
+export function folgasNaSemana({ week, p, unidades, folgas }) {
+  const un = unidades[p.unidade]; const fl = new Set(folgas[p.id] || []);
+  return week.filter((d) => !C.fechadoEm(un, d) && (lojaFechadaNoDia(un, d) || fl.has(d)));
+}
+
+/** Ao marcar folga em d: se a semana ficar com mais de 2 folgas, qual folga tirar (o domingo, se a nova nao for domingo; senao a outra). */
+export function folgaParaCortar({ week, p, unidades, folgas, d }) {
+  const todas = folgasNaSemana({ week, p, unidades, folgas });
+  if (todas.length <= 2) return null;
+  const un = unidades[p.unidade];
+  const outras = todas.filter((x) => x !== d && !lojaFechadaNoDia(un, x));
+  if (!outras.length) return null;
+  const dom = outras.find((x) => C.weekday(x) === 0);
+  return C.weekday(d) !== 0 && dom ? dom : outras[outras.length - 1];
+}
+
+/** Melhor dia de terca a sexta para uma folga: onde a loja/funcao da pessoa tem mais gente trabalhando. */
+function melhorDiaFolga({ week, p, pessoas, unidades, folgas, unavailable, evitar = [] }) {
+  const un = unidades[p.unidade];
+  const cands = week.filter((d) => [2, 3, 4, 5].includes(C.weekday(d)) && (un.abre || []).includes(C.weekday(d)) && !C.fechadoEm(un, d)
+    && !unavailable(p.id, d) && !(folgas[p.id] || []).includes(d) && !evitar.includes(d));
+  const nTrab = (d) => pessoas.filter((q) => q.id !== p.id && q.unidade === p.unidade && (q.funcao === p.funcao || q.funcao === 'hibrido')
+    && !unavailable(q.id, d) && !(folgas[q.id] || []).includes(d)).length;
+  return cands.sort((a, b) => nTrab(b) - nTrab(a) || a.localeCompare(b))[0] || null;
+}
+
+/** Semana com folga a mais (mais de 2) ou a menos (trabalharia mais de 5 dias). Devolve problemas com sugestao (folgas novas). */
+export function conferirSemanas({ weeks, pessoas, unidades, folgas, unavailable = () => '', inicio = '' }) {
+  const out = [];
+  for (const week of weeks) {
+    for (const p of pessoas) {
+      const un = unidades[p.unidade]; if (!un) continue;
+      const fl = folgasNaSemana({ week, p, unidades, folgas });
+      const disp = week.filter((d) => !(inicio && d < inicio) && !unavailable(p.id, d));
+      if (fl.length > 2 && disp.length === week.length) {
+        const tira = fl.filter((x) => !lojaFechadaNoDia(un, x));
+        const tiraD = tira.find((x) => C.weekday(x) === 0) || tira[tira.length - 1];
+        if (!tiraD) continue;
+        out.push({ tipo: 'mais', pid: p.id, semana: week[0], dias: fl, texto: `${fl.length} folgas na semana — tirar a folga de ${C.DIAS_SEM[C.weekday(tiraD)].toLowerCase()} ${tiraD.slice(8)}/${tiraD.slice(5, 7)}`,
+          aplica: { ...folgas, [p.id]: (folgas[p.id] || []).filter((x) => x !== tiraD) } });
+        continue;
+      }
+      if (disp.length !== week.length) continue; // semana com ferias/afastamento ou antes do inicio: nao cobra folga
+      const trab = week.filter((d) => (un.abre || []).includes(C.weekday(d)) && !C.fechadoEm(un, d) && !(folgas[p.id] || []).includes(d)).length;
+      if (trab > 5) {
+        const nova = melhorDiaFolga({ week, p, pessoas, unidades, folgas, unavailable });
+        out.push({ tipo: 'menos', pid: p.id, semana: week[0], texto: nova ? `trabalha ${trab} dias na semana — dar folga ${C.DIAS_SEM[C.weekday(nova)].toLowerCase()} ${nova.slice(8)}/${nova.slice(5, 7)}` : `trabalha ${trab} dias na semana`,
+          aplica: nova ? { ...folgas, [p.id]: [...(folgas[p.id] || []), nova].sort() } : null });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Domingo fora do ciclo (folga de domingo a cada 3 semanas, contando o mes anterior). folgasTodas = folgas deste mes
+ * juntas com as do mes anterior; donos = datas que este mes pode mudar. Sugestao: trocar o domingo de folga para o certo
+ * (na semana que perde o domingo entra uma folga de terca a sexta; na semana que ganha, sai a folga de terca a sabado).
+ */
+export function cicloDomingo({ weeks, pessoas, unidades, folgas, folgasTodas, unavailable = () => '', inicio = '' }) {
+  const out = [];
+  const doms = weeks.map((w) => w.find((d) => C.weekday(d) === 0)).filter(Boolean);
+  const semanaDe = (d) => weeks.find((w) => w.includes(d));
+  for (const p of pessoas) {
+    const un = unidades[p.unidade]; if (!un || !(un.abre || []).includes(0)) continue;
+    const todos = (folgasTodas[p.id] || []).filter((d) => C.weekday(d) === 0 && !(inicio && d < inicio)).sort();
+    const antes = todos.filter((d) => d < doms[0]);
+    if (!antes.length) continue; // sem domingo de folga anterior na 5x2: o gerador ja escolhe o grupo
+    let ultimo = antes[antes.length - 1];
+    for (const s of doms) {
+      const esperado = C.isoAddDays(ultimo, 21);
+      const folgou = (folgas[p.id] || []).includes(s);
+      if (s < esperado) { if (folgou) { out.push(trocaDomingo({ p, de: s, para: doms.find((x) => x >= esperado && !unavailable(p.id, x)) || null, semanaDe, pessoas, unidades, folgas, unavailable, motivo: `folga domingo ${s.slice(8)}/${s.slice(5, 7)}, mas o último foi ${ultimo.slice(8)}/${ultimo.slice(5, 7)} (antes das 3 semanas)` })); break; } continue; }
+      if (s >= esperado) { // >= : se o certo ja passou (mes anterior), vale o primeiro domingo daqui
+        if (folgou) { ultimo = s; continue; }
+        if (unavailable(p.id, s) || C.fechadoEm(un, s)) { ultimo = s; continue; } // ferias/feriado no domingo certo: o ciclo segue
+        const de = doms.find((x) => x > s && (folgas[p.id] || []).includes(x)) || null;
+        out.push(trocaDomingo({ p, de, para: s, semanaDe, pessoas, unidades, folgas, unavailable, motivo: s === esperado ? `o domingo de folga devia ser ${s.slice(8)}/${s.slice(5, 7)} (3 semanas depois de ${ultimo.slice(8)}/${ultimo.slice(5, 7)})` : `mais de 3 semanas sem folga de domingo (a última foi ${ultimo.slice(8)}/${ultimo.slice(5, 7)})` }));
+        break;
+      }
+    }
+  }
+  return out.filter(Boolean);
+}
+
+function trocaDomingo({ p, de, para, semanaDe, pessoas, unidades, folgas, unavailable, motivo }) {
+  let fl = [...(folgas[p.id] || [])];
+  const partes = [];
+  if (de) {
+    fl = fl.filter((x) => x !== de);
+    const w = semanaDe(de); const nova = w && melhorDiaFolga({ week: w, p, pessoas, unidades, folgas: { ...folgas, [p.id]: fl }, unavailable });
+    if (nova) fl.push(nova);
+    partes.push(`trabalha dom ${de.slice(8)}/${de.slice(5, 7)}${nova ? ` e folga ${C.DIAS_SEM[C.weekday(nova)].toLowerCase()} ${nova.slice(8)}` : ''}`);
+  }
+  if (para) {
+    const w = semanaDe(para);
+    const sai = w && fl.find((x) => w.includes(x) && x !== para && [2, 3, 4, 5, 6].includes(C.weekday(x)));
+    if (sai) fl = fl.filter((x) => x !== sai);
+    fl.push(para);
+    partes.push(`folga dom ${para.slice(8)}/${para.slice(5, 7)}${sai ? ` e trabalha ${C.DIAS_SEM[C.weekday(sai)].toLowerCase()} ${sai.slice(8)}` : ''}`);
+  }
+  if (!partes.length) return null;
+  return { tipo: 'domingo', pid: p.id, semana: para || de, texto: `${motivo} — sugestão: ${partes.join('; ')}`, aplica: { ...folgas, [p.id]: [...new Set(fl)].sort() } };
+}
