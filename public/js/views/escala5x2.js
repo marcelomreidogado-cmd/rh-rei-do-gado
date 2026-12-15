@@ -1010,7 +1010,7 @@ async function marcaSemAuto(pid, d, bloquear) {
  */
 function abrirFolha() {
   const m = modelo(); const dias = semanas().flat(); let loja = '';
-  const dados = () => montarFolha({ m, dias, carga: st._carga, sigla, mk, loja, nomeCurto, rotulo });
+  const dados = () => montarFolha({ m, dias, carga: st._carga, sigla, mk, loja, nomeCurto, rotulo, versao: versao === 'B' ? 'versão B' : '' });
   const chips = () => `<div class="fl-chips">${['', ...Object.keys(m.unidades)].map((u) => `<button class="chip ${u === loja ? 'on' : ''}" data-fl="${esc(u)}">${u ? esc(m.unidades[u].nome) : 'Todas as lojas'}</button>`).join('')}</div>`;
   const nomeArq = () => `escala-${mk}${loja ? '-' + loja : ''}.png`;
   const imagem = () => new Promise((ok) => desenharFolha(dados()).toBlob((b) => ok(new File([b], nomeArq(), { type: 'image/png' })), 'image/png'));
