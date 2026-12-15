@@ -847,7 +847,7 @@ function abrirCobrir(u, f, d) {
   const un = m.unidades[u]; if (!un) return;
   const s = situacao(m, u, f, d);
   const livre = (p) => C.abreEm(m.unidades[p.unidade], d) && !(m.folgas[p.id] || []).includes(d) && !m.unavailable(p.id, d);
-  const vindo = m.pessoas.filter((p) => (m.cobre[p.id] || {})[d] === u);
+  const vindo = m.pessoas.filter((p) => (m.cobre[p.id] || {})[d] === u && C.funcoesP(p).includes(f)); // v1.39 (15/12): no Atendimento nao mostra quem veio cobrir a Manipulacao
   const cands = m.pessoas.filter((p) => p.unidade !== u && C.funcoesP(p).includes(f) && livre(p) && (m.cobre[p.id] || {})[d] !== u)
     .map((p) => { const ja = (m.cobre[p.id] || {})[d]; const casa = situacao(m, p.unidade, f, d); return { p, ja, casa, fica: casa.tem - (ja ? 0 : 1) }; })
     .sort((a, b) => (a.p.podeCobrir === false) - (b.p.podeCobrir === false) || (b.fica - b.casa.min) - (a.fica - a.casa.min) || a.p.nome.localeCompare(b.p.nome));
