@@ -86,7 +86,11 @@ export function desenharFolha(f, { escala = 2 } = {}) {
   }
   const alt = (l) => (l.tipo === 'p' ? (l.p.horario ? linhaH2 : linhaH) : 26);
   const W = pad * 2 + nomeW + celW * f.dias.length;
-  const H = topo + 34 + linhas.reduce((a, l) => a + alt(l), 0) + (f.especiais ? 82 : 60);
+  // rodape quebrado pela largura (dezembro tem poucas colunas e a legenda e comprida)
+  const med = document.createElement('canvas').getContext('2d');
+  const quebra = (txt, font) => { med.font = font; const out = []; let cur = ''; for (const w of String(txt).split(' ')) { const t = cur ? cur + ' ' + w : w; if (med.measureText(t).width > W - pad * 2 && cur) { out.push(cur); cur = w; } else cur = t; } if (cur) out.push(cur); return out; };
+  const rod = [...(f.especiais ? quebra(f.especiais, 'bold 12px system-ui, sans-serif').map((t) => ({ t, esp: true })) : []), ...quebra(f.legenda, '12px system-ui, sans-serif').map((t) => ({ t })), ...quebra(f.siglas, '12px system-ui, sans-serif').map((t) => ({ t }))];
+  const H = topo + 34 + linhas.reduce((a, l) => a + alt(l), 0) + 20 + rod.length * 20;
   const cv = document.createElement('canvas'); cv.width = W * escala; cv.height = H * escala;
   const g = cv.getContext('2d'); g.scale(escala, escala);
   const css = getComputedStyle(document.documentElement);
@@ -130,8 +134,6 @@ export function desenharFolha(f, { escala = 2 } = {}) {
     });
     y += h;
   }
-  g.font = '12px system-ui, sans-serif';
-  if (f.especiais) { g.fillStyle = verm; g.font = 'bold 12px system-ui, sans-serif'; g.fillText(f.especiais, pad, y + 20); y += 22; g.font = '12px system-ui, sans-serif'; }
-  g.fillStyle = muted; g.fillText(f.legenda, pad, y + 20); g.fillText(f.siglas, pad, y + 40);
+  rod.forEach((r, i) => { g.fillStyle = r.esp ? verm : muted; g.font = `${r.esp ? 'bold ' : ''}12px system-ui, sans-serif`; g.fillText(r.t, pad, y + 20 + i * 20); });
   return cv;
 }
