@@ -207,6 +207,7 @@ table.hs.hl td .hl-it small{display:inline;font-size:var(--fs-xs);margin:0}
 
 /* v1.26: escala 5x2 Rei do Gado — abaixo do mínimo em AZUL (avaliar extra), não é falta de pessoal */
 .x5-abaixo{background:var(--info-claro);color:var(--blue);border-radius:var(--r);padding:8px 12px;margin:8px 0;display:grid;gap:3px}.x5-abaixo small{color:var(--blue)}
+.x5-abaixo.x5-confere{background:var(--aviso-claro);color:var(--ink)}.x5-abaixo.x5-confere small{color:var(--muted)} /* v1.39 conferencia das folgas */
 .x5grid tr.cont td.abaixo{color:#fff;background:var(--blue);font-weight:700}.lg.abaixo{background:var(--blue);color:#fff}
 .x5grid td.ws-mes{font-variant-numeric:tabular-nums;color:var(--ink,var(--ink));font-weight:600}
 .x5-hsep{margin-left:14px}

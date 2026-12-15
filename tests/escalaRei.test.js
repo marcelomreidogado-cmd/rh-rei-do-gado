@@ -591,3 +591,37 @@ test('v1.38.4: "um dia no mês" nunca passa de 10h de trabalho no dia (loja 9-19
   const c = E.horarioUnico({ weeks, mk, pessoas: ps, unidades: u9, folgas: r.folgas, cobre: r.cobre, unavailable: ferias, almoco: 60, diaCedo: dia });
   for (const p of ps) for (const e of c[p.id].extras) assert.ok(e <= 60, `${p.id} ${e}`);
 });
+
+test('v1.39: semana com 3 folgas — corta o domingo; conferência acha folga a mais e a menos', () => {
+  const un = { lj: { abre: [0, 2, 3, 4, 5, 6], horario: {}, minimos: {} } };
+  const p = { id: 'a', unidade: 'lj', funcao: 'atendimento' }, q = { id: 'b', unidade: 'lj', funcao: 'atendimento' };
+  const week = ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08', '2027-01-09', '2027-01-10'];
+  // segunda (fechada) + quarta marcada agora + domingo = 3 folgas -> corta o domingo
+  assert.equal(E.folgaParaCortar({ week, p, unidades: un, folgas: { a: ['2027-01-06', '2027-01-10'] }, d: '2027-01-06' }), '2027-01-10');
+  // marcou o domingo: corta a quarta
+  assert.equal(E.folgaParaCortar({ week, p, unidades: un, folgas: { a: ['2027-01-06', '2027-01-10'] }, d: '2027-01-10' }), '2027-01-06');
+  assert.equal(E.folgaParaCortar({ week, p, unidades: un, folgas: { a: ['2027-01-06'] }, d: '2027-01-06' }), null);
+  const c = E.conferirSemanas({ weeks: [week], pessoas: [p, q], unidades: un, folgas: { a: ['2027-01-06', '2027-01-10'], b: [] } });
+  assert.equal(c.find((x) => x.pid === 'a').tipo, 'mais');
+  assert.deepEqual(c.find((x) => x.pid === 'a').aplica.a, ['2027-01-06']);
+  const m = c.find((x) => x.pid === 'b'); assert.equal(m.tipo, 'menos'); assert.equal(m.aplica.b.length, 1);
+  // feriado com a loja fechada nao conta como folga e nao cobra folga a mais
+  const unF = { lj: { ...un.lj, extras: { '2027-01-08': { tipo: 'fechado' } } } };
+  assert.equal(E.conferirSemanas({ weeks: [week], pessoas: [p], unidades: unF, folgas: { a: ['2027-01-10'] } }).length, 0);
+});
+
+test('v1.39: domingo fora do ciclo entre dezembro e janeiro (03 e 10 seguidos) — sugere trocar para 24', () => {
+  const un = { lj: { abre: [0, 2, 3, 4, 5, 6], horario: {}, minimos: {} } };
+  const p = { id: 'a', unidade: 'lj', funcao: 'atendimento' };
+  const weeks = C.semanasDoMes('2027-01').filter((w) => w[0].slice(0, 7) === '2027-01');
+  const folgas = { a: ['2027-01-10', '2027-01-13', '2027-01-20', '2027-01-27'] };
+  const todas = { a: ['2026-12-16', '2027-01-03', ...folgas.a] };
+  const r = E.cicloDomingo({ weeks, pessoas: [p], unidades: un, folgas, folgasTodas: todas, inicio: '2026-12-14' });
+  assert.equal(r.length, 1);
+  assert.ok(r[0].aplica.a.includes('2027-01-24') && !r[0].aplica.a.includes('2027-01-10'), JSON.stringify(r[0].aplica.a));
+  // 5x2 por semana continua: a semana de 04-10 ganha um dia de terca a sexta; a de 18-24 perde o 20
+  assert.ok(r[0].aplica.a.some((d) => d >= '2027-01-05' && d <= '2027-01-08'));
+  assert.ok(!r[0].aplica.a.includes('2027-01-20'));
+  // no ciclo certo: nada a sugerir
+  assert.equal(E.cicloDomingo({ weeks, pessoas: [p], unidades: un, folgas: { a: ['2027-01-06', '2027-01-13', '2027-01-24'] }, folgasTodas: { a: ['2027-01-03', '2027-01-06', '2027-01-13', '2027-01-24'] }, inicio: '2026-12-14' }).length, 0);
+});

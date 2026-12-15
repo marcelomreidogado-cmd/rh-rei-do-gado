@@ -53,3 +53,14 @@ test('v1.38: dia da semana que vira o mês (ex.: 03/01) muda direto na escala do
   const src = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
   assert.match(src, /if \(dono\) \{ await salvaDiaVizinho\(dono, pid, d, v \? u : 'T'\); return; \}/);
 });
+
+test('v1.39: Aplicar da semana do mês anterior usa só as folgas do mês dono (a cópia em janeiro pode estar velha)', async () => {
+  await D.save5x2Mes('2026-12', { equipe: ['p'], confirmado: true, folgas: { p: ['2026-12-29'] }, cobre: {}, extras: [] });
+  await D.save5x2Mes('2027-01', { equipe: ['p'], confirmado: true, folgas: { p: ['2026-12-30', '2027-01-06'] }, cobre: {}, extras: [] }); // copia velha: 30/12
+  const st = await D.load5x2('2027-01');
+  const antes = new Set(st.vizinhos.ant.folgas.p), depois = new Set(['2026-12-29', '2026-12-30']);
+  let r = null; for (const d of ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31']) if (antes.has(d) !== depois.has(d)) r = (await D.editaDiaVizinho('2026-12', 'p', d, depois.has(d) ? 'F' : 'T')) || r;
+  assert.ok(r && r.folgas.p.includes('2026-12-30'));
+  const src = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
+  assert.match(src, /const antes = new Set\(\(vz\?\.folgas \|\| \{\}\)\[x\.pid\] \|\| \[\]\)/);
+});
