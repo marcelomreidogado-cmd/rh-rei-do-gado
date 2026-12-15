@@ -280,8 +280,11 @@ function telaEscala() {
   const resumo = resumoConfere(m) + resumoFaltas(faltas, m, avisos) + (carga ? resumoCarga(carga, m) : '') + (carga && modo === 'rei' ? resumoAbertura(carga, m, dias) : '');
   montaSiglas(m.unidades);
   // depois de cada domingo (e no fim do mes) uma coluna com as horas da semana: quanto fez, quanto falta ou passa
-  const fimSem = new Set(dias.filter((d, i) => C.weekday(d) === 0 || i === dias.length - 1));
-  const diasCols = carga ? dias.flatMap((d) => (fimSem.has(d) ? [d, 'S' + d] : [d])) : dias;
+  // v1.40 (Marcelo 15/12): a semana que vira o mes aparece INTEIRA (segunda a domingo) nos dois meses — espelho: em dezembro
+  // aparecem 01 a 03/01 e em janeiro 28 a 31/12. Mexer em qualquer um dos dois grava na escala dona da semana.
+  const diasG = modo === 'rei' ? weeks.flat() : dias; // Outro negocio (FINI) nao tem mes dono da semana: fica como era
+  const fimSem = new Set(diasG.filter((d, i) => C.weekday(d) === 0 || i === diasG.length - 1));
+  const diasCols = carga ? diasG.flatMap((d) => (fimSem.has(d) ? [d, 'S' + d] : [d])) : diasG;
   const segDe = (d) => C.isoAddDays(d, -((C.weekday(d) + 6) % 7));
   const semCol = (tipo, d, p) => {
     if (tipo === 'th') return `<th class="ws" title="Horas da semana de ${C.fmtDM(segDe(d))} (meta ${C.metaSemanal(segDe(d), m.jornada)}h)"><small>sem.</small>h</th>`;
@@ -308,7 +311,7 @@ function telaEscala() {
       const nd = (d) => C.unidadesNoDia(m.unidades, d)[u];
       const contaSem = (p) => weeks.map((w) => w.filter((d) => !C.fechadoEm(un, d) && (!aD(d) || (m.folgas[p.id] || []).includes(d) || (m.unavailable(p.id, d) && m.unavailable(p.id, d) !== 'antes da 5x2'))).length);
       return `<section class="store x5"><h2>${esc(un.nome)}</h2><div class="table-wrap"><table class="x5grid"><thead><tr><th class="nm"></th>${diasCols.map((d) => { if (d[0] === 'S') return semCol('th', d.slice(1)); const w = C.weekday(d); const ab = aD(d); const ex = (un.extras || {})[d]; const h = (nd(d).horario || {})[w]; const hTxt = ab && h && h[0] && h[1] ? `${h[0]}–${h[1]}` : '';
-        return `<th class="${ab ? '' : 'fech'} ${ex && ex.tipo !== 'horario' ? (ex.tipo === 'extra' ? 'extra' : 'feriado') : ''} ${w === 1 ? 'sem' : ''} ${w === 0 ? 'dom' : ''}" title="${ab ? `${ex ? (ex.tipo === 'feriado' ? 'Feriado' : ex.tipo === 'horario' ? 'Horário diferente' : 'Abertura extra') : 'Aberta'}${hTxt ? ` ${hTxt}` : ''}${ex?.obs ? ` — ${ex.obs}` : ''}` : ex?.tipo === 'fechado' ? `Feriado — loja fechada${ex.obs ? ` — ${ex.obs}` : ''}` : 'fechado'}"><small>${C.DIAS_SEM[w][0]}</small>${d.slice(8)}</th>`; }).join('')}<th class="tt" title="Folgas no mês (contando o dia em que a loja fecha)">Folgas</th><th class="tt" title="Domingos de folga no mês">Dom.</th>${comp ? '<th class="tt" title="Horas no mês (compensatória: média de 42h por semana)">Mês</th>' : ''}</tr></thead><tbody>
+        return `<th class="${ab ? '' : 'fech'} ${ex && ex.tipo !== 'horario' ? (ex.tipo === 'extra' ? 'extra' : 'feriado') : ''} ${w === 1 ? 'sem' : ''} ${w === 0 ? 'dom' : ''} ${d.slice(0, 7) !== mk ? 'om' : ''}" title="${d.slice(0, 7) !== mk ? `Espelho de ${esc(C.monthLabel(d.slice(0, 7)))} — a semana que vira o mês aparece inteira nos dois meses. ` : ''}${ab ? `${ex ? (ex.tipo === 'feriado' ? 'Feriado' : ex.tipo === 'horario' ? 'Horário diferente' : 'Abertura extra') : 'Aberta'}${hTxt ? ` ${hTxt}` : ''}${ex?.obs ? ` — ${ex.obs}` : ''}` : ex?.tipo === 'fechado' ? `Feriado — loja fechada${ex.obs ? ` — ${ex.obs}` : ''}` : 'fechado'}"><small>${C.DIAS_SEM[w][0]}</small>${d.slice(8)}</th>`; }).join('')}<th class="tt" title="Folgas no mês (contando o dia em que a loja fecha)">Folgas</th><th class="tt" title="Domingos de folga no mês">Dom.</th>${comp ? '<th class="tt" title="Horas no mês (compensatória: média de 42h por semana)">Mês</th>' : ''}</tr></thead><tbody>
       ${gente.map((p) => { const fs = (m.folgas[p.id] || []).filter((d) => d.slice(0, 7) === mk);
         const ruins = weeks.map((w, i) => ({ w, n: contaSem(p)[i] })).filter((x) => x.n !== 2 && x.w.every((d) => !m.unavailable(p.id, d) || C.fechadoEm(un, d) || m.unavailable(p.id, d) === 'antes da 5x2'));
         const sab = fs.filter((d) => m.semFolga.includes(C.weekday(d)));
@@ -339,7 +342,7 @@ function telaEscala() {
         const bx = (tem < min || vazio) && !so ? (modo === 'rei' ? 'abaixo' : 'baixo') : '';
         return `<td class="cc ${bx} ${w === 0 ? 'dom' : ''}" data-u="${esc(u)}" data-f="${esc(f)}" data-d="${d}" title="${tem} de ${min} no mínimo${modo === 'rei' && tem < min ? ' — abaixo do mínimo: avaliar extra ou ajuste' : ''}${vazio ? ` — ninguém no turno de ${esc(vazio.toLowerCase())}` : ''} — clique para escolher quem vem cobrir">${tem}</td>`; }).join('')}<td></td><td></td>${comp ? '<td></td>' : ''}</tr>`).join('')}
       ${(() => { // quem vem de outra loja cobrir: uma linha com o NOME de cada um e o horario nos dias que vem
-        const visit = m.pessoas.filter((p) => p.unidade !== u && dias.some((d) => (m.cobre[p.id] || {})[d] === u)).sort((a, b) => a.nome.localeCompare(b.nome));
+        const visit = m.pessoas.filter((p) => p.unidade !== u && diasG.some((d) => (m.cobre[p.id] || {})[d] === u)).sort((a, b) => a.nome.localeCompare(b.nome));
         if (!visit.length) return '';
         return `<tr class="vem-tit"><td class="nm" colspan="${diasCols.length + 1}">Vem cobrir de outra loja</td><td></td><td></td>${comp ? '<td></td>' : ''}</tr>` + visit.map((p) => `<tr class="vem"><td class="nm" title="${esc(p.nome)}">${esc(nomeCurto(p.nome))} <small>de ${esc(m.unidades[p.unidade].nome)} · ${esc(rotulo(p, m))}</small></td>${diasCols.map((d) => { if (d[0] === 'S') return semCol('v'); const w = C.weekday(d); const sem = w === 1 ? 'sem' : ''; const dom = w === 0 ? 'dom' : '';
           if (!aD(d)) return `<td class="fech ${sem}"></td>`;
