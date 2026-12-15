@@ -270,7 +270,8 @@ function telaEscala() {
   if (carga && modo === 'rei') E.garanteAbertura({ weeks, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable, carga, almoco: m.almoco });
   // v1.39 (15/12): a escala se confere sozinha — semanas deste mes (as que comecam nele) e domingo no ciclo com o mes anterior
   const minhas = weeks.filter((w) => w[0].slice(0, 7) === mk);
-  const fTodas = { ...m.folgas }; for (const [id, l] of Object.entries(st.vizinhos?.ant?.folgas || {})) fTodas[id] = [...new Set([...(l || []), ...(m.folgas[id] || [])])];
+  // m.folgas ja traz a semana que vira o mes atualizada do mes dono; do mes anterior entra o resto (antes dessa semana)
+  const fTodas = { ...m.folgas }; for (const [id, l] of Object.entries(st.vizinhos?.ant?.folgas || {})) fTodas[id] = [...new Set([...(l || []).filter((d) => d < weeks[0][0]), ...(m.folgas[id] || [])])];
   // pedido 15/12: puxar tambem a ultima semana do mes anterior (a que vira o mes) — o Aplicar grava na escala dona dela
   const viradas = weeks.filter((w) => w[0].slice(0, 7) !== mk && semanaDoVizinho(w[0]));
   confCache = modo === 'rei' ? [...E.conferirSemanas({ weeks: viradas, pessoas: m.pessoas, unidades: m.unidades, folgas: fTodas, unavailable: m.unavailable, inicio: m.inicio }).map((x) => ({ ...x, dono: semanaDoVizinho(x.semana) })),
@@ -825,7 +826,7 @@ function abrirDia(pid, d) {
       const k = b.dataset.op; md.close();
       if (dono) { await salvaDiaVizinho(dono, pid, d, k); return; }
       const fl = new Set(m.folgas[pid] || []); k === 'F' ? fl.add(d) : fl.delete(d);
-      if (k === 'F') { // v1.39 (15/12): marcou folga e a semana ficou com 3 -> tira a outra (o domingo, se a nova nao for domingo) e avisa
+      if (k === 'F' && modo === 'rei') { // v1.39 (15/12): marcou folga e a semana ficou com 3 -> tira a outra (o domingo, se a nova nao for domingo) e avisa
         const week = semanas().find((w) => w.includes(d)); const p = m.pessoas.find((x) => x.id === pid);
         const corta = week && p && E.folgaParaCortar({ week, p, unidades: m.unidades, folgas: { ...m.folgas, [pid]: [...fl] }, d });
         if (corta) { fl.delete(corta); toast(`Tirei a folga de ${C.DIAS_SEM[C.weekday(corta)].toLowerCase()} ${C.fmtDM(corta)} — a semana ficaria com 3 folgas.`); }
@@ -898,10 +899,11 @@ function wire() {
       else if (act === 'aplicaconf') { const x = confCache[+b.dataset.i]; if (x?.aplica) {
         if (x.dono) { // semana do mes anterior: grava dia a dia na escala dona
           const vz = [st.vizinhos?.ant, st.vizinhos?.prox].find((v) => v && v.mk === x.dono);
-          const antes = new Set([...((vz?.folgas || {})[x.pid] || []), ...(st.mes?.folgas?.[x.pid] || [])]), depois = new Set(x.aplica[x.pid] || []);
+          const antes = new Set((vz?.folgas || {})[x.pid] || []), depois = new Set(x.aplica[x.pid] || []); // so o mes dono (a copia em janeiro pode estar velha)
           const sem = C.semanasDoMes(x.dono).find((w) => w.includes(x.semana)) || [];
           let r = null; for (const d of sem) if (antes.has(d) !== depois.has(d)) r = (await D.editaDiaVizinho(x.dono, x.pid, d, depois.has(d) ? 'F' : 'T')) || r;
           if (r && vz) { vz.folgas = r.folgas; vz.cobre = r.cobre; }
+          if (!r) { toast(`Não gravei: a escala de ${C.monthLabel(x.dono)} não está confirmada ou já está assim.`, 'err'); draw(); return; }
         } else await salvar(x.aplica, st.mes?.cobre || {});
         toast('Ajuste aplicado.'); draw(); } }
       else if (act === 'aplicasug') { const sg = sugCache[+b.dataset.i]; const o = sg?.opcoes[+(b.dataset.o || 0)]; if (o?.aplica) { await salvar(o.aplica.folgas, o.aplica.cobre); toast('Sugestão aplicada.'); draw(); } }
@@ -974,7 +976,7 @@ async function salvaTurno(pid, d, i) {
 /** v1.38: grava o dia na escala do mes dono da semana e atualiza a tela (sem recarregar a pagina). */
 async function salvaDiaVizinho(dono, pid, d, k) {
   let r = await D.editaDiaVizinho(dono, pid, d, k);
-  if (r && k === 'F') { // v1.39: mesma regra das 3 folgas na semana do mes vizinho
+  if (r && k === 'F' && modo === 'rei') { // v1.39: mesma regra das 3 folgas na semana do mes vizinho
     const mm = modelo(); const week = C.semanasDoMes(dono).find((w) => w.includes(d)); const p = mm.pessoas.find((x) => x.id === pid);
     const corta = week && p && E.folgaParaCortar({ week, p, unidades: mm.unidades, folgas: r.folgas, d });
     if (corta) { r = await D.editaDiaVizinho(dono, pid, corta, 'T'); toast(`Tirei a folga de ${C.DIAS_SEM[C.weekday(corta)].toLowerCase()} ${C.fmtDM(corta)} — a semana ficaria com 3 folgas.`); }
