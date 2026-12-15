@@ -8,6 +8,7 @@ import { S } from '../data.js';
 import { esc, $, toast, openModal, confirmBox } from '../ui.js';
 import { awayReason } from './escala.js';
 import * as E from '../escalaRei.js';
+import { montarFolha, htmlFolha, desenharFolha } from './escalaFolha.js';
 
 let root, mk, modo = 'rei', st; // st: { cfg, mes } (rei) ou { outro } (outro)
 let lojaHs = null; // loja escolhida no quadro "Entradas por loja"
@@ -140,7 +141,7 @@ function draw() {
     <div class="seg"><button class="${modo === 'rei' ? 'on' : ''}" data-act="modo" data-m="rei">Rei do Gado</button><button class="${modo === 'outro' ? 'on' : ''}" data-act="modo" data-m="outro">Outro negócio</button></div>
     <span class="spacer"></span>
     <button class="btn" data-act="ajustes">${modo === 'outro' ? '✏️ Cadastro do negócio' : '⚙ Ajustes'}</button>
-    ${temEscala() ? `${modo === 'rei' ? '<button class="btn" data-act="equipe">👥 Equipe</button>' : ''}<button class="btn" data-act="extra">📅 Feriado / dia especial</button><button class="btn" data-act="print">🖨 Imprimir</button>` : ''}</div>
+    ${temEscala() ? `${modo === 'rei' ? '<button class="btn" data-act="equipe">👥 Equipe</button>' : ''}<button class="btn" data-act="extra">📅 Feriado / dia especial</button><button class="btn" data-act="print">${modo === 'rei' ? '📤 Imprimir / WhatsApp' : '🖨 Imprimir'}</button>` : ''}</div>
     ${temEscala() ? `<div class="x5-cobmodo"><span>Quem cobre outra loja:</span><div class="seg"><button class="${manual() ? '' : 'on'}" data-act="cobmodo" data-v="auto">Automático</button><button class="${manual() ? 'on' : ''}" data-act="cobmodo" data-v="manual">✋ Eu escolho</button></div>${manual() ? '<small>Clique no número da loja para escolher quem vem cobrir. Clique no dia de uma pessoa para trabalhar, folgar ou cobrir.</small>' : ''}</div>` : ''}${barraVersao()}`;
   let body;
   if (modo === 'rei' && inicio5x2() && C.monthEnd(mk) < inicio5x2()) body = `<div class="empty"><p>A escala 5x2 começa em ${esc(C.fmtDMY(inicio5x2()))}.</p></div>`;
@@ -917,7 +918,7 @@ function wire() {
       else if (act === 'extra') abrirExtra();
       else if (act === 'equipe') abrirEquipe();
       else if (act === 'rmextra') { if (await confirmBox('Tirar este dia especial? A escala não é refeita; confira as folgas desse dia.', { okLabel: 'Tirar' })) { await gravaExtras(extrasMes().filter((x) => x.id !== b.dataset.id)); draw(); } }
-      else if (act === 'print') { document.body.classList.add('print-5x2'); window.print(); setTimeout(() => document.body.classList.remove('print-5x2'), 500); }
+      else if (act === 'print') { if (modo === 'rei') abrirFolha(); else { document.body.classList.add('print-5x2'); window.print(); setTimeout(() => document.body.classList.remove('print-5x2'), 500); } }
     } catch (e) { toast(e.message, 'err'); }
   });
 }
@@ -1001,6 +1002,38 @@ const semAutoFerias = (cobre, manter = []) => {
 async function marcaSemAuto(pid, d, bloquear) {
   const s = new Set(st.mes?.semAuto || []); const k = `${pid}|${d}`; if (bloquear) s.add(k); else s.delete(k);
   st.mes = { ...st.mes, semAuto: [...s] };
+}
+
+/**
+ * v1.41 (Marcelo 15/12): "Escala para a equipe" — uma folha so (A4 deitada), todas as lojas ou uma, para imprimir
+ * ou mandar no WhatsApp como imagem (no celular abre o compartilhar direto; no computador baixa a imagem e abre o WhatsApp).
+ */
+function abrirFolha() {
+  const m = modelo(); const dias = semanas().flat(); let loja = '';
+  const dados = () => montarFolha({ m, dias, carga: st._carga, sigla, mk, loja, nomeCurto, rotulo, versao: versao === 'B' ? 'versão B' : '' });
+  const chips = () => `<div class="fl-chips">${['', ...Object.keys(m.unidades)].map((u) => `<button class="chip ${u === loja ? 'on' : ''}" data-fl="${esc(u)}">${u ? esc(m.unidades[u].nome) : 'Todas as lojas'}</button>`).join('')}</div>`;
+  const nomeArq = () => `escala-${mk}${loja ? '-' + loja : ''}.png`;
+  const imagem = () => new Promise((ok) => desenharFolha(dados()).toBlob((b) => ok(new File([b], nomeArq(), { type: 'image/png' })), 'image/png'));
+  const baixar = (f) => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+  const desenha = (md) => { md.$('#flchips').innerHTML = chips(); md.$('#flprev').innerHTML = htmlFolha(dados()); };
+  openModal({
+    title: 'Escala para a equipe', wide: true,
+    body: '<div id="flchips"></div><div id="flprev" class="fl-prev"></div><p class="muted small">Uma folha só. No celular, "WhatsApp" abre o compartilhar com a imagem pronta; no computador, a imagem é baixada e o WhatsApp abre para você anexar.</p>',
+    onMount: (md) => { desenha(md); md.el.addEventListener('click', (e) => { const b = e.target.closest('[data-fl]'); if (b) { loja = b.dataset.fl; desenha(md); } }); },
+    actions: [
+      { label: 'Fechar' },
+      { label: '⬇ Baixar imagem', keepOpen: true, onClick: async () => { baixar(await imagem()); } },
+      { label: '🖨 Imprimir (1 folha)', keepOpen: true, onClick: async () => {
+        let el = document.getElementById('folha-print'); if (!el) { el = document.createElement('div'); el.id = 'folha-print'; document.body.appendChild(el); }
+        el.innerHTML = htmlFolha(dados()); document.body.classList.add('print-folha'); window.print(); setTimeout(() => document.body.classList.remove('print-folha'), 500);
+      } },
+      { label: '📲 WhatsApp', kind: 'primary', keepOpen: true, onClick: async () => {
+        const f = await imagem(); const txt = `Escala de ${C.monthLabel(mk)}${loja ? ' — ' + m.unidades[loja].nome : ''} (Rei do Gado)`;
+        if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: txt, text: txt }); } catch { /* cancelou */ } return; }
+        baixar(f); window.open(`https://wa.me/?text=${encodeURIComponent(txt + ' — imagem em anexo')}`, '_blank'); toast('Imagem baixada. Anexe no WhatsApp que abriu.');
+      } },
+    ],
+  });
 }
 
 async function salvar(folgas, cobre, manter = null) {
