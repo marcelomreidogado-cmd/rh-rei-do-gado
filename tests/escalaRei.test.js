@@ -625,3 +625,11 @@ test('v1.39: domingo fora do ciclo entre dezembro e janeiro (03 e 10 seguidos) �
   // no ciclo certo: nada a sugerir
   assert.equal(E.cicloDomingo({ weeks, pessoas: [p], unidades: un, folgas: { a: ['2027-01-06', '2027-01-13', '2027-01-24'] }, folgasTodas: { a: ['2027-01-03', '2027-01-06', '2027-01-13', '2027-01-24'] }, inicio: '2026-12-14' }).length, 0);
 });
+
+test('v1.40: ciclo do domingo não cobra folga na semana em que a pessoa volta de férias', () => {
+  const un = { lj: { abre: [0, 2, 3, 4, 5, 6], horario: {}, minimos: {} } };
+  const p = { id: 'g', unidade: 'lj', funcao: 'atendimento' };
+  const weeks = C.semanasDoMes('2027-01').filter((w) => w[0].slice(0, 7) === '2027-01');
+  const fer = (id, d) => (d >= '2027-01-11' && d <= '2027-01-30' ? 'férias' : '');
+  assert.equal(E.cicloDomingo({ weeks, pessoas: [p], unidades: un, folgas: { g: ['2027-01-10'] }, folgasTodas: { g: ['2026-12-20', '2027-01-10'] }, unavailable: fer, inicio: '2026-12-14' }).length, 0);
+});

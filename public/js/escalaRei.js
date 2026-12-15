@@ -729,7 +729,7 @@ export function cicloDomingo({ weeks, pessoas, unidades, folgas, folgasTodas, un
       if (s < esperado) { if (folgou) { out.push(trocaDomingo({ p, de: s, para: doms.find((x) => x >= esperado && !unavailable(p.id, x)) || null, semanaDe, pessoas, unidades, folgas, unavailable, motivo: `folga domingo ${s.slice(8)}/${s.slice(5, 7)}, mas o último foi ${ultimo.slice(8)}/${ultimo.slice(5, 7)} (antes das 3 semanas)` })); break; } continue; }
       if (s >= esperado) { // >= : se o certo ja passou (mes anterior), vale o primeiro domingo daqui
         if (folgou) { ultimo = s; continue; }
-        if (unavailable(p.id, s) || C.fechadoEm(un, s)) { ultimo = s; continue; } // ferias/feriado no domingo certo: o ciclo segue
+        if (unavailable(p.id, s) || C.fechadoEm(un, s) || (semanaDe(s) || []).some((d) => C.ehAfastamento(unavailable(p.id, d)))) { ultimo = s; continue; } // ferias/feriado no domingo certo (ou na semana dele): o ciclo segue
         const de = doms.find((x) => x > s && (folgas[p.id] || []).includes(x)) || null;
         out.push(trocaDomingo({ p, de, para: s, semanaDe, pessoas, unidades, folgas, unavailable, motivo: s === esperado ? `o domingo de folga devia ser ${s.slice(8)}/${s.slice(5, 7)} (3 semanas depois de ${ultimo.slice(8)}/${ultimo.slice(5, 7)})` : `mais de 3 semanas sem folga de domingo (a última foi ${ultimo.slice(8)}/${ultimo.slice(5, 7)})` }));
         break;
