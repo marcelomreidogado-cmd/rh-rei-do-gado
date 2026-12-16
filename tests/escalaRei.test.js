@@ -467,8 +467,8 @@ test('v1.37: "um dia no mês" — todo mundo no horário da loja e o que falta s
 
 test('v1.37: terças do mês e observação de domingos', () => {
   assert.deepEqual(E.tercasDoMes('2027-01'), ['2027-01-05', '2027-01-12', '2027-01-19', '2027-01-26']);
-  assert.deepEqual(E.domingosDoMes('2027-01'), { domingos: 5, gruposCom2Folgas: 2 });
-  assert.deepEqual(E.domingosDoMes('2027-02'), { domingos: 4, gruposCom2Folgas: 1 });
+  assert.deepEqual(E.domingosDoMes('2027-01'), { domingos: 5, ciclo: 3, gruposCom2Folgas: 2 });
+  assert.deepEqual(E.domingosDoMes('2027-02'), { domingos: 4, ciclo: 3, gruposCom2Folgas: 1 });
 });
 
 test('v1.37.1: domingos contados a partir do início da 5x2; primeira terça pula feriado', () => {
@@ -580,7 +580,7 @@ test('v1.38.2: quem não folgou domingo no mês anterior mantém o grupo do plan
   assert.equal(g.igor, 2);
   assert.notEqual(g.bruno, undefined);
   const src = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
-  assert.match(src, /\{ \.\.\.gruposViz\(\), \.\.\.E\.gruposDaFolga5x2\(ant5x2\.folgas\) \}/);
+  assert.match(src, /\{ \.\.\.gruposViz\(\), \.\.\.E\.gruposDaFolga5x2\(ant5x2\.folgas, m\.ciclo\) \}/);
 });
 
 test('v1.38.4: "um dia no mês" nunca passa de 10h de trabalho no dia (loja 9-19: no máximo 1h mais cedo)', () => {
@@ -632,4 +632,41 @@ test('v1.40: ciclo do domingo não cobra folga na semana em que a pessoa volta d
   const weeks = C.semanasDoMes('2027-01').filter((w) => w[0].slice(0, 7) === '2027-01');
   const fer = (id, d) => (d >= '2027-01-11' && d <= '2027-01-30' ? 'férias' : '');
   assert.equal(E.cicloDomingo({ weeks, pessoas: [p], unidades: un, folgas: { g: ['2027-01-10'] }, folgasTodas: { g: ['2026-12-20', '2027-01-10'] }, unavailable: fer, inicio: '2026-12-14' }).length, 0);
+});
+
+test('v1.44: regra do domingo "trabalha 3 e folga 1" (ciclo de 4 semanas)', () => {
+  const ps = equipe();
+  const r = E.gerarRei({ weeks, pessoas: ps, unidades, unavailable: ferias, ciclo: 4 });
+  for (const p of ps) {
+    const doms = (r.folgas[p.id] || []).filter((d) => C.weekday(d) === 0).sort();
+    for (let i = 1; i < doms.length; i++) assert.equal((Date.parse(doms[i]) - Date.parse(doms[i - 1])) / 864e5, 28, `${p.id} ${doms}`);
+    if (r.plano[p.id]?.grupoDomingo != null) assert.ok([0, 1, 2, 3].includes(r.plano[p.id].grupoDomingo));
+  }
+  // conferencia e grupos seguem 4 semanas
+  const g = E.gruposDaFolga5x2({ a: ['2027-01-03'] }, 4);
+  const seg = (d) => C.isoAddDays(d, -6);
+  assert.equal((C.semanaCorrida(seg('2027-01-31')) + g.a) % 4, 0);
+  assert.deepEqual(E.domingosDoMes('2027-01', '', 4), { domingos: 5, ciclo: 4, gruposCom2Folgas: 1 });
+});
+
+test('v1.44: domingo que devia ser de folga fica marcado (contando dezembro)', () => {
+  const un = { lj: { abre: [0, 2, 3, 4, 5, 6], horario: {}, minimos: {} } };
+  const p = { id: 'a', unidade: 'lj', funcao: 'atendimento' };
+  const dias = C.semanasDoMes('2027-01').flat();
+  const d4 = E.domingosDevidos({ pessoas: [p], folgasTodas: { a: ['2026-12-20'] }, dias, unidades: un, inicio: '2026-12-14', ciclo: 4 });
+  assert.ok(d4.has('a|2027-01-17') && !d4.has('a|2027-01-10'), [...d4].join());
+  const d3 = E.domingosDevidos({ pessoas: [p], folgasTodas: { a: ['2026-12-20', '2027-01-10'] }, dias, unidades: un, inicio: '2026-12-14', ciclo: 3 });
+  assert.ok(!d3.has('a|2027-01-10') && d3.has('a|2027-01-31') && !d3.has('a|2027-01-24'));
+});
+
+test('v1.44: grupo do plano feito no ciclo de 3 mantem a data prometida no ciclo de 4 (Igor/Jeferson 17/01)', () => {
+  const doms = (g, N) => C.semanasDoMes('2027-01').flat().filter((d) => d.startsWith('2027-01') && C.weekday(d) === 0 && (C.semanaCorrida(C.isoAddDays(d, -6)) + g) % N === 0);
+  for (const g of [0, 1, 2]) {
+    const g4 = E.grupoNoCiclo(g, '2027-01', 3, 4, true);
+    assert.equal(doms(g4, 4)[0], doms(g, 3)[0]);
+  }
+  const g17 = [0, 1, 2].find((g) => doms(g, 3)[0] === '2027-01-17');
+  assert.ok(doms(E.grupoNoCiclo(g17, '2027-01', 3, 4, true), 4).includes('2027-01-17'));
+  assert.equal(E.grupoNoCiclo(2, '2027-01', 3, 3), 2);
+  assert.equal(E.grupoNoCiclo(5, '2027-01', 3, 4), null);
 });

@@ -19,7 +19,9 @@ const candidatos = (un, semFolga) => UTEIS.filter((d) => (un.abre || []).include
  * pessoas: [{id, nome, unidade, funcao, funcoes, podeCobrir, folgaFixa?}] · unidades: {id: {abre, minimos, horario, extras}}
  * Retorna { folgas: {id: [datas]}, cobre: {id: {data: loja}}, abaixo: [{date, unidade, funcao, falta}], plano: {id: {grupoDomingo, fixa, volante}} }
  */
-export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable = () => '', todasFixas = false, inicio = '', decididas = null, gruposAntes = {}, domingosFixos = {}, aprendido = {} }) {
+export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable = () => '', todasFixas = false, inicio = '', decididas = null, gruposAntes = {}, domingosFixos = {}, aprendido = {}, ciclo = 3 }) {
+  // v1.44 (Marcelo 16/12): ciclo do domingo — 3 = trabalha 2 e folga 1 (a cada 3 semanas, minimo da Lei 10.101); 4 = trabalha 3 e folga 1
+  const N = ciclo === 4 ? 4 : 3, GS = [...Array(N).keys()];
   // v1.34.6: domingosFixos = {data: {id: 'folga'|'trabalha'}} — domingos ja decididos (escala de domingo antiga) que
   // valem mesmo fora do grupo; aprendido = {id: {loja: vezes}} — coberturas do mes anterior (a mesma pessoa cobre a
   // mesma loja de novo).
@@ -47,12 +49,12 @@ export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable
   const plano = {};
 
   // 1) grupo do domingo de folga (a cada 3 semanas): espalha cada loja/funcao pelos 3 grupos, com a rede coberta
-  const grupos = [new Set(fora0), new Set(fora0), new Set(fora0)];
+  const grupos = GS.map(() => new Set(fora0));
   const vistos = {};
   for (const p of ordem) {
     const un = unidades[p.unidade];
     let g = null;
-    if ((un.abre || []).includes(0) && !semFolga.includes(0) && [0, 1, 2].includes(gruposAntes[p.id])) {
+    if ((un.abre || []).includes(0) && !semFolga.includes(0) && GS.includes(gruposAntes[p.id])) {
       g = gruposAntes[p.id]; grupos[g].add(p.id);
     } else if ((un.abre || []).includes(0) && !semFolga.includes(0)) {
       const k = p.unidade + '|' + (C.funcoesP(p).length > 1 ? '*' : p.funcao); const i = vistos[k] = (vistos[k] ?? -1) + 1;
@@ -61,8 +63,8 @@ export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable
       // grupo, faz alguma funcao que a pessoa faz (hibrido conta nas duas), relativo a quantos fazem aquela funcao
       const capaz = (gi) => C.funcoesP(p).reduce((s, f) => { const tot = ativos.filter((o) => C.funcoesP(o).includes(f)).length || 1;
         return s + [...grupos[gi]].filter((id) => { const o = pessoas.find((x) => x.id === id); return o && !fora0.has(id) && C.funcoesP(o).includes(f); }).length / tot; }, 0);
-      const nota = (gi) => rede(0, new Set([...grupos[gi], p.id])) * 1000 + capaz(gi) * 3000 + mesmo(gi) * 10 + grupos[gi].size + ((gi - i + 30) % 3) * 0.01;
-      g = [0, 1, 2].sort((a, b) => nota(a) - nota(b))[0];
+      const nota = (gi) => rede(0, new Set([...grupos[gi], p.id])) * 1000 + capaz(gi) * 3000 + mesmo(gi) * 10 + grupos[gi].size + ((gi - i + 30) % N) * 0.01;
+      g = [...GS].sort((a, b) => nota(a) - nota(b))[0];
       grupos[g].add(p.id);
     }
     plano[p.id] = { grupoDomingo: g, volante: !fixoFolga(p), fixa: null };
@@ -71,11 +73,11 @@ export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable
   // (quantos de cada funcao folgam juntos o mais perto possivel de 1/3 de quem faz aquela funcao)
   const funcs = [...new Set(ativos.flatMap((p) => C.funcoesP(p)))];
   const custoG = (set) => { const ids = [...set].filter((id) => !fora0.has(id));
-    let bal = 0; for (const f of funcs) { const tot = ativos.filter((o) => C.funcoesP(o).includes(f)).length; const n = ids.filter((id) => C.funcoesP(pessoas.find((x) => x.id === id)).includes(f)).length; bal += (n - tot / 3) ** 2; }
+    let bal = 0; for (const f of funcs) { const tot = ativos.filter((o) => C.funcoesP(o).includes(f)).length; const n = ids.filter((id) => C.funcoesP(pessoas.find((x) => x.id === id)).includes(f)).length; bal += (n - tot / N) ** 2; }
     const porLoja = {}; for (const id of ids) { const u = pessoas.find((x) => x.id === id).unidade; porLoja[u] = (porLoja[u] || 0) + 1; }
     const mesmaLoja = Object.values(porLoja).reduce((a, n) => a + n * n, 0); // a loja nao fica toda de folga junta
-    return rede(0, set) * 1000 + bal * 100 + mesmaLoja * 30 + (ids.length - ativos.length / 3) ** 2; };
-  const comDom = ativos.filter((p) => plano[p.id]?.grupoDomingo != null && ![0, 1, 2].includes(gruposAntes[p.id])); // quem veio do mes vizinho nao troca
+    return rede(0, set) * 1000 + bal * 100 + mesmaLoja * 30 + (ids.length - ativos.length / N) ** 2; };
+  const comDom = ativos.filter((p) => plano[p.id]?.grupoDomingo != null && !GS.includes(gruposAntes[p.id])); // quem veio do mes vizinho nao troca
   for (let volta = 0, mudou = true; mudou && volta < 20; volta++) {
     mudou = false;
     for (const a of comDom) for (const b of comDom) {
@@ -104,7 +106,7 @@ export function gerarRei({ weeks, pessoas, unidades, semFolga = [6], unavailable
   weeks.forEach((week, w) => {
     const data = (dow) => week[(dow + 6) % 7];
     const foraSem = {}; for (let dow = 0; dow < 7; dow++) foraSem[dow] = new Set([...fora0, ...pessoas.filter((p) => unavailable(p.id, data(dow))).map((p) => p.id)]);
-    const domOff = (p) => plano[p.id]?.grupoDomingo != null && (C.semanaCorrida(week[0]) + plano[p.id].grupoDomingo) % 3 === 0;
+    const domOff = (p) => plano[p.id]?.grupoDomingo != null && (C.semanaCorrida(week[0]) + plano[p.id].grupoDomingo) % N === 0;
     const dele = {};
     // domingo de folga do grupo — se a loja estiver fechada nesse domingo (feriado), a folga vai para outro dia
     const domFolga = (p) => { const f = (domingosFixos[data(0)] || {})[p.id]; if (f === 'trabalha') return false; if (f === 'folga') return !indisp(p, data(0)); return domOff(p) && !indisp(p, data(0)); };
@@ -305,7 +307,8 @@ export function horasCompensatoria({ weeks, mk, pessoas, unidades, folgas, cobre
  * `escalas` = [{assignments: {'AAAA-MM-DD': {loja: [ids que trabalham]}}}] (meses em qualquer ordem).
  * Devolve {id: grupo 0..2} no mesmo formato de `gruposAntes` do gerarRei.
  */
-export function gruposDaEscalaDomingo({ escalas = [], pessoas = [], unavailable = () => '' }) {
+export function gruposDaEscalaDomingo({ escalas = [], pessoas = [], unavailable = () => '', ciclo = 3 }) {
+  const N = ciclo === 4 ? 4 : 3;
   const ultimo = {};
   // so conta quem aparece trabalhando em algum domingo da escala antiga (quem nao esta nela nao ganha grupo daqui)
   const naEscala = new Set(escalas.flatMap((x) => Object.values(x?.assignments || {}).flatMap((porLoja) => Object.values(porLoja || {}).flat())));
@@ -317,7 +320,7 @@ export function gruposDaEscalaDomingo({ escalas = [], pessoas = [], unavailable 
     for (const p of pessoas) if (naEscala.has(p.id) && !trab.has(p.id) && !C.ehAfastamento(unavailable(p.id, d)) && (!ultimo[p.id] || d > ultimo[p.id])) ultimo[p.id] = d;
   }
   const out = {};
-  for (const [id, d] of Object.entries(ultimo)) out[id] = (3 - (C.semanaCorrida(C.isoAddDays(d, -6)) % 3)) % 3;
+  for (const [id, d] of Object.entries(ultimo)) out[id] = (N - (C.semanaCorrida(C.isoAddDays(d, -6)) % N)) % N;
   return out;
 }
 
@@ -345,13 +348,14 @@ export function domingosDecididos({ escalas = [], pessoas = [], inicio = '' }) {
  * nenhum domingo e o Bruno e a Thais com 03 e 10/01. Quem nao folgou domingo no mes anterior fica sem grupo (o gerador
  * escolhe, espalhando por loja/funcao).
  */
-export function gruposDaFolga5x2(folgasAnteriores = {}) {
+export function gruposDaFolga5x2(folgasAnteriores = {}, ciclo = 3) {
+  const N = ciclo === 4 ? 4 : 3;
   const out = {};
   for (const [id, l] of Object.entries(folgasAnteriores || {})) {
     const doms = (l || []).filter((d) => C.weekday(d) === 0).sort();
     if (!doms.length) continue;
     const seg = C.isoAddDays(doms[doms.length - 1], -6);
-    out[id] = ((-C.semanaCorrida(seg)) % 3 + 3) % 3;
+    out[id] = ((-C.semanaCorrida(seg)) % N + N) % N;
   }
   return out;
 }
@@ -460,10 +464,11 @@ export function tercasDoMes(mk) {
 }
 
 /** v1.37: domingos do mes no calendario e quantos cada grupo folga (ciclo de 3 semanas) — observacao da escala. */
-export function domingosDoMes(mk, inicio = '') {
+export function domingosDoMes(mk, inicio = '', ciclo = 3) {
   const [y, mo] = mk.split('-').map(Number); const fim = new Date(Date.UTC(y, mo, 0)).getUTCDate();
   let n = 0; for (let d = 1; d <= fim; d++) { const iso = `${mk}-${String(d).padStart(2, '0')}`; if (C.weekday(iso) === 0 && !(inicio && iso < inicio)) n++; }
-  return { domingos: n, gruposCom2Folgas: n >= 5 ? 2 : n === 4 ? 1 : 0 };
+  // grupos que folgam 2 domingos no mes: com ciclo 3, 2 grupos em mes de 5 e 1 em mes de 4; com ciclo 4, 1 grupo so em mes de 5
+  return { domingos: n, ciclo, gruposCom2Folgas: ciclo === 4 ? (n >= 5 ? 1 : 0) : (n >= 5 ? 2 : n === 4 ? 1 : 0) };
 }
 
 function horarioUnicoPessoa({ weeks, mk, pessoas, unidades, folgas, cobre = {}, unavailable = () => '', almoco = 60, jornada = 0, inicio = '', horasDia = {}, fixaDe = null, diaCedo = null }) {
@@ -713,7 +718,8 @@ export function conferirSemanas({ weeks, pessoas, unidades, folgas, unavailable 
  * juntas com as do mes anterior; donos = datas que este mes pode mudar. Sugestao: trocar o domingo de folga para o certo
  * (na semana que perde o domingo entra uma folga de terca a sexta; na semana que ganha, sai a folga de terca a sabado).
  */
-export function cicloDomingo({ weeks, pessoas, unidades, folgas, folgasTodas, unavailable = () => '', inicio = '' }) {
+export function cicloDomingo({ weeks, pessoas, unidades, folgas, folgasTodas, unavailable = () => '', inicio = '', ciclo = 3 }) {
+  const N = ciclo === 4 ? 4 : 3;
   const out = [];
   const doms = weeks.map((w) => w.find((d) => C.weekday(d) === 0)).filter(Boolean);
   const semanaDe = (d) => weeks.find((w) => w.includes(d));
@@ -724,14 +730,14 @@ export function cicloDomingo({ weeks, pessoas, unidades, folgas, folgasTodas, un
     if (!antes.length) continue; // sem domingo de folga anterior na 5x2: o gerador ja escolhe o grupo
     let ultimo = antes[antes.length - 1];
     for (const s of doms) {
-      const esperado = C.isoAddDays(ultimo, 21);
+      const esperado = C.isoAddDays(ultimo, 7 * N);
       const folgou = (folgas[p.id] || []).includes(s);
-      if (s < esperado) { if (folgou) { out.push(trocaDomingo({ p, de: s, para: doms.find((x) => x >= esperado && !unavailable(p.id, x)) || null, semanaDe, pessoas, unidades, folgas, unavailable, motivo: `folga domingo ${s.slice(8)}/${s.slice(5, 7)}, mas o último foi ${ultimo.slice(8)}/${ultimo.slice(5, 7)} (antes das 3 semanas)` })); break; } continue; }
+      if (s < esperado) { if (folgou) { out.push(trocaDomingo({ p, de: s, para: doms.find((x) => x >= esperado && !unavailable(p.id, x)) || null, semanaDe, pessoas, unidades, folgas, unavailable, motivo: `folga domingo ${s.slice(8)}/${s.slice(5, 7)}, mas o último foi ${ultimo.slice(8)}/${ultimo.slice(5, 7)} (antes de ${N} semanas)` })); break; } continue; }
       if (s >= esperado) { // >= : se o certo ja passou (mes anterior), vale o primeiro domingo daqui
         if (folgou) { ultimo = s; continue; }
         if (unavailable(p.id, s) || C.fechadoEm(un, s) || (semanaDe(s) || []).some((d) => C.ehAfastamento(unavailable(p.id, d)))) { ultimo = s; continue; } // ferias/feriado no domingo certo (ou na semana dele): o ciclo segue
         const de = doms.find((x) => x > s && (folgas[p.id] || []).includes(x)) || null;
-        out.push(trocaDomingo({ p, de, para: s, semanaDe, pessoas, unidades, folgas, unavailable, motivo: s === esperado ? `o domingo de folga devia ser ${s.slice(8)}/${s.slice(5, 7)} (3 semanas depois de ${ultimo.slice(8)}/${ultimo.slice(5, 7)})` : `mais de 3 semanas sem folga de domingo (a última foi ${ultimo.slice(8)}/${ultimo.slice(5, 7)})` }));
+        out.push(trocaDomingo({ p, de, para: s, semanaDe, pessoas, unidades, folgas, unavailable, motivo: s === esperado ? `o domingo de folga devia ser ${s.slice(8)}/${s.slice(5, 7)} (${N} semanas depois de ${ultimo.slice(8)}/${ultimo.slice(5, 7)})` : `mais de ${N} semanas sem folga de domingo (a última foi ${ultimo.slice(8)}/${ultimo.slice(5, 7)})` }));
         break;
       }
     }
@@ -757,4 +763,37 @@ function trocaDomingo({ p, de, para, semanaDe, pessoas, unidades, folgas, unavai
   }
   if (!partes.length) return null;
   return { tipo: 'domingo', pid: p.id, semana: para || de, texto: `${motivo} — sugestão: ${partes.join('; ')}`, aplica: { ...folgas, [p.id]: [...new Set(fl)].sort() } };
+}
+
+/**
+ * v1.44 (Marcelo 16/12): domingo em que a pessoa TRABALHA mas, pelo ciclo, devia folgar (ja passou N semanas desde o
+ * ultimo domingo de folga, contando o mes anterior). Vai em verde na escala. Devolve Set('pid|data').
+ */
+export function domingosDevidos({ pessoas, folgasTodas, dias, unavailable = () => '', unidades, inicio = '', ciclo = 3 }) {
+  const N = ciclo === 4 ? 4 : 3; const out = new Set();
+  const doms = [...new Set(dias)].filter((d) => C.weekday(d) === 0).sort();
+  for (const p of pessoas) {
+    const un = unidades[p.unidade]; if (!un || !(un.abre || []).includes(0)) continue;
+    const fl = new Set(folgasTodas[p.id] || []);
+    const meus = [...fl].filter((d) => C.weekday(d) === 0 && !(inicio && d < inicio)).sort();
+    let ultimo = meus.filter((d) => d < (doms[0] || '')).pop() || null;
+    for (const s of doms) {
+      if (fl.has(s)) { ultimo = s; continue; }
+      if (!ultimo || (inicio && s < inicio)) continue;
+      if (C.ehAfastamento(unavailable(p.id, s)) || C.fechadoEm(un, s)) { ultimo = s; continue; } // ferias/feriado: o ciclo segue
+      if ((Date.parse(s) - Date.parse(ultimo)) / 864e5 >= 7 * N) out.add(`${p.id}|${s}`);
+    }
+  }
+  return out;
+}
+
+// v1.44: o grupo do plano vizinho foi feito no ciclo DELE (antes da v1.44 = 3). Se o ciclo mudou, mantem a DATA que o
+// plano prometia neste mes (ex.: Igor/Jeferson folgam 17/01) e o ciclo novo continua dali. primeiro: vizinho anterior.
+export function grupoNoCiclo(g, mkAlvo, cicloViz, ciclo, primeiro = true) {
+  const Nv = cicloViz === 4 ? 4 : 3, N = ciclo === 4 ? 4 : 3;
+  if (!(g >= 0 && g < Nv)) return null;
+  if (Nv === N) return g;
+  const doms = C.semanasDoMes(mkAlvo).flat().filter((d) => d.startsWith(mkAlvo) && C.weekday(d) === 0 && (C.semanaCorrida(C.isoAddDays(d, -6)) + g) % Nv === 0);
+  if (!doms.length) return null;
+  return gruposDaFolga5x2({ x: [primeiro ? doms[0] : doms[doms.length - 1]] }, N).x;
 }
