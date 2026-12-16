@@ -904,7 +904,7 @@ function wire() {
     try {
       const act = b.dataset.act;
       if (act === 'modo') { modo = b.dataset.m; try { sessionStorage.setItem('5x2modo', modo); } catch (e) { /* ok */ } await render(root, mk); }
-      else if (act === 'gerar') { if (!st.mes?.folgas || !Object.keys(st.mes.folgas).length || await confirmBox('Gerar a escala do mês de novo? As folgas e coberturas ajustadas à mão serão refeitas.', { okLabel: 'Gerar de novo' })) await gerar(); }
+      else if (act === 'gerar') { if (!st.mes?.folgas || !Object.keys(st.mes.folgas).length) await gerar(); else if (modo === 'rei') abrirGerarPeriodo(); else if (await confirmBox('Gerar a escala do mês de novo? As folgas e coberturas ajustadas à mão serão refeitas.', { okLabel: 'Gerar de novo' })) await gerar(); }
       else if (act === 'cobmodo') await trocarCobModo(b.dataset.v);
       else if (act === 'tmodo') { if (b.dataset.v === 'manual') abrirMeuHorario(); else { await setTcfg({ turnosModo: 'auto' }); draw(); } }
       else if (act === 'meuhorario') abrirMeuHorario();
@@ -950,12 +950,34 @@ async function trocaVersao(v) {
   draw();
 }
 const barraVersao = () => (modo === 'rei' && st.mesA ? `<div class="x5-versao"><span>Escala:</span><div class="seg sm"><button class="${versao === 'A' ? 'on' : ''}" data-act="versao" data-v="A">Versão A (oficial)</button><button class="${versao === 'B' ? 'on' : ''}" data-act="versao" data-v="B">${st.mesB ? 'Versão B' : '＋ Gerar versão B'}</button></div>${versao === 'B' ? '<button class="btn sm" data-act="usarB">Usar a B como oficial</button>' : ''}</div>` : '');
-async function gerar(ids = null) {
+/**
+ * v1.43 (Marcelo 16/12): gerar de novo SO num periodo — "essa coisa de ficar gerando tudo mata o que ja tinha feito".
+ * O periodo vira semanas inteiras (segunda a domingo); fora delas folgas e coberturas ficam como estao.
+ */
+function abrirGerarPeriodo() {
+  const ws = semanas().filter((w) => w[0].slice(0, 7) === mk);
+  const op = ws.map((w, i) => `<label class="inline gp-sem"><input type="checkbox" class="gp-w" value="${i}"> ${C.fmtDM(w[0])} a ${C.fmtDM(w[6])}</label>`).join('');
+  openModal({
+    title: 'Gerar de novo — escolha o período',
+    body: `<p class="muted small">Marque só as semanas que quer refazer (segunda a domingo). As outras semanas ficam como estão, com os seus ajustes à mão. Depois confira o quadro "Conferência das folgas", que avisa se algum domingo ficou fora do ciclo.</p>
+      <div class="gp-lista">${op}</div><label class="inline"><input type="checkbox" class="gp-todas"> Mês inteiro (refaz tudo)</label>`,
+    onMount: (md) => md.el.addEventListener('change', (e) => { if (e.target.classList.contains('gp-todas')) md.$$('.gp-w').forEach((c) => { c.checked = e.target.checked; }); }),
+    actions: [{ label: 'Cancelar' }, { label: 'Gerar', kind: 'primary', onClick: async (md) => {
+      const sel = md.$$('.gp-w:checked').map((c) => ws[+c.value]);
+      if (!sel.length) { toast('Marque pelo menos uma semana.', 'err'); return false; }
+      if (sel.length === ws.length) { if (!(await confirmBox('Refazer o mês inteiro? As folgas e coberturas ajustadas à mão serão refeitas.', { okLabel: 'Refazer tudo' }))) return false; await gerar(); return; }
+      await gerar(null, new Set(sel.flat()));
+    } }],
+  });
+}
+
+async function gerar(ids = null, soDias = null) {
+  const antes = soDias && st.mes ? { folgas: st.mes.folgas || {}, cobre: st.mes.cobre || {}, plano: st.mes.plano } : null; // v1.43: periodo
   if (modo === 'rei') {
     let equipe = ids || st.mes?.equipe || [];
     if (!ids && lerEquipeTela) { const r = lerEquipeTela(); if (!r.lista.length) return toast('Inclua pelo menos uma pessoa.', 'err'); equipe = await salvaEquipe(r.lista, r.marcados); }
     if (!equipe.length) return toast('Marque pelo menos uma pessoa.', 'err');
-    st.mes = { equipe, confirmado: true, folgas: {}, turnos: {}, extras: extrasMes(), ...D.horarioDoMes(st.mes || st.horarioSalvo || {}) }; // v1.37.1: mantem modo, terca e horarios a mao
+    st.mes = antes ? { ...st.mes } : { equipe, confirmado: true, folgas: {}, turnos: {}, extras: extrasMes(), ...D.horarioDoMes(st.mes || st.horarioSalvo || {}) }; // v1.37.1: mantem modo, terca e horarios a mao
   }
   const m = modelo();
   if (modo === 'rei') { // v1.26: regras de 24/11 (folga fixa / solta, mesma pessoa cobre, compensatoria)
@@ -972,6 +994,17 @@ async function gerar(ids = null) {
     const aprendido = E.aprendizadoCobertura(st.vizinhos?.ant?.cobre); // coberturas do mes anterior, com os ajustes a mao
     const args = { weeks: semanas(), pessoas: m.pessoas, unidades: m.unidades, semFolga: m.semFolga, unavailable: m.unavailable, inicio: m.inicio, decididas: decididasViz(), gruposAntes, domingosFixos, aprendido };
     const r = E.gerarRei(args); // v1.30: folga fixa só a escolhida na Equipe; o resto gira
+    if (antes) { // v1.43: so as semanas escolhidas mudam
+      const fo = {}, co = {};
+      for (const id of new Set([...Object.keys(antes.folgas), ...Object.keys(r.folgas)])) fo[id] = [...(antes.folgas[id] || []).filter((d) => !soDias.has(d)), ...(r.folgas[id] || []).filter((d) => soDias.has(d))].sort();
+      const novo = manual() ? {} : r.cobre;
+      for (const id of new Set([...Object.keys(antes.cobre), ...Object.keys(novo)])) co[id] = { ...Object.fromEntries(Object.entries(antes.cobre[id] || {}).filter(([d]) => !soDias.has(d))), ...Object.fromEntries(Object.entries(novo[id] || {}).filter(([d]) => soDias.has(d))) };
+      st.mes.plano = antes.plano || r.plano;
+      await salvar(fo, co);
+      await D.log('escala_5x2_gerada_periodo', mk);
+      toast('Semanas escolhidas refeitas. O resto ficou como estava.');
+      return draw();
+    }
     st.mes.plano = r.plano;
     await salvar(r.folgas, manual() ? {} : r.cobre);
     await D.log('escala_5x2_gerada', mk);
