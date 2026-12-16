@@ -319,3 +319,6 @@ table.grid.hp th small{display:block;font-weight:400;color:var(--muted);font-siz
 
 /* v1.42: dias com horario diferente (Ajustes) */
 .dh-lin{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 0;border-top:1px solid var(--line)}.dh-lin .dh-d{width:10.5em}.dh-lin .dh-i,.dh-lin .dh-f{width:8.5em}.dh-lin .dh-o{flex:1;min-width:10em}.dh-lj{display:flex;gap:8px;flex-wrap:wrap;font-size:var(--fs-s)}
+
+/* v1.43: gerar de novo por periodo */
+.gp-lista{display:grid;gap:4px;margin:8px 0}.gp-sem{font-variant-numeric:tabular-nums}
