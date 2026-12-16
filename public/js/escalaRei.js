@@ -786,3 +786,14 @@ export function domingosDevidos({ pessoas, folgasTodas, dias, unavailable = () =
   }
   return out;
 }
+
+// v1.44: o grupo do plano vizinho foi feito no ciclo DELE (antes da v1.44 = 3). Se o ciclo mudou, mantem a DATA que o
+// plano prometia neste mes (ex.: Igor/Jeferson folgam 17/01) e o ciclo novo continua dali. primeiro: vizinho anterior.
+export function grupoNoCiclo(g, mkAlvo, cicloViz, ciclo, primeiro = true) {
+  const Nv = cicloViz === 4 ? 4 : 3, N = ciclo === 4 ? 4 : 3;
+  if (!(g >= 0 && g < Nv)) return null;
+  if (Nv === N) return g;
+  const doms = C.semanasDoMes(mkAlvo).flat().filter((d) => d.startsWith(mkAlvo) && C.weekday(d) === 0 && (C.semanaCorrida(C.isoAddDays(d, -6)) + g) % Nv === 0);
+  if (!doms.length) return null;
+  return gruposDaFolga5x2({ x: [primeiro ? doms[0] : doms[doms.length - 1]] }, N).x;
+}

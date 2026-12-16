@@ -658,3 +658,15 @@ test('v1.44: domingo que devia ser de folga fica marcado (contando dezembro)', (
   const d3 = E.domingosDevidos({ pessoas: [p], folgasTodas: { a: ['2026-12-20', '2027-01-10'] }, dias, unidades: un, inicio: '2026-12-14', ciclo: 3 });
   assert.ok(!d3.has('a|2027-01-10') && d3.has('a|2027-01-31') && !d3.has('a|2027-01-24'));
 });
+
+test('v1.44: grupo do plano feito no ciclo de 3 mantem a data prometida no ciclo de 4 (Igor/Jeferson 17/01)', () => {
+  const doms = (g, N) => C.semanasDoMes('2027-01').flat().filter((d) => d.startsWith('2027-01') && C.weekday(d) === 0 && (C.semanaCorrida(C.isoAddDays(d, -6)) + g) % N === 0);
+  for (const g of [0, 1, 2]) {
+    const g4 = E.grupoNoCiclo(g, '2027-01', 3, 4, true);
+    assert.equal(doms(g4, 4)[0], doms(g, 3)[0]);
+  }
+  const g17 = [0, 1, 2].find((g) => doms(g, 3)[0] === '2027-01-17');
+  assert.ok(doms(E.grupoNoCiclo(g17, '2027-01', 3, 4, true), 4).includes('2027-01-17'));
+  assert.equal(E.grupoNoCiclo(2, '2027-01', 3, 3), 2);
+  assert.equal(E.grupoNoCiclo(5, '2027-01', 3, 4), null);
+});

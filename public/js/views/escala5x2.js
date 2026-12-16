@@ -134,7 +134,7 @@ const vizinhosOk = () => [st.vizinhos?.ant, st.vizinhos?.prox].filter((x) => x &
 const decididasViz = () => { const dias = [], folgas = {};
   for (const x of vizinhosOk()) for (const w of semanas()) if (w[0].slice(0, 7) === x.mk) { dias.push(...w); for (const [id, l] of Object.entries(x.folgas)) (folgas[id] = folgas[id] || []).push(...(l || []).filter((d) => w.includes(d))); }
   return dias.length ? { dias, folgas } : null; };
-const gruposViz = () => { const o = {}; for (const x of vizinhosOk().reverse()) for (const [id, pl] of Object.entries(x.plano || {})) if (pl && [...Array(cicloDom(st.cfg)).keys()].includes(pl.grupoDomingo)) o[id] = pl.grupoDomingo; return o; };
+const gruposViz = () => { const o = {}; const N = cicloDom(st.cfg); for (const x of vizinhosOk().reverse()) for (const [id, pl] of Object.entries(x.plano || {})) { const g = pl ? E.grupoNoCiclo(pl.grupoDomingo, mk, Number(x.cicloDom) === 4 ? 4 : 3, N, x.mk < mk) : null; if (g !== null) o[id] = g; } return o; };
 /**
  * v1.42 (Marcelo 16/12): "Dias com horário diferente" ficam nos Ajustes (valem para qualquer mes): abrir e fechar a loja
  * num horario num dia certo. Se a loja normalmente abre nesse dia da semana vira "Horário diferente"; se nao abre
@@ -478,7 +478,7 @@ function painelTurnos(m, ext, un, cab, turnosDow, idsU = []) {
     const tem = m.pessoas.filter((p) => idsU.includes(p.unidade) && C.funcoesP(p).includes(f) && !diasMes.every((d) => m.unavailable(p.id, d))).length;
     if (precisa == null) return '';
     const dif = tem - precisa;
-    return `<span class="hs-eq ${dif < 0 ? 'falta' : ''}"><b>${esc(m.funcoes[f] || f)}:</b> ${precisa} pessoa${precisa > 1 ? 's' : ''} cobrem o mínimo com 2 folgas por semana${m.domingo3 !== false && (un.abre || []).includes(0) ? ' e domingo a cada 3 semanas' : ''} · na equipe: ${tem}${dif > 0 ? ` — ${dif} a mais reforça${dif > 1 ? 'm' : ''} os dias mais cheios` : dif < 0 ? ` — falta${dif < -1 ? 'm' : ''} ${-dif}` : ''}</span>`;
+    return `<span class="hs-eq ${dif < 0 ? 'falta' : ''}"><b>${esc(m.funcoes[f] || f)}:</b> ${precisa} pessoa${precisa > 1 ? 's' : ''} cobrem o mínimo com 2 folgas por semana${m.domingo3 !== false && (un.abre || []).includes(0) ? ` e domingo a cada ${m.ciclo} semanas` : ''} · na equipe: ${tem}${dif > 0 ? ` — ${dif} a mais reforça${dif > 1 ? 'm' : ''} os dias mais cheios` : dif < 0 ? ` — falta${dif < -1 ? 'm' : ''} ${-dif}` : ''}</span>`;
   }).filter(Boolean).join('');
   const fer = ext.filter((x) => x.tipo === 'feriado');
   return `<section class="hs-card">${cab}
@@ -659,7 +659,7 @@ function painelSemana(m, weeks, ext, u, cab) {
   if (fds.includes(0) && m.domingo3 !== false) {
     const nB = uteis.length - Math.max(0, folgasUteisA - 1);
     const hF = fds.filter((d) => d !== 0).reduce((a, d) => a + H(hor[d][0], hor[d][1]), 0);
-    tipos.push({ nome: 'Semana de folga no domingo', nota: 'a cada 3 semanas', u: utilX(uteis.slice(Math.max(0, folgasUteisA - 1)), hF, 'sem'), fdsFolga: [0], folgaUtil: uteis.slice(0, Math.max(0, folgasUteisA - 1)), n: nB, hF });
+    tipos.push({ nome: 'Semana de folga no domingo', nota: `a cada ${m.ciclo} semanas`, u: utilX(uteis.slice(Math.max(0, folgasUteisA - 1)), hF, 'sem'), fdsFolga: [0], folgaUtil: uteis.slice(0, Math.max(0, folgasUteisA - 1)), n: nB, hF });
   }
   const cel = (t, d) => {
     if (!abre.has(d)) return '<td class="hs-folga">Folga<small>loja fechada</small></td>';
@@ -683,7 +683,7 @@ function resumoConfere(m) {
   const nome = (id) => nomeCurto(m.pessoas.find((p) => p.id === id)?.nome || id);
   const linhas = confCache.map((x, i) => `<div class="x5-sug"><span class="x5-sug-d"><b>${esc(nome(x.pid))}</b> · semana de ${esc(x.semana.slice(8))}/${esc(x.semana.slice(5, 7))}</span>
     <span class="x5-sug-o">${esc(x.texto)}</span><span class="x5-sug-b">${x.aplica ? `<button class="btn sm" data-act="aplicaconf" data-i="${i}">Aplicar</button>` : ''}</span></div>`);
-  return `<div class="x5-abaixo x5-confere"><div><b>Conferência das folgas</b> <small>— mudou algo na escala (ou no mês anterior) e ficou fora da regra: 2 folgas por semana e domingo a cada 3 semanas</small></div>${linhas.join('')}</div>`;
+  return `<div class="x5-abaixo x5-confere"><div><b>Conferência das folgas</b> <small>— mudou algo na escala (ou no mês anterior) e ficou fora da regra: 2 folgas por semana e domingo a cada ${m.ciclo} semanas</small></div>${linhas.join('')}</div>`;
 }
 
 function resumoFaltas(faltas, m, avisos = []) {
@@ -1003,13 +1003,14 @@ async function gerar(ids = null, soDias = null) {
       for (const id of new Set([...Object.keys(antes.folgas), ...Object.keys(r.folgas)])) fo[id] = [...(antes.folgas[id] || []).filter((d) => !soDias.has(d)), ...(r.folgas[id] || []).filter((d) => soDias.has(d))].sort();
       const novo = manual() ? {} : r.cobre;
       for (const id of new Set([...Object.keys(antes.cobre), ...Object.keys(novo)])) co[id] = { ...Object.fromEntries(Object.entries(antes.cobre[id] || {}).filter(([d]) => !soDias.has(d))), ...Object.fromEntries(Object.entries(novo[id] || {}).filter(([d]) => soDias.has(d))) };
+      if (!antes.plano) st.mes.cicloDom = m.ciclo;
       st.mes.plano = antes.plano || r.plano;
       await salvar(fo, co);
       await D.log('escala_5x2_gerada_periodo', mk);
       toast('Semanas escolhidas refeitas. O resto ficou como estava.');
       return draw();
     }
-    st.mes.plano = r.plano;
+    st.mes.plano = r.plano; st.mes.cicloDom = m.ciclo; // v1.44: o plano guarda o ciclo em que foi feito
     await salvar(r.folgas, manual() ? {} : r.cobre);
     await D.log('escala_5x2_gerada', mk);
     return draw();
