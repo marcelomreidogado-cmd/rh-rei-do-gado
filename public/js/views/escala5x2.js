@@ -133,7 +133,16 @@ const decididasViz = () => { const dias = [], folgas = {};
   for (const x of vizinhosOk()) for (const w of semanas()) if (w[0].slice(0, 7) === x.mk) { dias.push(...w); for (const [id, l] of Object.entries(x.folgas)) (folgas[id] = folgas[id] || []).push(...(l || []).filter((d) => w.includes(d))); }
   return dias.length ? { dias, folgas } : null; };
 const gruposViz = () => { const o = {}; for (const x of vizinhosOk().reverse()) for (const [id, pl] of Object.entries(x.plano || {})) if (pl && [0, 1, 2].includes(pl.grupoDomingo)) o[id] = pl.grupoDomingo; return o; };
-const extrasDe = (u) => { const o = {}; for (const x of [...extrasMes(), ...extrasViz()]) if ((x.lojas || []).includes(u)) o[x.date] = { ini: x.ini, fim: x.fim, obs: x.obs || '', tipo: x.tipo || 'extra', minimos: x.minimos || null }; return o; };
+/**
+ * v1.42 (Marcelo 16/12): "Dias com horário diferente" ficam nos Ajustes (valem para qualquer mes): abrir e fechar a loja
+ * num horario num dia certo. Se a loja normalmente abre nesse dia da semana vira "Horário diferente"; se nao abre
+ * (ex.: segunda), vira "Abre neste dia". Vale sobre o que estiver marcado no mes para o mesmo dia e loja.
+ */
+const extrasAjustes = () => (modo !== 'rei' ? [] : (st.cfg?.diasHorario || []).filter((x) => x.date && x.ini && x.fim).map((x) => ({
+  ...x, lojas: x.lojas && x.lojas.length ? x.lojas : C.STORES.map((s) => s.id), aj: true,
+  tipo: (x.lojas && x.lojas.length ? x.lojas : C.STORES.map((s) => s.id)).every((l) => (st.cfg.lojas?.[l]?.abre || []).includes(C.weekday(x.date))) ? 'horario' : 'extra',
+})));
+const extrasDe = (u) => { const o = {}; for (const x of [...extrasMes(), ...extrasViz(), ...extrasAjustes()]) if ((x.lojas || []).includes(u)) o[x.date] = { ini: x.ini, fim: x.fim, obs: x.obs || '', tipo: x.tipo || 'extra', minimos: x.minimos || null }; return o; };
 
 // ---------- tela ----------
 function draw() {
@@ -302,8 +311,9 @@ function telaEscala() {
     const sub = s.comp ? '' : cls === 'falta' || cls === 'passa' ? `<small>${dif < 0 ? '−' : '+'}${esc(C.fmtH(Math.abs(dif)))}</small>` : s.especiais ? `<small class="wfer">+${esc(C.fmtH(s.especiais))} fer.</small>` : s.dias < 5 && s.dias > 0 ? `<small class="wfer">${s.dias} dias</small>` : '';
     return `<td class="ws ${cls}" title="${esc(tip)}">${esc(C.fmtH(s.normais))}${sub}</td>`;
   };
-  const ext = [...extrasMes().filter((x) => x.date >= C.monthStart(mk)), ...extrasViz().filter((x) => semanas().some((w) => w.includes(x.date))).map((x) => ({ ...x, viz: true }))].sort((a, b) => a.date.localeCompare(b.date));
-  const linhaExtras = ext.length ? `<div class="x5-extras">${ext.map((x) => `<span class="x5-ext ${x.tipo === 'feriado' || x.tipo === 'fechado' ? 'fer' : ''}"><b>${x.tipo === 'feriado' ? 'Feriado' : x.tipo === 'fechado' ? 'Fechada' : x.tipo === 'horario' ? 'Horário' : 'Abre'} ${C.DIAS_SEM[C.weekday(x.date)]} ${C.fmtDM(x.date)}</b> · ${esc((x.lojas || []).map((l) => m.unidades[l]?.nome || l).join(', '))}${x.ini && x.fim ? ` · ${esc(curtoH(x.ini))}–${esc(curtoH(x.fim))}` : ''}${x.minimos && (x.minimos.atendimento || x.minimos.manipulacao) ? ` · mín. ${x.minimos.atendimento ?? '–'} atend. + ${x.minimos.manipulacao ?? '–'} manip.` : ''}${x.obs ? ` · <i>${esc(x.obs)}</i>` : ''} ${x.viz ? '' : `<button class="icon-btn" data-act="rmextra" data-id="${esc(x.id)}" title="Tirar">✕</button>`}</span>`).join('')}</div>` : '';
+  const ajD = extrasAjustes().filter((x) => semanas().some((w) => w.includes(x.date)));
+  const ext = [...extrasMes().filter((x) => x.date >= C.monthStart(mk) && !ajD.some((a) => a.date === x.date)), ...extrasViz().filter((x) => semanas().some((w) => w.includes(x.date)) && !ajD.some((a) => a.date === x.date)).map((x) => ({ ...x, viz: true })), ...ajD].sort((a, b) => a.date.localeCompare(b.date));
+  const linhaExtras = ext.length ? `<div class="x5-extras">${ext.map((x) => `<span class="x5-ext ${x.tipo === 'feriado' || x.tipo === 'fechado' ? 'fer' : ''}"><b>${x.tipo === 'feriado' ? 'Feriado' : x.tipo === 'fechado' ? 'Fechada' : x.tipo === 'horario' ? 'Horário' : 'Abre'} ${C.DIAS_SEM[C.weekday(x.date)]} ${C.fmtDM(x.date)}</b> · ${esc((x.lojas || []).map((l) => m.unidades[l]?.nome || l).join(', '))}${x.ini && x.fim ? ` · ${esc(curtoH(x.ini))}–${esc(curtoH(x.fim))}` : ''}${x.minimos && (x.minimos.atendimento || x.minimos.manipulacao) ? ` · mín. ${x.minimos.atendimento ?? '–'} atend. + ${x.minimos.manipulacao ?? '–'} manip.` : ''}${x.obs ? ` · <i>${esc(x.obs)}</i>` : ''} ${x.aj ? ' <small>(Ajustes)</small>' : x.viz ? '' : `<button class="icon-btn" data-act="rmextra" data-id="${esc(x.id)}" title="Tirar">✕</button>`}</span>`).join('')}</div>` : '';
   return `${resumo}${linhaExtras}${carga && unico ? painelPessoas(m, carga) : ''}${temHorario ? painelHorario(m, weeks, ext) : ''}${carga && !unico ? painelLojas(m, weeks, carga) : ''}
     ${Object.entries(m.unidades).map(([u, un]) => {
       const gente = m.pessoas.filter((p) => p.unidade === u).sort((a, b) => ehHib(a) - ehHib(b) || Object.keys(m.funcoes).indexOf(a.funcao) - Object.keys(m.funcoes).indexOf(b.funcao) || a.nome.localeCompare(b.nome));
@@ -1146,8 +1156,8 @@ function abrirAjustes() {
     body: `${C.STORES.map((s) => `<div class="x5-aj"><h3>${esc(s.nome)}</h3><p class="muted small">Dias que abre</p>${chipsDias('abre-' + s.id, c.lojas[s.id].abre)}<p class="muted small">Mínimo de pessoas por dia</p>${tabelaMin(s.id, FUN_REI, c.lojas[s.id].minimos, c.lojas[s.id].abre)}</div>`).join('')}
       <div class="x5-aj"><h3>Folgas</h3><p class="muted small">Dias em que ninguém folga</p>${chipsDias('semfolga', c.semFolga || [6])}
       <label class="inline"><input type="checkbox" id="dom3" ${c.domingo3 !== false ? 'checked' : ''}> Folga no domingo a cada 3 semanas</label></div>
-      <div class="x5-aj"><h3>Horário de funcionamento (todas as lojas)</h3>${tabelaHorario('todas', horarioRei(c, mk), ORDEM_DIAS)}<label class="inline">Vale a partir de <input class="in" type="month" id="hor_desde" value="${esc(mk)}"></label><p class="muted small">Os meses antes continuam com o horário que já tinham. Feriado ou loja abrindo numa segunda: botão “Feriado / dia especial” na escala do mês.</p></div>
-      <div class="x5-aj"><h3>Início da escala 5x2</h3><label class="inline">Começa em <input class="in" type="date" id="ini5x2" value="${esc(c.inicio5x2 || '')}"></label></div>
+      <div class="x5-aj"><h3>Horário de funcionamento (todas as lojas)</h3>${tabelaHorario('todas', horarioRei(c, mk), ORDEM_DIAS)}<label class="inline">Vale a partir de <input class="in" type="month" id="hor_desde" value="${esc(mk)}"></label><p class="muted small">Os meses antes continuam com o horário que já tinham. Um dia com outro horário (ou abrir numa segunda): "Dias com horário diferente", logo abaixo. Feriado com a loja fechada: botão “Feriado / dia especial” na escala do mês.</p></div>
+      <div class="x5-aj"><h3>Dias com horário diferente</h3><p class="muted small">Um dia certo em que a loja abre e fecha em outro horário (ex.: 24/12 das 9h às 16h) ou abre num dia que normalmente fecha. Vale para a escala, a folha da equipe e as horas.</p><div id="diashor"></div><button type="button" class="btn sm" data-dh-add>＋ dia</button></div>
       <div class="x5-aj"><h3>Carga horária</h3>${campoIntervalo(c)}</div>`,
     actions: [{ label: 'Cancelar' }, { label: 'Salvar', kind: 'primary', onClick: async (m) => {
       const lojas = {}; for (const s of C.STORES) lojas[s.id] = { abre: lerDias(m, 'abre-' + s.id), minimos: lerMin(m, s.id, FUN_REI) };
@@ -1156,13 +1166,38 @@ function abrirAjustes() {
       const horarios = mudouH ? { ...(c.horarios || {}), [desde]: hN } : (c.horarios || {}); // so grava se mudou
       // v1.38.1: em 14/12 o horario de janeiro foi salvo com "a partir de" dezembro (mes aberto) e mudou dezembro sem querer — confirma
       if (mudouH && desde <= new Date().toISOString().slice(0, 7) && !(await confirmBox(`O horário novo vai valer a partir de ${C.monthLabel(desde)}, que já está em andamento (muda a escala desse mês). Para valer só depois, troque o "Vale a partir de". Salvar assim mesmo?`, { okLabel: 'Salvar assim mesmo' }))) return false;
-      st.cfg = { ...c, lojas, horarios, semFolga: lerDias(m, 'semfolga'), domingo3: m.$('#dom3').checked, inicio5x2: m.$('#ini5x2').value || '', ...lerCarga(m) };
+      const diasHorario = lerDiasHor(m); if (diasHorario === null) return false;
+      st.cfg = { ...c, lojas, horarios, diasHorario, semFolga: lerDias(m, 'semfolga'), domingo3: m.$('#dom3').checked, ...lerCarga(m) }; // v1.42: o inicio da 5x2 saiu dos Ajustes (fica como esta)
       await D.save5x2Cfg(st.cfg);
       draw(); // v1.35: salvar os Ajustes nao refaz mais a escala (apagava os ajustes a mao) — use "gerar de novo" se quiser
       toast(st.mes ? 'Ajustes salvos. A escala não foi refeita — use "gerar de novo" se quiser refazer.' : 'Ajustes salvos.');
     } }],
-    onMount: ligaAbre,
+    onMount: (m) => { ligaAbre(m); montaDiasHor(m, (c.diasHorario || []).map((x) => ({ ...x }))); },
   });
+}
+
+/** v1.42: linhas de "Dias com horário diferente" nos Ajustes. */
+function montaDiasHor(m, lista) {
+  const box = m.$('#diashor');
+  const linha = (x, i) => `<div class="dh-lin" data-dh="${i}"><input class="in dh-d" type="date" value="${esc(x.date || '')}" aria-label="Dia"><input class="in dh-i" type="time" value="${esc(x.ini || '')}" aria-label="Abre"><span>às</span><input class="in dh-f" type="time" value="${esc(x.fim || '')}" aria-label="Fecha">
+    <span class="dh-lj">${C.STORES.map((s) => `<label class="inline"><input type="checkbox" class="dh-l" value="${s.id}" ${!x.lojas || !x.lojas.length || x.lojas.includes(s.id) ? 'checked' : ''}> ${esc(s.nome)}</label>`).join('')}</span>
+    <input class="in dh-o" placeholder="Obs. (ex.: véspera de Natal)" value="${esc(x.obs || '')}"><button type="button" class="icon-btn" data-dh-del="${i}" title="Tirar">✕</button></div>`;
+  const desenha = () => { box.innerHTML = lista.length ? lista.map(linha).join('') : '<p class="muted small">Nenhum dia.</p>'; };
+  const le = () => { lista = [...box.querySelectorAll('.dh-lin')].map((el) => ({ id: lista[+el.dataset.dh]?.id || uid(), date: el.querySelector('.dh-d').value, ini: el.querySelector('.dh-i').value, fim: el.querySelector('.dh-f').value, obs: el.querySelector('.dh-o').value.trim(), lojas: [...el.querySelectorAll('.dh-l:checked')].map((c) => c.value) })); };
+  desenha();
+  m.el.addEventListener('click', (e) => {
+    if (e.target.closest('[data-dh-add]')) { le(); lista.push({ id: uid(), date: '', ini: '09:00', fim: '19:00', lojas: [] }); desenha(); }
+    const d = e.target.closest('[data-dh-del]'); if (d) { le(); lista.splice(+d.dataset.dhDel, 1); desenha(); }
+  });
+  m._lerDH = () => { le(); return lista; };
+}
+function lerDiasHor(m) {
+  const l = (m._lerDH ? m._lerDH() : []).filter((x) => x.date || x.obs);
+  for (const x of l) {
+    if (!x.date || !x.ini || !x.fim || x.ini >= x.fim) { toast('Em "Dias com horário diferente", preencha dia, abre e fecha (fecha depois de abrir).', 'err'); return null; }
+    if (!x.lojas.length) { toast(`Marque pelo menos uma loja no dia ${C.fmtDM(x.date)}.`, 'err'); return null; }
+  }
+  return l.map((x) => ({ ...x, lojas: x.lojas.length === C.STORES.length ? [] : x.lojas })).sort((a, b) => a.date.localeCompare(b.date));
 }
 
 // ---------- cadastro (Outro negocio) ----------
