@@ -316,3 +316,6 @@ table.grid.hp th small{display:block;font-weight:400;color:var(--muted);font-siz
 #folha-print{display:none}
 @page folha{size:A4 landscape;margin:8mm}
 @media print{body.print-folha>*:not(#folha-print){display:none!important}body.print-folha #folha-print{display:block;page:folha}body.print-folha .fl-grid td,body.print-folha .fl-grid th{-webkit-print-color-adjust:exact;print-color-adjust:exact}body.print-folha .fl-grid{width:100%}}
+
+/* v1.42: dias com horario diferente (Ajustes) */
+.dh-lin{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 0;border-top:1px solid var(--line)}.dh-lin .dh-d{width:10.5em}.dh-lin .dh-i,.dh-lin .dh-f{width:8.5em}.dh-lin .dh-o{flex:1;min-width:10em}.dh-lj{display:flex;gap:8px;flex-wrap:wrap;font-size:var(--fs-s)}
