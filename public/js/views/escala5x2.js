@@ -138,10 +138,12 @@ const gruposViz = () => { const o = {}; for (const x of vizinhosOk().reverse()) 
  * num horario num dia certo. Se a loja normalmente abre nesse dia da semana vira "Horário diferente"; se nao abre
  * (ex.: segunda), vira "Abre neste dia". Vale sobre o que estiver marcado no mes para o mesmo dia e loja.
  */
-const extrasAjustes = () => (modo !== 'rei' ? [] : (st.cfg?.diasHorario || []).filter((x) => x.date && x.ini && x.fim).map((x) => ({
-  ...x, lojas: x.lojas && x.lojas.length ? x.lojas : C.STORES.map((s) => s.id), aj: true,
-  tipo: (x.lojas && x.lojas.length ? x.lojas : C.STORES.map((s) => s.id)).every((l) => (st.cfg.lojas?.[l]?.abre || []).includes(C.weekday(x.date))) ? 'horario' : 'extra',
-})));
+const extrasAjustes = () => (modo !== 'rei' ? [] : (st.cfg?.diasHorario || []).filter((x) => x.date && x.ini && x.fim).flatMap((x) => {
+  const ls = x.lojas && x.lojas.length ? x.lojas : C.STORES.map((s) => s.id);
+  const abre = (l) => (st.cfg.lojas?.[l]?.abre || []).includes(C.weekday(x.date));
+  // o tipo e de cada loja: abre nesse dia -> horario diferente; nao abre -> abre neste dia
+  return [['horario', ls.filter(abre)], ['extra', ls.filter((l) => !abre(l))]].filter(([, l]) => l.length).map(([tipo, lojas]) => ({ ...x, lojas, tipo, aj: true }));
+}));
 const extrasDe = (u) => { const o = {}; for (const x of [...extrasMes(), ...extrasViz(), ...extrasAjustes()]) if ((x.lojas || []).includes(u)) o[x.date] = { ini: x.ini, fim: x.fim, obs: x.obs || '', tipo: x.tipo || 'extra', minimos: x.minimos || null }; return o; };
 
 // ---------- tela ----------
@@ -312,7 +314,8 @@ function telaEscala() {
     return `<td class="ws ${cls}" title="${esc(tip)}">${esc(C.fmtH(s.normais))}${sub}</td>`;
   };
   const ajD = extrasAjustes().filter((x) => semanas().some((w) => w.includes(x.date)));
-  const ext = [...extrasMes().filter((x) => x.date >= C.monthStart(mk) && !ajD.some((a) => a.date === x.date)), ...extrasViz().filter((x) => semanas().some((w) => w.includes(x.date)) && !ajD.some((a) => a.date === x.date)).map((x) => ({ ...x, viz: true })), ...ajD].sort((a, b) => a.date.localeCompare(b.date));
+  const coberto = (x) => (x.lojas || []).every((l) => ajD.some((a) => a.date === x.date && a.lojas.includes(l))); // so esconde se os Ajustes cobrem todas as lojas desse dia
+  const ext = [...extrasMes().filter((x) => x.date >= C.monthStart(mk) && !coberto(x)), ...extrasViz().filter((x) => semanas().some((w) => w.includes(x.date)) && !coberto(x)).map((x) => ({ ...x, viz: true })), ...ajD].sort((a, b) => a.date.localeCompare(b.date));
   const linhaExtras = ext.length ? `<div class="x5-extras">${ext.map((x) => `<span class="x5-ext ${x.tipo === 'feriado' || x.tipo === 'fechado' ? 'fer' : ''}"><b>${x.tipo === 'feriado' ? 'Feriado' : x.tipo === 'fechado' ? 'Fechada' : x.tipo === 'horario' ? 'Horário' : 'Abre'} ${C.DIAS_SEM[C.weekday(x.date)]} ${C.fmtDM(x.date)}</b> · ${esc((x.lojas || []).map((l) => m.unidades[l]?.nome || l).join(', '))}${x.ini && x.fim ? ` · ${esc(curtoH(x.ini))}–${esc(curtoH(x.fim))}` : ''}${x.minimos && (x.minimos.atendimento || x.minimos.manipulacao) ? ` · mín. ${x.minimos.atendimento ?? '–'} atend. + ${x.minimos.manipulacao ?? '–'} manip.` : ''}${x.obs ? ` · <i>${esc(x.obs)}</i>` : ''} ${x.aj ? ' <small>(Ajustes)</small>' : x.viz ? '' : `<button class="icon-btn" data-act="rmextra" data-id="${esc(x.id)}" title="Tirar">✕</button>`}</span>`).join('')}</div>` : '';
   return `${resumo}${linhaExtras}${carga && unico ? painelPessoas(m, carga) : ''}${temHorario ? painelHorario(m, weeks, ext) : ''}${carga && !unico ? painelLojas(m, weeks, carga) : ''}
     ${Object.entries(m.unidades).map(([u, un]) => {
