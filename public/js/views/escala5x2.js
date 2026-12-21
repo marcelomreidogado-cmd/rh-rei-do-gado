@@ -228,13 +228,26 @@ function abrirEquipe() {
   const marcados = new Set(st.mes?.equipe || []);
   let ler = null;
   openModal({
-    title: `Equipe da escala — ${C.monthLabel(mk)}`, wide: true, body: '<div id="eqmodal"></div><p class="muted small">"Salvar sem refazer" guarda quem cobre, férias de verdade e os outros dados sem mexer na escala. "Gerar de novo" refaz o mês (para incluir ou tirar alguém).</p>',
+    title: `Equipe da escala — ${C.monthLabel(mk)}`, wide: true, body: '<div id="eqmodal"></div><p class="muted small">"Salvar sem refazer" guarda os dados e inclui ou tira alguém (como um extra) sem mexer no resto da escala — quem entra vem de folga e você marca os dias de trabalho na grade. "Gerar de novo" refaz o mês inteiro.</p>',
     onMount: (m) => { ler = editorEquipe(m.$('#eqmodal'), lista, marcados); },
     actions: [{ label: 'Cancelar' }, { label: 'Salvar sem refazer a escala', onClick: async () => {
       // v1.38.1 (14/12): mudar quem cobre, ferias de verdade, nome, preferencia... SEM apagar os ajustes a mao do mes
       const r = ler(); const antes = new Set(st.mes?.equipe || []);
-      if (st.mes && (r.marcados.size !== antes.size || [...r.marcados].some((id) => !antes.has(id)))) { toast('Para incluir ou tirar alguém do mês, use "Salvar e gerar de novo".', 'err'); return false; }
-      await salvaEquipe(r.lista, r.marcados); draw(); toast('Equipe salva. A escala do mês não foi refeita.');
+      // v1.45 (Marcelo 21/12): incluir um extra (ou tirar alguem) SEM refazer o mes — quem entra vem com folga em todos
+      // os dias e ele marca na grade os dias em que trabalha; quem sai some so dele. O resto da escala fica igual.
+      const ids = await salvaEquipe(r.lista, r.marcados);
+      const novos = ids.filter((id) => !antes.has(id)), saiu = [...antes].filter((id) => !r.marcados.has(id));
+      if (st.mes?.folgas && (novos.length || saiu.length)) {
+        const ini = inicio5x2(), dias = semanas().flat().filter((d) => !ini || d >= ini);
+        const fo = { ...st.mes.folgas }, co = { ...(st.mes.cobre || {}) };
+        for (const id of novos) fo[id] = [...dias];
+        for (const id of saiu) { delete fo[id]; delete co[id]; }
+        st.mes.equipe = ids; await salvar(fo, co); draw();
+        const nome = (id) => r.lista.find((x) => x.id === id)?.nome || '';
+        toast(novos.length ? `${novos.map(nome).join(', ')} entrou na escala com folga em todos os dias — clique nos dias em que vai trabalhar.` : 'Equipe salva. Só quem saiu foi tirado da escala.');
+        return;
+      }
+      draw(); toast('Equipe salva. A escala do mês não foi refeita.');
     } }, { label: 'Salvar e gerar de novo', kind: 'primary', onClick: async () => {
       const r = ler(); if (!r.marcados.size) { toast('Marque pelo menos uma pessoa.', 'err'); return false; }
       if (st.mes?.folgas && !(await confirmBox('Gerar de novo refaz a escala do mês e apaga os ajustes feitos à mão. Continuar?', { okLabel: 'Gerar de novo' }))) return false;
@@ -333,7 +346,7 @@ function telaEscala() {
       ${gente.map((p) => { const fs = (m.folgas[p.id] || []).filter((d) => d.slice(0, 7) === mk);
         const ruins = weeks.map((w, i) => ({ w, n: contaSem(p)[i] })).filter((x) => x.n !== 2 && x.w.every((d) => !m.unavailable(p.id, d) || C.fechadoEm(un, d) || m.unavailable(p.id, d) === 'antes da 5x2'));
         const sab = fs.filter((d) => m.semFolga.includes(C.weekday(d)));
-        const avisos = [...ruins.map((x) => `semana de ${C.fmtDM(x.w[0])}: ${x.n} folga(s)`), ...sab.map((d) => `folga em ${C.DIAS_SEM_LONGO[C.weekday(d)].toLowerCase()} ${C.fmtDM(d)}`)];
+        const avisos = p.extra ? [] : [...ruins.map((x) => `semana de ${C.fmtDM(x.w[0])}: ${x.n} folga(s)`), ...sab.map((d) => `folga em ${C.DIAS_SEM_LONGO[C.weekday(d)].toLowerCase()} ${C.fmtDM(d)}`)];
         const cg = carga?.[p.id];
         return `<tr><td class="nm" data-hp="${esc(p.id)}" title="${esc(p.nome)}${carga ? ' — clique para um horário próprio' : ''}">${esc(nomeCurto(p.nome))} <small>${esc(rotulo(p, m))}</small>${(m.horariosPessoa[p.id] && Object.keys(m.horariosPessoa[p.id]).length) ? ' <small class="x5-hp" title="Tem horário próprio">⏱</small>' : ''}${avisos.length ? ` <span class="x5-av" title="${esc(avisos.join('\n'))}">⚠</span>` : ''}</td>${diasCols.map((d) => { if (d[0] === 'S') return semCol('p', d.slice(1), p); const w = C.weekday(d); const sem = w === 1 ? 'sem' : ''; const dom = w === 0 ? `dom ${devia.has(`${p.id}|${d}`) ? 'devia' : ''}` : '';
         if (C.fechadoEm(un, d)) return `<td class="fech fer ${sem}" title="Feriado — loja fechada (não conta como folga)">Fe</td>`;

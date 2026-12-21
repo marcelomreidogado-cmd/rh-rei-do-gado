@@ -690,6 +690,7 @@ export function conferirSemanas({ weeks, pessoas, unidades, folgas, unavailable 
   const out = [];
   for (const week of weeks) {
     for (const p of pessoas) {
+      if (p.extra) continue; // v1.45: extra trabalha so nos dias marcados, fora da regra 5x2
       const un = unidades[p.unidade]; if (!un) continue;
       const fl = folgasNaSemana({ week, p, unidades, folgas });
       const disp = week.filter((d) => !(inicio && d < inicio) && !unavailable(p.id, d));
@@ -724,6 +725,7 @@ export function cicloDomingo({ weeks, pessoas, unidades, folgas, folgasTodas, un
   const doms = weeks.map((w) => w.find((d) => C.weekday(d) === 0)).filter(Boolean);
   const semanaDe = (d) => weeks.find((w) => w.includes(d));
   for (const p of pessoas) {
+    if (p.extra) continue; // v1.45: extra fora do ciclo do domingo
     const un = unidades[p.unidade]; if (!un || !(un.abre || []).includes(0)) continue;
     const todos = (folgasTodas[p.id] || []).filter((d) => C.weekday(d) === 0 && !(inicio && d < inicio)).sort();
     const antes = todos.filter((d) => d < doms[0]);
@@ -773,6 +775,7 @@ export function domingosDevidos({ pessoas, folgasTodas, dias, unavailable = () =
   const N = ciclo === 4 ? 4 : 3; const out = new Set();
   const doms = [...new Set(dias)].filter((d) => C.weekday(d) === 0).sort();
   for (const p of pessoas) {
+    if (p.extra) continue; // v1.45: extra fora do ciclo do domingo
     const un = unidades[p.unidade]; if (!un || !(un.abre || []).includes(0)) continue;
     const fl = new Set(folgasTodas[p.id] || []);
     const meus = [...fl].filter((d) => C.weekday(d) === 0 && !(inicio && d < inicio)).sort();

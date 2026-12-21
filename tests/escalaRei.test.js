@@ -670,3 +670,12 @@ test('v1.44: grupo do plano feito no ciclo de 3 mantem a data prometida no ciclo
   assert.equal(E.grupoNoCiclo(2, '2027-01', 3, 3), 2);
   assert.equal(E.grupoNoCiclo(5, '2027-01', 3, 4), null);
 });
+
+test('v1.45: extra fica fora da conferencia das folgas e do domingo em verde', () => {
+  const un = { lj: { abre: [0, 2, 3, 4, 5, 6], horario: {}, minimos: {} } };
+  const week = C.semanasDoMes('2027-01')[1];
+  const p = { id: 'x1', unidade: 'lj', funcao: 'atendimento', extra: true };
+  assert.equal(E.conferirSemanas({ weeks: [week], pessoas: [p], unidades: un, folgas: { x1: [...week] } }).length, 0);
+  const d = E.domingosDevidos({ pessoas: [p], folgasTodas: { x1: ['2026-12-20'] }, dias: C.semanasDoMes('2027-01').flat(), unidades: un, ciclo: 4 });
+  assert.equal(d.size, 0);
+});
