@@ -990,6 +990,7 @@ function abrirGerarPeriodo() {
 
 async function gerar(ids = null, soDias = null) {
   const antes = soDias && st.mes ? { folgas: st.mes.folgas || {}, cobre: st.mes.cobre || {}, plano: st.mes.plano } : null; // v1.43: periodo
+  const velhas = st.mes?.folgas || {}, velhoCo = st.mes?.cobre || {}; // v1.45: dias do extra marcados a mao (antes de zerar o mes)
   if (modo === 'rei') {
     let equipe = ids || st.mes?.equipe || [];
     if (!ids && lerEquipeTela) { const r = lerEquipeTela(); if (!r.lista.length) return toast('Inclua pelo menos uma pessoa.', 'err'); equipe = await salvaEquipe(r.lista, r.marcados); }
@@ -1009,8 +1010,11 @@ async function gerar(ids = null, soDias = null) {
       : { ...E.gruposDaEscalaDomingo({ escalas: escDom, pessoas: m.pessoas, unavailable: m.unavailable, ciclo: m.ciclo }), ...gruposViz() };
     const domingosFixos = ant5x2 ? {} : E.domingosDecididos({ escalas: escDom, pessoas: m.pessoas, inicio: m.inicio });
     const aprendido = E.aprendizadoCobertura(st.vizinhos?.ant?.cobre); // coberturas do mes anterior, com os ajustes a mao
-    const args = { weeks: semanas(), pessoas: m.pessoas, unidades: m.unidades, semFolga: m.semFolga, unavailable: m.unavailable, inicio: m.inicio, decididas: decididasViz(), gruposAntes, domingosFixos, aprendido, ciclo: m.ciclo };
-    const r = E.gerarRei(args); // v1.30: folga fixa só a escolhida na Equipe; o resto gira
+    const fixosExtra = new Set(m.pessoas.filter((p) => p.extra && velhas[p.id]).map((p) => p.id)); // v1.45
+    const args = { weeks: semanas(), pessoas: m.pessoas.filter((p) => !fixosExtra.has(p.id)), unidades: m.unidades, semFolga: m.semFolga, unavailable: m.unavailable, inicio: m.inicio, decididas: decididasViz(), gruposAntes, domingosFixos, aprendido, ciclo: m.ciclo };
+    const r = E.gerarRei(args);
+    // v1.45: gerar de novo nao refaz o extra — ele fica com os dias marcados a mao (so entra quem ainda nao tinha dias)
+    for (const p of m.pessoas) if (fixosExtra.has(p.id)) { r.folgas[p.id] = [...velhas[p.id]]; r.cobre[p.id] = { ...(velhoCo[p.id] || {}) }; } // v1.30: folga fixa só a escolhida na Equipe; o resto gira
     if (antes) { // v1.43: so as semanas escolhidas mudam
       const fo = {}, co = {};
       for (const id of new Set([...Object.keys(antes.folgas), ...Object.keys(r.folgas)])) fo[id] = [...(antes.folgas[id] || []).filter((d) => !soDias.has(d)), ...(r.folgas[id] || []).filter((d) => soDias.has(d))].sort();
