@@ -687,3 +687,12 @@ test('v1.45: cicloDomingo e domingo em verde ignoram extra (com folga antiga de 
   assert.equal(E.domingosDevidos({ pessoas: [p], folgasTodas: { x1: ['2026-11-01'] }, dias: weeks.flat(), unidades: un, ciclo: 4 }).size, 0);
   assert.ok(E.domingosDevidos({ pessoas: [{ ...p, extra: false }], folgasTodas: { x1: ['2026-11-01'] }, dias: weeks.flat(), unidades: un, ciclo: 4 }).size > 0);
 });
+
+test('v1.45: extra pode voltar um dia para folga sem cortar outra', () => {
+  const un = { lj: { abre: [0, 2, 3, 4, 5, 6], horario: {}, minimos: {} } };
+  const week = C.semanasDoMes('2027-01')[1];
+  const fl = week.filter((x) => x !== week[1]);
+  const p = { id: 'x1', unidade: 'lj', funcao: 'atendimento', extra: true };
+  assert.equal(E.folgaParaCortar({ week, p, unidades: un, folgas: { x1: fl }, d: week[2] }), null);
+  assert.notEqual(E.folgaParaCortar({ week, p: { ...p, extra: false }, unidades: un, folgas: { x1: fl }, d: week[2] }), null);
+});

@@ -666,6 +666,7 @@ export function folgasNaSemana({ week, p, unidades, folgas }) {
 
 /** Ao marcar folga em d: se a semana ficar com mais de 2 folgas, qual folga tirar (o domingo, se a nova nao for domingo; senao a outra). */
 export function folgaParaCortar({ week, p, unidades, folgas, d }) {
+  if (p?.extra) return null; // v1.45: extra pode ficar de folga quantos dias for preciso
   const todas = folgasNaSemana({ week, p, unidades, folgas });
   if (todas.length <= 2) return null;
   const un = unidades[p.unidade];
