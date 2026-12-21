@@ -414,7 +414,10 @@ export async function editaDiaVizinho(mk, pid, d, k) {
   const doc = await S.store.get(COL.sundays, `5x2-${mk}`);
   if (!doc || !doc.confirmado) return null;
   const folgas = { ...(doc.folgas || {}) }, cobre = { ...(doc.cobre || {}) };
-  const fl = new Set(folgas[pid] || []); if (k === 'F') fl.add(d); else fl.delete(d); folgas[pid] = [...fl].sort();
+  // v1.45: pessoa incluida depois (extra) ainda nao existe no mes dono — comeca de folga na semana toda, como no mes dela
+  const seg = C.isoAddDays(d, -((C.weekday(d) + 6) % 7));
+  const fora = !(doc.equipe || []).includes(pid) && !folgas[pid];
+  const fl = new Set(fora ? [...Array(7).keys()].map((i) => C.isoAddDays(seg, i)) : folgas[pid] || []); if (k === 'F') fl.add(d); else fl.delete(d); folgas[pid] = [...fl].sort();
   const cb = { ...(cobre[pid] || {}) }; if (k !== 'T' && k !== 'F') cb[d] = k; else delete cb[d]; cobre[pid] = cb;
   const { id, ...resto } = doc; void id;
   await save5x2Mes(mk, { ...resto, folgas, cobre });

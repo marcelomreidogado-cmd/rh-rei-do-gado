@@ -679,3 +679,11 @@ test('v1.45: extra fica fora da conferencia das folgas e do domingo em verde', (
   const d = E.domingosDevidos({ pessoas: [p], folgasTodas: { x1: ['2026-12-20'] }, dias: C.semanasDoMes('2027-01').flat(), unidades: un, ciclo: 4 });
   assert.equal(d.size, 0);
 });
+
+test('v1.45: cicloDomingo e domingo em verde ignoram extra (com folga antiga de domingo)', () => {
+  const un = { lj: { abre: [0, 2, 3, 4, 5, 6], horario: {}, minimos: {} } };
+  const weeks = C.semanasDoMes('2027-01'); const p = { id: 'x1', unidade: 'lj', funcao: 'atendimento', extra: true };
+  assert.equal(E.cicloDomingo({ weeks, pessoas: [p], unidades: un, folgas: {}, folgasTodas: { x1: ['2026-11-01'] }, ciclo: 4 }).length, 0);
+  assert.equal(E.domingosDevidos({ pessoas: [p], folgasTodas: { x1: ['2026-11-01'] }, dias: weeks.flat(), unidades: un, ciclo: 4 }).size, 0);
+  assert.ok(E.domingosDevidos({ pessoas: [{ ...p, extra: false }], folgasTodas: { x1: ['2026-11-01'] }, dias: weeks.flat(), unidades: un, ciclo: 4 }).size > 0);
+});

@@ -64,3 +64,12 @@ test('v1.39: Aplicar da semana do mês anterior usa só as folgas do mês dono (
   const src = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
   assert.match(src, /const antes = new Set\(\(vz\?\.folgas \|\| \{\}\)\[x\.pid\] \|\| \[\]\)/);
 });
+
+test('v1.45: extra incluído em janeiro — mexer num dia da semana de dezembro só muda aquele dia', async () => {
+  await D.save5x2Mes('2026-12', { equipe: ['jef'], confirmado: true, folgas: { jef: ['2026-12-28'] }, cobre: {}, extras: [] });
+  const r = await D.editaDiaVizinho('2026-12', 'x1', '2027-01-02', 'T');
+  assert.deepEqual(r.folgas.x1, ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-03']);
+  assert.deepEqual(r.folgas.jef, ['2026-12-28']);
+  const r2 = await D.editaDiaVizinho('2026-12', 'jef', '2027-01-02', 'F');
+  assert.deepEqual(r2.folgas.jef, ['2026-12-28', '2027-01-02']);
+});

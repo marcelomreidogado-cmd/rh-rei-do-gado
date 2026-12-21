@@ -244,7 +244,7 @@ function abrirEquipe() {
         for (const id of saiu) { delete fo[id]; delete co[id]; }
         st.mes.equipe = ids; await salvar(fo, co); draw();
         const nome = (id) => r.lista.find((x) => x.id === id)?.nome || '';
-        toast(novos.length ? `${novos.map(nome).join(', ')} entrou na escala com folga em todos os dias — clique nos dias em que vai trabalhar.` : 'Equipe salva. Só quem saiu foi tirado da escala.');
+        toast(novos.length ? `${novos.map(nome).join(', ')} ${novos.length > 1 ? 'entraram' : 'entrou'} na escala com folga em todos os dias — clique nos dias em que vai trabalhar.` : 'Equipe salva. Só quem saiu foi tirado da escala.');
         return;
       }
       draw(); toast('Equipe salva. A escala do mês não foi refeita.');
