@@ -404,7 +404,15 @@ export async function load5x2(mk) {
   return { cfg: c, mes: doc && doc.confirmado ? doc : null, mesB: docB && docB.confirmado ? docB : null, extrasSalvos: (doc && doc.extras) || [], horarioSalvo: horarioDoMes(doc), // v1.37.1: modo de horario, terca e horarios a mao sobrevivem ao "alterar equipe"
     vizinhos: { ant: viz(ant, mA), prox: viz(prox, mP) } };
 }
-export async function save5x2Mes(mk, data) { await S.store.set(COL.sundays, `5x2-${mk}`, { ...data, updatedAt: nowIso(), updatedBy: S.user?.id || '' }); }
+/** v1.45: cada aba aberta tem um numero — assim a propria gravacao nao recarrega a tela, mas o mesmo login em outro computador sim. */
+export const SESSAO = Math.random().toString(36).slice(2, 10);
+/** v1.45: escala do mes ao vivo — chama cb(doc, 'A'|'B') quando OUTRO login grava a oficial ou a versao B. */
+export function watch5x2(mk, cb) {
+  if (!S.store.watch) return () => {};
+  const para = ['A', 'B'].map((v) => S.store.watch(COL.sundays, v === 'B' ? `5x2-${mk}-B` : `5x2-${mk}`, (doc) => { if (doc && doc.sessao !== SESSAO) cb(doc, v); }));
+  return () => para.forEach((f) => f && f());
+}
+export async function save5x2Mes(mk, data) { await S.store.set(COL.sundays, `5x2-${mk}`, { ...data, updatedAt: nowIso(), updatedBy: S.user?.id || '', sessao: SESSAO }); }
 /**
  * v1.38 (Marcelo 14/12): mudar um dia da semana que vira o mes direto do mes em que ele esta olhando — grava na escala
  * do mes DONO da semana (ex.: 03/01 e da escala de dezembro). k: 'T' trabalha, 'F' folga, ou o id da loja que vai cobrir.
@@ -423,7 +431,7 @@ export async function editaDiaVizinho(mk, pid, d, k) {
   await save5x2Mes(mk, { ...resto, folgas, cobre });
   return { folgas, cobre };
 }
-export async function save5x2MesB(mk, data) { await S.store.set(COL.sundays, `5x2-${mk}-B`, { ...data, updatedAt: nowIso(), updatedBy: S.user?.id || '' }); }
+export async function save5x2MesB(mk, data) { await S.store.set(COL.sundays, `5x2-${mk}-B`, { ...data, updatedAt: nowIso(), updatedBy: S.user?.id || '', sessao: SESSAO }); }
 export async function clear5x2Mes(mk) { await S.store.del(COL.sundays, `5x2-${mk}`); }
 export async function save5x2Cfg(cfg) { await S.store.set(COL.sundays, '5x2-cfg', { ...docParaBanco(cfg), updatedAt: nowIso(), updatedBy: S.user?.id || '' }); await log('escala_5x2_ajustes', ''); }
 export async function load5x2Outro() { return docDoBanco(await S.store.get(COL.sundays, '5x2-outro')) || { unidades: [], funcoes: [], pessoas: [], semFolga: [6], domingo3: true, meses: {} }; }

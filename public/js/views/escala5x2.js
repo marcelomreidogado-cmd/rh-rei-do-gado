@@ -40,11 +40,22 @@ const iniciais = (n) => { const t = String(n).trim().split(/\s+/); return (t[0][
 let versao = 'A'; // v1.36: 'A' = escala oficial do mes · 'B' = segunda versao para comparar (nao apaga a oficial)
 /** Grava o mes na versao que esta aberta. */
 const salvaMes = (data) => { if (versao === 'B') st.mesB = data; else st.mesA = data; return versao === 'B' ? D.save5x2MesB(mk, data) : D.save5x2Mes(mk, data); };
+let pararAoVivo = null, pendenteAoVivo = false; // v1.45: escala ao vivo entre os logins
+/** v1.45: outro login gravou a escala — recarrega (sem perder a versao aberta). Com janela aberta, espera ela fechar. */
+async function recarregarAoVivo(doc) {
+  if (!root || !root.isConnected || !location.hash.startsWith('#escala5x2')) { pararAoVivo?.(); pararAoVivo = null; return; }
+  if (document.querySelector('.modal-bg, .modal')) { if (!pendenteAoVivo) { pendenteAoVivo = true; toast(`${doc.updatedBy} alterou a escala — ela atualiza quando você fechar esta janela.`); } setTimeout(() => { pendenteAoVivo = false; recarregarAoVivo(doc); }, 3000); return; }
+  pendenteAoVivo = false;
+  const v = versao, novo = await D.load5x2(mk);
+  st = { ...novo, mesA: novo.mes }; versao = v === 'B' && novo.mesB ? 'B' : 'A'; st.mes = versao === 'B' ? novo.mesB : novo.mes;
+  draw(); toast(`Escala atualizada: ${doc.updatedBy} acabou de alterar.`);
+}
 export async function render(el, month) {
   root = el; mk = month;
+  pararAoVivo?.(); pararAoVivo = null;
   try { modo = sessionStorage.getItem('5x2modo') || modo; } catch (e) { /* sem storage */ }
   if (modo === 'outro') st = { outro: await D.load5x2Outro() };
-  else { st = await D.load5x2(mk); versao = 'A'; st.mesA = st.mes; }
+  else { st = await D.load5x2(mk); versao = 'A'; st.mesA = st.mes; pararAoVivo = D.watch5x2(mk, (doc) => recarregarAoVivo(doc)); }
   draw();
 }
 
@@ -966,7 +977,16 @@ async function trocaVersao(v) {
   st.mes = v === 'B' ? st.mesB : st.mesA;
   draw();
 }
-const barraVersao = () => (modo === 'rei' && st.mesA ? `<div class="x5-versao"><span>Escala:</span><div class="seg sm"><button class="${versao === 'A' ? 'on' : ''}" data-act="versao" data-v="A">Versão A (oficial)</button><button class="${versao === 'B' ? 'on' : ''}" data-act="versao" data-v="B">${st.mesB ? 'Versão B' : '＋ Gerar versão B'}</button></div>${versao === 'B' ? '<button class="btn sm" data-act="usarB">Usar a B como oficial</button>' : ''}</div>` : '');
+const barraVersao = () => (modo === 'rei' && st.mesA ? `<div class="x5-versao"><span>Escala:</span><div class="seg sm"><button class="${versao === 'A' ? 'on' : ''}" data-act="versao" data-v="A">Versão A (oficial)</button><button class="${versao === 'B' ? 'on' : ''}" data-act="versao" data-v="B">${st.mesB ? 'Versão B' : '＋ Gerar versão B'}</button></div>${versao === 'B' ? '<button class="btn sm" data-act="usarB">Usar a B como oficial</button>' : ''}${infoAlteracao()}</div>` : '');
+/** v1.45: quem alterou por ultimo e se a B esta mais nova que a oficial (a equipe ve a oficial). */
+const quando = (iso) => { try { return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às'); } catch { return ''; } };
+function infoAlteracao() {
+  const a = st.mesA, b = st.mesB, x = st.mes;
+  const ult = x?.updatedAt ? `<span class="x5-alt">Alterada por ${esc(x.updatedBy || '—')} em ${quando(x.updatedAt)}</span>` : '';
+  const aviso = versao === 'B' ? '<span class="badge warn" title="Os outros logins abrem a versão A">Os outros logins veem a versão A (oficial)</span>'
+    : b?.updatedAt && a?.updatedAt && b.updatedAt > a.updatedAt ? '<span class="badge warn" title="Abra a B e use &quot;Usar a B como oficial&quot; para a equipe ver">A versão B foi alterada depois da oficial</span>' : '';
+  return ult + aviso;
+}
 /**
  * v1.43 (Marcelo 16/12): gerar de novo SO num periodo — "essa coisa de ficar gerando tudo mata o que ja tinha feito".
  * O periodo vira semanas inteiras (segunda a domingo); fora delas folgas e coberturas ficam como estao.

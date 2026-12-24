@@ -325,3 +325,7 @@ table.grid.hp th small{display:block;font-weight:400;color:var(--muted);font-siz
 
 /* v1.44: domingo que devia ser de folga pelo ciclo (e a pessoa trabalha) */
 .x5grid td.dom.devia{background:var(--ok-claro);box-shadow:inset 0 0 0 2px var(--ok)}.lg.devia{background:var(--ok-claro);box-shadow:inset 0 0 0 2px var(--ok)}
+
+/* v1.45: quem alterou a escala por ultimo */
+.x5-versao .x5-alt{font-size:var(--fs-xs);color:var(--muted);font-variant-numeric:tabular-nums}
+.x5-versao .badge{white-space:nowrap}
