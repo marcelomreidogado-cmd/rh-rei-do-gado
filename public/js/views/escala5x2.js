@@ -1000,7 +1000,7 @@ function infoAlteracao() {
   const a = st.mesA, b = st.mesB, x = st.mes;
   const ult = x?.updatedAt ? `<span class="x5-alt">Alterada por ${esc(x.updatedBy || '—')} em ${quando(x.updatedAt)}</span>` : '';
   const aviso = versao === 'B' ? '<span class="badge warn" title="Os outros logins abrem a versão A">Os outros logins veem a versão A (oficial)</span>'
-    : b?.updatedAt && a?.updatedAt && Date.parse(b.updatedAt) - Date.parse(a.updatedAt) > 60000 ? '<span class="badge warn" title="Abra a B e use &quot;Usar a B como oficial&quot; para a equipe ver">A versão B foi alterada depois da oficial</span>' : '';
+    : b?.updatedAt && a?.updatedAt && Date.parse(b.updatedAt) > Date.parse(a.updatedAt) ? '<span class="badge warn" title="Abra a B e use &quot;Usar a B como oficial&quot; para a equipe ver">A versão B foi alterada depois da oficial</span>' : '';
   return ult + aviso;
 }
 /**

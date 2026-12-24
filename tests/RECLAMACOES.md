@@ -16,6 +16,8 @@ Formato: data · onde · o que não pode voltar a acontecer.
   "gerar de novo" mantém os dias dele; na semana que vira o mês só muda o dia clicado.
 - 24/12 · outros logins · quem está com a escala aberta vê a alteração sem sair e entrar; a tela diz quem alterou e
   quando; se a versão B foi mexida depois da oficial, avisa que a equipe vê a A.
+- 24/12 · barra da escala · depois de EU gravar (dia, gerar, versão B), a barra mostra meu nome e a hora nova e o
+  aviso "B alterada depois da oficial" aparece na hora, sem sair e entrar.
 
 ## Folha
 - 06/10 · fechar mês · dá para reabrir, corrigir e fechar de novo.
