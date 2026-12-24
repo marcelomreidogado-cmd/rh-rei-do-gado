@@ -11,17 +11,15 @@ test('gravação de OUTRO login avisa a tela aberta; a própria gravação não'
   const parar = D.watch5x2('2027-01', (doc, v) => vistos.push([doc.updatedBy, v]));
   await D.save5x2Mes('2027-01', { confirmado: true, folgas: {} }); // esta aba
   assert.equal(vistos.length, 0);
-  await D.S.store.set('rh_sundays', '5x2-2027-01', { confirmado: true, folgas: { a: ['2027-01-05'] }, updatedBy: 'gerente', sessao: 'outra-aba' });
-  await D.S.store.set('rh_sundays', '5x2-2027-01-B', { confirmado: true, updatedBy: 'marcelo', sessao: 'outro-computador' });
+  await D.S.store.set('rh_sundays', '5x2-2027-01', { confirmado: true, folgas: { a: ['2027-01-05'] }, updatedBy: 'gerente', updatedAt: 'g1', sessao: 'outra-aba' });
+  await D.S.store.set('rh_sundays', '5x2-2027-01-B', { confirmado: true, updatedBy: 'marcelo', updatedAt: 'm1', sessao: 'outro-computador' });
   assert.deepEqual(vistos, [['gerente', 'A'], ['marcelo', 'B']]);
   parar();
-  await D.S.store.set('rh_sundays', '5x2-2027-01', { confirmado: true, sessao: 'x' });
+  await D.S.store.set('rh_sundays', '5x2-2027-01', { confirmado: true, updatedAt: 'z', sessao: 'x' });
   assert.equal(vistos.length, 2);
 });
 
-test('Firestore: a 1ª resposta do onSnapshot (estado já carregado) é ignorada', () => {
-  const src = fs.readFileSync(new URL('../public/js/store.js', import.meta.url), 'utf8');
-  assert.match(src, /if \(primeira\) \{ primeira = false; return; \}/);
+test('a tela liga e desliga o ao vivo', () => {
   const v = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
   assert.match(v, /pararAoVivo = D\.watch5x2\(mk/);
   assert.match(v, /pararAoVivo\?\.\(\); pararAoVivo = null;/);

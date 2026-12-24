@@ -24,8 +24,7 @@ export function firestoreStore(fb) {
     async del(col, id) { await ref(col, id).delete(); },
     /** v1.45: avisa quando o documento muda no banco (outro login gravou). Devolve a funcao que para de ouvir. */
     watch(col, id, cb) {
-      let primeira = true; // a 1a resposta e so o estado atual (ja carregado)
-      return ref(col, id).onSnapshot({ includeMetadataChanges: false }, (d) => { if (primeira) { primeira = false; return; } if (!d.metadata.hasPendingWrites) cb(d.exists ? { id: d.id, ...d.data() } : null); }, () => { /* sem permissao/rede: segue sem ao vivo */ });
+      return ref(col, id).onSnapshot({ includeMetadataChanges: false }, (d) => { if (!d.metadata.hasPendingWrites) cb(d.exists ? { id: d.id, ...d.data() } : null); }, () => { /* sem permissao/rede: segue sem ao vivo */ });
     },
     async batch(ops) {
       for (let i = 0; i < ops.length; i += 400) {

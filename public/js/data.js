@@ -407,9 +407,13 @@ export async function load5x2(mk) {
 /** v1.45: cada aba aberta tem um numero — assim a propria gravacao nao recarrega a tela, mas o mesmo login em outro computador sim. */
 export const SESSAO = Math.random().toString(36).slice(2, 10);
 /** v1.45: escala do mes ao vivo — chama cb(doc, 'A'|'B') quando OUTRO login grava a oficial ou a versao B. */
-export function watch5x2(mk, cb) {
+export function watch5x2(mk, cb, conhecido = {}) {
   if (!S.store.watch) return () => {};
-  const para = ['A', 'B'].map((v) => S.store.watch(COL.sundays, v === 'B' ? `5x2-${mk}-B` : `5x2-${mk}`, (doc) => { if (doc && doc.sessao !== SESSAO) cb(doc, v); }));
+  const ult = { A: conhecido.A ?? null, B: conhecido.B ?? null }; // o que a tela ja carregou: a 1a resposta igual e ignorada
+  const para = ['A', 'B'].map((v) => S.store.watch(COL.sundays, v === 'B' ? `5x2-${mk}-B` : `5x2-${mk}`, (doc) => {
+    const em = doc?.updatedAt ?? null; if (em === ult[v]) return; ult[v] = em;
+    if (!doc || doc.sessao !== SESSAO) cb(doc, v); // apagada em outro login tambem atualiza
+  }));
   return () => para.forEach((f) => f && f());
 }
 export async function save5x2Mes(mk, data) { await S.store.set(COL.sundays, `5x2-${mk}`, { ...data, updatedAt: nowIso(), updatedBy: S.user?.id || '', sessao: SESSAO }); }
