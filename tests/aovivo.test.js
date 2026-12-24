@@ -24,3 +24,16 @@ test('a tela liga e desliga o ao vivo', () => {
   assert.match(v, /pararAoVivo = D\.watch5x2\(mk/);
   assert.match(v, /pararAoVivo\?\.\(\); pararAoVivo = null;/);
 });
+
+test('v1.45.1: mês na confirmação da equipe (confirmado: false) não dá aviso falso ao abrir', async () => {
+  D.S.store = memoryStore({ rh_sundays: { '5x2-2027-03': { confirmado: false, updatedAt: 'u1', updatedBy: 'marcelo', sessao: 'antiga' } } });
+  const watchOrig = D.S.store.watch; // como o Firestore: manda a 1a resposta na hora
+  D.S.store.watch = (col, id, cb) => { const p = watchOrig(col, id, cb); D.S.store.get(col, id).then(cb); return p; };
+  const st = await D.load5x2('2027-03');
+  assert.equal(st.mes, null);
+  const vistos = [];
+  const parar = D.watch5x2('2027-03', (doc) => vistos.push(doc), st.aoVivoEm);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(vistos.length, 0);
+  parar();
+});

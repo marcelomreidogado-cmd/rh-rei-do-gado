@@ -401,7 +401,8 @@ export async function load5x2(mk) {
   const viz = (x, m) => (x && x.confirmado ? { mk: m, folgas: x.folgas || null, cobre: x.cobre || {}, plano: x.plano || {}, cicloDom: x.cicloDom || 3, extras: x.extras || [] } : null); // v1.44: ciclo em que o plano foi feito
   // v1.34.9: os feriados/dias especiais do mes ficam guardados mesmo quando a escala volta para a confirmacao da equipe
   // v1.36: versao B do mes (para comparar com a oficial sem apagar nada) — so a oficial vale para os meses vizinhos
-  return { cfg: c, mes: doc && doc.confirmado ? doc : null, mesB: docB && docB.confirmado ? docB : null, extrasSalvos: (doc && doc.extras) || [], horarioSalvo: horarioDoMes(doc), // v1.37.1: modo de horario, terca e horarios a mao sobrevivem ao "alterar equipe"
+  return { cfg: c, aoVivoEm: { A: doc?.updatedAt ?? null, B: docB?.updatedAt ?? null }, // v1.45.1: o que foi lido (mesmo sem confirmar), para o ao vivo
+    mes: doc && doc.confirmado ? doc : null, mesB: docB && docB.confirmado ? docB : null, extrasSalvos: (doc && doc.extras) || [], horarioSalvo: horarioDoMes(doc), // v1.37.1: modo de horario, terca e horarios a mao sobrevivem ao "alterar equipe"
     vizinhos: { ant: viz(ant, mA), prox: viz(prox, mP) } };
 }
 /** v1.45: cada aba aberta tem um numero — assim a propria gravacao nao recarrega a tela, mas o mesmo login em outro computador sim. */
