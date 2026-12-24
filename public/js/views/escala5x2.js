@@ -43,11 +43,12 @@ const salvaMes = async (data) => {
   // v1.45.1: outro login gravou enquanto esta tela estava aberta — confirma antes de passar por cima
   if (aoVivo.pend && !(await confirmBox(`${aoVivo.pend} alterou esta escala enquanto você editava. Salvar mesmo assim? A alteração de ${aoVivo.pend} será substituída pela sua.`, { okLabel: 'Salvar a minha' }))) throw Object.assign(new Error('Não salvei. A escala vai mostrar a alteração mais nova.'), { cancelado: true });
   data.updatedAt = new Date().toISOString(); data.updatedBy = S.user?.id || ''; // a barra mostra a alteracao desta aba na hora
+  if (versao === 'B') data.alteradaB = !gerandoB; // v1.45.1: B recem-gerada (sem mexer) nao da aviso
   if (versao === 'B') st.mesB = data; else st.mesA = data;
   await (versao === 'B' ? D.save5x2MesB(mk, data) : D.save5x2Mes(mk, data));
   if (aoVivo.pend) { aoVivo.pend = ''; clearTimeout(aoVivo.t); aoVivo.t = null; }
 };
-let pararAoVivo = null; const aoVivo = { pend: '', t: null }; // v1.45: escala ao vivo entre os logins
+let gerandoB = false; let pararAoVivo = null; const aoVivo = { pend: '', t: null }; // v1.45: escala ao vivo entre os logins
 const ocupado = () => !!document.querySelector('.modal-bg, .modal') || !!root?.querySelector('.eq-nome:focus, input:focus, select:focus');
 /** v1.45: outro login gravou a escala — recarrega (sem perder a versao aberta). Com janela aberta, espera ela fechar (1 aviso, 1 recarga). */
 function recarregarAoVivo(doc) {
@@ -954,7 +955,7 @@ function wire() {
       else if (act === 'meuhorario') abrirMeuHorario();
       else if (act === 'hsloja') { lojaHs = b.dataset.u; draw(); }
       else if (act === 'versao') { await trocaVersao(b.dataset.v); }
-      else if (act === 'usarB') { if (await confirmBox('Usar a versão B como a escala oficial do mês? A versão A atual passa a ser a versão B (nada é apagado).', { okLabel: 'Usar a B' })) { const a0 = versao === 'A' ? st.mes : st.mesA, b0 = versao === 'B' ? st.mes : st.mesB; if (a0) await D.save5x2MesB(mk, a0); await D.save5x2Mes(mk, b0); st.mesA = b0; st.mesB = a0; /* v1.45.1: B antes, para a A ficar a mais nova */ versao = 'A'; st.mes = st.mesA; toast('A versão B agora é a oficial.'); draw(); } }
+      else if (act === 'usarB') { if (await confirmBox('Usar a versão B como a escala oficial do mês? A versão A atual passa a ser a versão B (nada é apagado).', { okLabel: 'Usar a B' })) { const a0 = versao === 'A' ? st.mes : st.mesA, b0 = versao === 'B' ? st.mes : st.mesB; if (a0) await D.save5x2MesB(mk, a0); await D.save5x2Mes(mk, b0); /* v1.45.1: B antes, para a A ficar a mais nova; depois le de volta (datas de quem gravou) */ const nv = await D.load5x2(mk); st = { ...nv, mesA: nv.mes }; versao = 'A'; st.mes = st.mesA; toast('A versão B agora é a oficial.'); draw(); } }
       else if (act === 'hloja' && st.mes) { st.mes = { ...st.mes, horarioModo: b.dataset.v, horarioLoja: b.dataset.v === 'loja' }; await salvaMes(st.mes); draw(); }
       else if (act === 'diacedo' && st.mes) { st.mes = { ...st.mes, diaCedo: { ...(st.mes.diaCedo || {}), [b.dataset.u]: b.dataset.d } }; await salvaMes(st.mes); draw(); }
       else if (act === 'aplicaconf') { const x = confCache[+b.dataset.i]; if (x?.aplica) {
@@ -987,7 +988,7 @@ async function trocaVersao(v) {
   versao = v;
   if (v === 'B' && !st.mesB) {
     if (!st.mesA) { versao = 'A'; return toast('Gere a escala oficial primeiro.', 'err'); }
-    st.mes = { ...st.mesA }; await gerar(st.mesA.equipe); st.mesB = st.mes; toast('Versão B gerada — a versão A (oficial) continua igual.');
+    st.mes = { ...st.mesA }; gerandoB = true; try { await gerar(st.mesA.equipe); } finally { gerandoB = false; } st.mesB = st.mes; toast('Versão B gerada — a versão A (oficial) continua igual.');
     return;
   }
   st.mes = v === 'B' ? st.mesB : st.mesA;
@@ -1000,7 +1001,7 @@ function infoAlteracao() {
   const a = st.mesA, b = st.mesB, x = st.mes;
   const ult = x?.updatedAt ? `<span class="x5-alt">Alterada por ${esc(x.updatedBy || '—')} em ${quando(x.updatedAt)}</span>` : '';
   const aviso = versao === 'B' ? '<span class="badge warn" title="Os outros logins abrem a versão A">Os outros logins veem a versão A (oficial)</span>'
-    : b?.updatedAt && a?.updatedAt && Date.parse(b.updatedAt) > Date.parse(a.updatedAt) ? '<span class="badge warn" title="Abra a B e use &quot;Usar a B como oficial&quot; para a equipe ver">A versão B foi alterada depois da oficial</span>' : '';
+    : b?.alteradaB !== false && b?.updatedAt && a?.updatedAt && Date.parse(b.updatedAt) > Date.parse(a.updatedAt) ? '<span class="badge warn" title="Abra a B e use &quot;Usar a B como oficial&quot; para a equipe ver">A versão B foi alterada depois da oficial</span>' : '';
   return ult + aviso;
 }
 /**

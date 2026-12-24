@@ -18,6 +18,8 @@ Formato: data · onde · o que não pode voltar a acontecer.
   quando; se a versão B foi mexida depois da oficial, avisa que a equipe vê a A.
 - 24/12 · barra da escala · depois de EU gravar (dia, gerar, versão B), a barra mostra meu nome e a hora nova e o
   aviso "B alterada depois da oficial" aparece na hora, sem sair e entrar.
+- 24/12 · "Usar a B como oficial" · logo depois de trocar, nunca aparece "A versão B foi alterada depois da oficial",
+  mesmo que a A tenha sido mexida por outro login antes. B recém-gerada, sem ninguém mexer, também não avisa.
 
 ## Folha
 - 06/10 · fechar mês · dá para reabrir, corrigir e fechar de novo.
