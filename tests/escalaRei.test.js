@@ -696,3 +696,9 @@ test('v1.45: extra pode voltar um dia para folga sem cortar outra', () => {
   assert.equal(E.folgaParaCortar({ week, p, unidades: un, folgas: { x1: fl }, d: week[2] }), null);
   assert.notEqual(E.folgaParaCortar({ week, p: { ...p, extra: false }, unidades: un, folgas: { x1: fl }, d: week[2] }), null);
 });
+
+test('v1.45.2: regra do domingo vem em "trabalha 2 e folga 1" quando não foi escolhida (Marcelo 23/12)', () => {
+  const v = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
+  assert.match(v, /const cicloDom = \(cfg\) => \(Number\(cfg\?\.cicloDom\) === 4 \? 4 : 3\);/);
+  assert.match(v, /cicloDom: Number\(m\.\$\('#ciclodom'\)\.value\) === 4 \? 4 : 3,/);
+});
