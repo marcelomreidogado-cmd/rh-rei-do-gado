@@ -49,6 +49,7 @@ Só pergunte antes se a mudança APAGAR dados no Firestore ou mexer em
 - Gancho do Claude Code depois de editar (`.claude/hooks/apos-editar.py`): `node --check` em todo `public/js/*.js` editado + testes rápidos de regra (calc, payslip, escala5x2, escalaRei, ferias — ~1 s). Se quebrar, corrija antes de seguir.
 - Gancho antes de agir (`.claude/hooks/proteger.py`): bloqueia editar dados reais/credenciais (dados-iniciais*.json, backup-rh-*, token, chave do Firebase); pede confirmação antes de mexer em `firestore.rules.rh`; antes de `git commit`/`push`/`format-patch`, bloqueia se sair dado real, token do GitHub ou chave privada.
 - Regras de negócio aprovadas no repositório: `.claude/skills/regras-rei-do-gado` (o Claude lê sozinho antes de mexer em escala, folha ou telas).
+- Testador (24/12/2026): agente `testador-rh` (`.claude/agents/testador-rh.md`) usa as telas no demo como o Marcelo, inclusive com outro login, e confere TODOS os erros já pegos por ele em `tests/RECLAMACOES.md`. Rodar junto com o revisor antes de pedir para subir; todo erro novo que ele achar entra em RECLAMACOES.md.
 - Revisor independente: agente `revisor-rh` (`.claude/agents/revisor-rh.md`) — rodar antes de publicar mudanças de escala/folha; só lê e aponta problemas.
 - `/publicar-rh` (`.claude/skills/publicar-rh`): roteiro de conferência e publicação.
 - Versão (29/11/2026): `node ferramentas/versao.mjs` sobe a `APP_VERSION`; `tests/versao.test.js` (no `npm test`, no GitHub Actions comparando com o envio anterior e no gancho `Stop`) reprova se `public/` mudou sem trocar a versão.

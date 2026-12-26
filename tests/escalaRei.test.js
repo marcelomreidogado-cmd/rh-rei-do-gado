@@ -670,3 +670,29 @@ test('v1.44: grupo do plano feito no ciclo de 3 mantem a data prometida no ciclo
   assert.equal(E.grupoNoCiclo(2, '2027-01', 3, 3), 2);
   assert.equal(E.grupoNoCiclo(5, '2027-01', 3, 4), null);
 });
+
+test('v1.45: extra fica fora da conferencia das folgas e do domingo em verde', () => {
+  const un = { lj: { abre: [0, 2, 3, 4, 5, 6], horario: {}, minimos: {} } };
+  const week = C.semanasDoMes('2027-01')[1];
+  const p = { id: 'x1', unidade: 'lj', funcao: 'atendimento', extra: true };
+  assert.equal(E.conferirSemanas({ weeks: [week], pessoas: [p], unidades: un, folgas: { x1: [...week] } }).length, 0);
+  const d = E.domingosDevidos({ pessoas: [p], folgasTodas: { x1: ['2026-12-20'] }, dias: C.semanasDoMes('2027-01').flat(), unidades: un, ciclo: 4 });
+  assert.equal(d.size, 0);
+});
+
+test('v1.45: cicloDomingo e domingo em verde ignoram extra (com folga antiga de domingo)', () => {
+  const un = { lj: { abre: [0, 2, 3, 4, 5, 6], horario: {}, minimos: {} } };
+  const weeks = C.semanasDoMes('2027-01'); const p = { id: 'x1', unidade: 'lj', funcao: 'atendimento', extra: true };
+  assert.equal(E.cicloDomingo({ weeks, pessoas: [p], unidades: un, folgas: {}, folgasTodas: { x1: ['2026-11-01'] }, ciclo: 4 }).length, 0);
+  assert.equal(E.domingosDevidos({ pessoas: [p], folgasTodas: { x1: ['2026-11-01'] }, dias: weeks.flat(), unidades: un, ciclo: 4 }).size, 0);
+  assert.ok(E.domingosDevidos({ pessoas: [{ ...p, extra: false }], folgasTodas: { x1: ['2026-11-01'] }, dias: weeks.flat(), unidades: un, ciclo: 4 }).size > 0);
+});
+
+test('v1.45: extra pode voltar um dia para folga sem cortar outra', () => {
+  const un = { lj: { abre: [0, 2, 3, 4, 5, 6], horario: {}, minimos: {} } };
+  const week = C.semanasDoMes('2027-01')[1];
+  const fl = week.filter((x) => x !== week[1]);
+  const p = { id: 'x1', unidade: 'lj', funcao: 'atendimento', extra: true };
+  assert.equal(E.folgaParaCortar({ week, p, unidades: un, folgas: { x1: fl }, d: week[2] }), null);
+  assert.notEqual(E.folgaParaCortar({ week, p: { ...p, extra: false }, unidades: un, folgas: { x1: fl }, d: week[2] }), null);
+});

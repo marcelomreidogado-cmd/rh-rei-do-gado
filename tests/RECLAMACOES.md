@@ -1,0 +1,31 @@
+# Erros que o Marcelo já pegou — o testador-rh confere todos a cada mudança
+
+Formato: data · onde · o que não pode voltar a acontecer.
+
+## Escala 5x2
+- 10/11 · grade e quadro de horário · toda semana mostra 5 dias de trabalho + 2 folgas (segunda fechada = F). Nunca parecer 6x1.
+- 24/11 · horas · nenhuma semana sugerida passa de 42h (conta em minutos; lanche de 15 min dentro da jornada).
+- 14/12 · Equipe · "Salvar sem refazer" guarda os dados sem apagar ajustes feitos à mão.
+- 14/12 · Bruno/Thais · ninguém folga dois domingos seguidos; domingo segue a regra dos Ajustes.
+- 15/12 · editar folga · semana com 3 folgas: corta o domingo ou sugere outro dia (nunca deixa 3; nunca para extra).
+- 15/12 · semana que vira o mês · aparece inteira nos dois meses e editar em um muda no outro.
+- 16/12 · "gerar de novo" · por período: só as semanas escolhidas mudam; o resto fica igual.
+- 16/12 · Ajustes · dias com horário diferente aparecem na grade e na folha para a equipe.
+- 16/12 · impressão · "Escala para a equipe" cabe em 1 folha A4 deitada; imagem do WhatsApp sai inteira.
+- 21/12 · extra · incluir só o nome na Equipe sem gerar de novo; marca os dias dele; voltar dia para folga funciona;
+  "gerar de novo" mantém os dias dele; na semana que vira o mês só muda o dia clicado.
+- 24/12 · outros logins · quem está com a escala aberta vê a alteração sem sair e entrar; a tela diz quem alterou e
+  quando; se a versão B foi mexida depois da oficial, avisa que a equipe vê a A.
+- 24/12 · barra da escala · depois de EU gravar (dia, gerar, versão B), a barra mostra meu nome e a hora nova e o
+  aviso "B alterada depois da oficial" aparece na hora, sem sair e entrar.
+- 24/12 · "Usar a B como oficial" · logo depois de trocar, nunca aparece "A versão B foi alterada depois da oficial",
+  mesmo que a A tenha sido mexida por outro login antes. B recém-gerada, sem ninguém mexer, também não avisa.
+
+## Folha
+- 06/10 · fechar mês · dá para reabrir, corrigir e fechar de novo.
+- 30/10 · e-mail da contabilidade · sem Salário, Líquido e Nota Fácil.
+- 03/11 · totais por loja · motoboy (Márcio) fora da soma.
+- 30/11 · parcelados · parcela k/n aparece em cada mês e soma em Descontos Adicionais.
+
+## Geral
+- 07/12 · todas as abas · nada passa da largura em 390 px; cores só pelas variáveis do app.css.

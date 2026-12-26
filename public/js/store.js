@@ -22,6 +22,10 @@ export function firestoreStore(fb) {
     },
     async set(col, id, data, merge = false) { await ref(col, id).set(clean(data), { merge }); },
     async del(col, id) { await ref(col, id).delete(); },
+    /** v1.45: avisa quando o documento muda no banco (outro login gravou). Devolve a funcao que para de ouvir. */
+    watch(col, id, cb) {
+      return ref(col, id).onSnapshot({ includeMetadataChanges: false }, (d) => { if (!d.metadata.hasPendingWrites) cb(d.exists ? { id: d.id, ...d.data() } : null); }, () => { /* sem permissao/rede: segue sem ao vivo */ });
+    },
     async batch(ops) {
       for (let i = 0; i < ops.length; i += 400) {
         const b = db.batch();
@@ -45,14 +49,17 @@ export function memoryStore(seed = {}) {
     if (Array.isArray(v)) { if (dentroDeLista) throw new Error(`Function DocumentReference.set() called with invalid data. Nested arrays are not supported (found in document ${onde})`); v.forEach((x) => semListaEmLista(x, onde, true)); }
     else if (v && typeof v === 'object') Object.values(v).forEach((x) => semListaEmLista(x, onde, false));
   };
+  const ouvintes = new Map(); // v1.45: watch no modo demo/testes
+  const avisa = (col, id) => { for (const cb of ouvintes.get(`${col}/${id}`) || []) cb(c(col).has(id) ? out(id, c(col).get(id)) : null); };
   const api = {
     kind: 'memory',
+    watch(col, id, cb) { const k = `${col}/${id}`; if (!ouvintes.has(k)) ouvintes.set(k, new Set()); ouvintes.get(k).add(cb); return () => ouvintes.get(k).delete(cb); },
     _cols: cols,
     async list(col) { return [...c(col)].map(([id, d]) => out(id, d)); },
     async listWhere(col, field, val) { return [...c(col)].filter(([, d]) => d[field] === val).map(([id, d]) => out(id, d)); },
     async get(col, id) { return c(col).has(id) ? out(id, c(col).get(id)) : null; },
-    async set(col, id, data, merge = false) { semListaEmLista(data, `${col}/${id}`); c(col).set(id, merge ? { ...(c(col).get(id) || {}), ...clean(data) } : clean(data)); },
-    async del(col, id) { c(col).delete(id); },
+    async set(col, id, data, merge = false) { semListaEmLista(data, `${col}/${id}`); c(col).set(id, merge ? { ...(c(col).get(id) || {}), ...clean(data) } : clean(data)); avisa(col, id); },
+    async del(col, id) { c(col).delete(id); avisa(col, id); },
     async batch(ops) { for (const o of ops) { if (o.op === 'del') c(o.col).delete(o.id); else await api.set(o.col, o.id, o.data, !!o.merge); } },
   };
   return api;

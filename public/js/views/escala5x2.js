@@ -39,12 +39,40 @@ const iniciais = (n) => { const t = String(n).trim().split(/\s+/); return (t[0][
 
 let versao = 'A'; // v1.36: 'A' = escala oficial do mes · 'B' = segunda versao para comparar (nao apaga a oficial)
 /** Grava o mes na versao que esta aberta. */
-const salvaMes = (data) => { if (versao === 'B') st.mesB = data; else st.mesA = data; return versao === 'B' ? D.save5x2MesB(mk, data) : D.save5x2Mes(mk, data); };
+const salvaMes = async (data) => {
+  // v1.45.1: outro login gravou enquanto esta tela estava aberta — confirma antes de passar por cima
+  if (aoVivo.pend && !(await confirmBox(`${aoVivo.pend} alterou esta escala enquanto você editava. Salvar mesmo assim? A alteração de ${aoVivo.pend} será substituída pela sua.`, { okLabel: 'Salvar a minha' }))) throw Object.assign(new Error('Não salvei. A escala vai mostrar a alteração mais nova.'), { cancelado: true });
+  data.updatedAt = new Date().toISOString(); data.updatedBy = S.user?.id || ''; // a barra mostra a alteracao desta aba na hora
+  if (versao === 'B') data.alteradaB = !gerandoB; // v1.45.1: B recem-gerada (sem mexer) nao da aviso
+  if (versao === 'B') st.mesB = data; else st.mesA = data;
+  await (versao === 'B' ? D.save5x2MesB(mk, data) : D.save5x2Mes(mk, data));
+  if (aoVivo.pend) { aoVivo.pend = ''; clearTimeout(aoVivo.t); aoVivo.t = null; }
+};
+let gerandoB = false; let pararAoVivo = null; const aoVivo = { pend: '', t: null }; // v1.45: escala ao vivo entre os logins
+const ocupado = () => !!document.querySelector('.modal-bg, .modal') || !!root?.querySelector('.eq-nome:focus, input:focus, select:focus');
+/** v1.45: outro login gravou a escala — recarrega (sem perder a versao aberta). Com janela aberta, espera ela fechar (1 aviso, 1 recarga). */
+function recarregarAoVivo(doc) {
+  if (!root || !root.isConnected || !location.hash.startsWith('#escala5x2')) { pararAoVivo?.(); pararAoVivo = null; return; }
+  const quem = doc?.updatedBy || 'outro login';
+  if (!aoVivo.pend) { aoVivo.pend = quem; if (ocupado()) toast(`${quem} alterou a escala — ela atualiza quando você fechar esta janela.`); }
+  if (aoVivo.t) return; // ja tem uma espera
+  const tenta = async () => {
+    if (!aoVivo.pend) { aoVivo.t = null; return; }
+    if (ocupado()) { aoVivo.t = setTimeout(tenta, 1500); return; }
+    aoVivo.t = null; const q = aoVivo.pend; aoVivo.pend = '';
+    const v = versao, xs = [...root.querySelectorAll('.table-wrap')].map((w) => w.scrollLeft), novo = await D.load5x2(mk);
+    st = { ...novo, mesA: novo.mes }; versao = v === 'B' && novo.mesB ? 'B' : 'A'; st.mes = versao === 'B' ? novo.mesB : novo.mes;
+    draw(); root.querySelectorAll('.table-wrap').forEach((w, i) => { w.scrollLeft = xs[i] || 0; });
+    toast(`Escala atualizada: ${q} acabou de alterar.`);
+  };
+  aoVivo.t = setTimeout(tenta, 300);
+}
 export async function render(el, month) {
   root = el; mk = month;
+  pararAoVivo?.(); pararAoVivo = null; clearTimeout(aoVivo.t); aoVivo.t = null; aoVivo.pend = '';
   try { modo = sessionStorage.getItem('5x2modo') || modo; } catch (e) { /* sem storage */ }
   if (modo === 'outro') st = { outro: await D.load5x2Outro() };
-  else { st = await D.load5x2(mk); versao = 'A'; st.mesA = st.mes; }
+  else { st = await D.load5x2(mk); versao = 'A'; st.mesA = st.mes; pararAoVivo = D.watch5x2(mk, (doc) => recarregarAoVivo(doc), st.aoVivoEm); }
   draw();
 }
 
@@ -228,13 +256,26 @@ function abrirEquipe() {
   const marcados = new Set(st.mes?.equipe || []);
   let ler = null;
   openModal({
-    title: `Equipe da escala — ${C.monthLabel(mk)}`, wide: true, body: '<div id="eqmodal"></div><p class="muted small">"Salvar sem refazer" guarda quem cobre, férias de verdade e os outros dados sem mexer na escala. "Gerar de novo" refaz o mês (para incluir ou tirar alguém).</p>',
+    title: `Equipe da escala — ${C.monthLabel(mk)}`, wide: true, body: '<div id="eqmodal"></div><p class="muted small">"Salvar sem refazer" guarda os dados e inclui ou tira alguém (como um extra) sem mexer no resto da escala — quem entra vem de folga e você marca os dias de trabalho na grade. "Gerar de novo" refaz o mês inteiro.</p>',
     onMount: (m) => { ler = editorEquipe(m.$('#eqmodal'), lista, marcados); },
     actions: [{ label: 'Cancelar' }, { label: 'Salvar sem refazer a escala', onClick: async () => {
       // v1.38.1 (14/12): mudar quem cobre, ferias de verdade, nome, preferencia... SEM apagar os ajustes a mao do mes
       const r = ler(); const antes = new Set(st.mes?.equipe || []);
-      if (st.mes && (r.marcados.size !== antes.size || [...r.marcados].some((id) => !antes.has(id)))) { toast('Para incluir ou tirar alguém do mês, use "Salvar e gerar de novo".', 'err'); return false; }
-      await salvaEquipe(r.lista, r.marcados); draw(); toast('Equipe salva. A escala do mês não foi refeita.');
+      // v1.45 (Marcelo 21/12): incluir um extra (ou tirar alguem) SEM refazer o mes — quem entra vem com folga em todos
+      // os dias e ele marca na grade os dias em que trabalha; quem sai some so dele. O resto da escala fica igual.
+      const ids = await salvaEquipe(r.lista, r.marcados);
+      const novos = ids.filter((id) => !antes.has(id)), saiu = [...antes].filter((id) => !r.marcados.has(id));
+      if (st.mes?.folgas && (novos.length || saiu.length)) {
+        const ini = inicio5x2(), dias = semanas().flat().filter((d) => !ini || d >= ini);
+        const fo = { ...st.mes.folgas }, co = { ...(st.mes.cobre || {}) };
+        for (const id of novos) fo[id] = [...dias];
+        for (const id of saiu) { delete fo[id]; delete co[id]; }
+        st.mes.equipe = ids; await salvar(fo, co); draw();
+        const nome = (id) => r.lista.find((x) => x.id === id)?.nome || '';
+        toast(novos.length ? `${novos.map(nome).join(', ')} ${novos.length > 1 ? 'entraram' : 'entrou'} na escala com folga em todos os dias — clique nos dias em que vai trabalhar.` : 'Equipe salva. Só quem saiu foi tirado da escala.');
+        return;
+      }
+      draw(); toast('Equipe salva. A escala do mês não foi refeita.');
     } }, { label: 'Salvar e gerar de novo', kind: 'primary', onClick: async () => {
       const r = ler(); if (!r.marcados.size) { toast('Marque pelo menos uma pessoa.', 'err'); return false; }
       if (st.mes?.folgas && !(await confirmBox('Gerar de novo refaz a escala do mês e apaga os ajustes feitos à mão. Continuar?', { okLabel: 'Gerar de novo' }))) return false;
@@ -333,7 +374,7 @@ function telaEscala() {
       ${gente.map((p) => { const fs = (m.folgas[p.id] || []).filter((d) => d.slice(0, 7) === mk);
         const ruins = weeks.map((w, i) => ({ w, n: contaSem(p)[i] })).filter((x) => x.n !== 2 && x.w.every((d) => !m.unavailable(p.id, d) || C.fechadoEm(un, d) || m.unavailable(p.id, d) === 'antes da 5x2'));
         const sab = fs.filter((d) => m.semFolga.includes(C.weekday(d)));
-        const avisos = [...ruins.map((x) => `semana de ${C.fmtDM(x.w[0])}: ${x.n} folga(s)`), ...sab.map((d) => `folga em ${C.DIAS_SEM_LONGO[C.weekday(d)].toLowerCase()} ${C.fmtDM(d)}`)];
+        const avisos = p.extra ? [] : [...ruins.map((x) => `semana de ${C.fmtDM(x.w[0])}: ${x.n} folga(s)`), ...sab.map((d) => `folga em ${C.DIAS_SEM_LONGO[C.weekday(d)].toLowerCase()} ${C.fmtDM(d)}`)];
         const cg = carga?.[p.id];
         return `<tr><td class="nm" data-hp="${esc(p.id)}" title="${esc(p.nome)}${carga ? ' — clique para um horário próprio' : ''}">${esc(nomeCurto(p.nome))} <small>${esc(rotulo(p, m))}</small>${(m.horariosPessoa[p.id] && Object.keys(m.horariosPessoa[p.id]).length) ? ' <small class="x5-hp" title="Tem horário próprio">⏱</small>' : ''}${avisos.length ? ` <span class="x5-av" title="${esc(avisos.join('\n'))}">⚠</span>` : ''}</td>${diasCols.map((d) => { if (d[0] === 'S') return semCol('p', d.slice(1), p); const w = C.weekday(d); const sem = w === 1 ? 'sem' : ''; const dom = w === 0 ? `dom ${devia.has(`${p.id}|${d}`) ? 'devia' : ''}` : '';
         if (C.fechadoEm(un, d)) return `<td class="fech fer ${sem}" title="Feriado — loja fechada (não conta como folga)">Fe</td>`;
@@ -914,7 +955,7 @@ function wire() {
       else if (act === 'meuhorario') abrirMeuHorario();
       else if (act === 'hsloja') { lojaHs = b.dataset.u; draw(); }
       else if (act === 'versao') { await trocaVersao(b.dataset.v); }
-      else if (act === 'usarB') { if (await confirmBox('Usar a versão B como a escala oficial do mês? A versão A atual passa a ser a versão B (nada é apagado).', { okLabel: 'Usar a B' })) { const a0 = versao === 'A' ? st.mes : st.mesA, b0 = versao === 'B' ? st.mes : st.mesB; await D.save5x2Mes(mk, b0); if (a0) await D.save5x2MesB(mk, a0); st.mesA = b0; st.mesB = a0; versao = 'A'; st.mes = st.mesA; toast('A versão B agora é a oficial.'); draw(); } }
+      else if (act === 'usarB') { if (await confirmBox('Usar a versão B como a escala oficial do mês? A versão A atual passa a ser a versão B (nada é apagado).', { okLabel: 'Usar a B' })) { const a0 = versao === 'A' ? st.mes : st.mesA, b0 = versao === 'B' ? st.mes : st.mesB; if (a0) await D.save5x2MesB(mk, a0); await D.save5x2Mes(mk, b0); /* v1.45.1: B antes, para a A ficar a mais nova; depois le de volta (datas de quem gravou) */ const nv = await D.load5x2(mk); st = { ...nv, mesA: nv.mes }; versao = 'A'; st.mes = st.mesA; toast('A versão B agora é a oficial.'); draw(); } }
       else if (act === 'hloja' && st.mes) { st.mes = { ...st.mes, horarioModo: b.dataset.v, horarioLoja: b.dataset.v === 'loja' }; await salvaMes(st.mes); draw(); }
       else if (act === 'diacedo' && st.mes) { st.mes = { ...st.mes, diaCedo: { ...(st.mes.diaCedo || {}), [b.dataset.u]: b.dataset.d } }; await salvaMes(st.mes); draw(); }
       else if (act === 'aplicaconf') { const x = confCache[+b.dataset.i]; if (x?.aplica) {
@@ -947,13 +988,22 @@ async function trocaVersao(v) {
   versao = v;
   if (v === 'B' && !st.mesB) {
     if (!st.mesA) { versao = 'A'; return toast('Gere a escala oficial primeiro.', 'err'); }
-    st.mes = { ...st.mesA }; await gerar(st.mesA.equipe); st.mesB = st.mes; toast('Versão B gerada — a versão A (oficial) continua igual.');
+    st.mes = { ...st.mesA }; gerandoB = true; try { await gerar(st.mesA.equipe); } finally { gerandoB = false; } st.mesB = st.mes; toast('Versão B gerada — a versão A (oficial) continua igual.');
     return;
   }
   st.mes = v === 'B' ? st.mesB : st.mesA;
   draw();
 }
-const barraVersao = () => (modo === 'rei' && st.mesA ? `<div class="x5-versao"><span>Escala:</span><div class="seg sm"><button class="${versao === 'A' ? 'on' : ''}" data-act="versao" data-v="A">Versão A (oficial)</button><button class="${versao === 'B' ? 'on' : ''}" data-act="versao" data-v="B">${st.mesB ? 'Versão B' : '＋ Gerar versão B'}</button></div>${versao === 'B' ? '<button class="btn sm" data-act="usarB">Usar a B como oficial</button>' : ''}</div>` : '');
+const barraVersao = () => (modo === 'rei' && st.mesA ? `<div class="x5-versao"><span>Escala:</span><div class="seg sm"><button class="${versao === 'A' ? 'on' : ''}" data-act="versao" data-v="A">Versão A (oficial)</button><button class="${versao === 'B' ? 'on' : ''}" data-act="versao" data-v="B">${st.mesB ? 'Versão B' : '＋ Gerar versão B'}</button></div>${versao === 'B' ? '<button class="btn sm" data-act="usarB">Usar a B como oficial</button>' : ''}${infoAlteracao()}</div>` : '');
+/** v1.45: quem alterou por ultimo e se a B esta mais nova que a oficial (a equipe ve a oficial). */
+const quando = (iso) => { try { return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às'); } catch { return ''; } };
+function infoAlteracao() {
+  const a = st.mesA, b = st.mesB, x = st.mes;
+  const ult = x?.updatedAt ? `<span class="x5-alt">Alterada por ${esc(x.updatedBy || '—')} em ${quando(x.updatedAt)}</span>` : '';
+  const aviso = versao === 'B' ? '<span class="badge warn" title="Os outros logins abrem a versão A">Os outros logins veem a versão A (oficial)</span>'
+    : b?.alteradaB !== false && b?.updatedAt && a?.updatedAt && Date.parse(b.updatedAt) > Date.parse(a.updatedAt) ? '<span class="badge warn" title="Abra a B e use &quot;Usar a B como oficial&quot; para a equipe ver">A versão B foi alterada depois da oficial</span>' : '';
+  return ult + aviso;
+}
 /**
  * v1.43 (Marcelo 16/12): gerar de novo SO num periodo — "essa coisa de ficar gerando tudo mata o que ja tinha feito".
  * O periodo vira semanas inteiras (segunda a domingo); fora delas folgas e coberturas ficam como estao.
@@ -977,6 +1027,7 @@ function abrirGerarPeriodo() {
 
 async function gerar(ids = null, soDias = null) {
   const antes = soDias && st.mes ? { folgas: st.mes.folgas || {}, cobre: st.mes.cobre || {}, plano: st.mes.plano } : null; // v1.43: periodo
+  const velhas = st.mes?.folgas || {}, velhoCo = st.mes?.cobre || {}; // v1.45: dias do extra marcados a mao (antes de zerar o mes)
   if (modo === 'rei') {
     let equipe = ids || st.mes?.equipe || [];
     if (!ids && lerEquipeTela) { const r = lerEquipeTela(); if (!r.lista.length) return toast('Inclua pelo menos uma pessoa.', 'err'); equipe = await salvaEquipe(r.lista, r.marcados); }
@@ -996,8 +1047,11 @@ async function gerar(ids = null, soDias = null) {
       : { ...E.gruposDaEscalaDomingo({ escalas: escDom, pessoas: m.pessoas, unavailable: m.unavailable, ciclo: m.ciclo }), ...gruposViz() };
     const domingosFixos = ant5x2 ? {} : E.domingosDecididos({ escalas: escDom, pessoas: m.pessoas, inicio: m.inicio });
     const aprendido = E.aprendizadoCobertura(st.vizinhos?.ant?.cobre); // coberturas do mes anterior, com os ajustes a mao
-    const args = { weeks: semanas(), pessoas: m.pessoas, unidades: m.unidades, semFolga: m.semFolga, unavailable: m.unavailable, inicio: m.inicio, decididas: decididasViz(), gruposAntes, domingosFixos, aprendido, ciclo: m.ciclo };
-    const r = E.gerarRei(args); // v1.30: folga fixa só a escolhida na Equipe; o resto gira
+    const fixosExtra = new Set(m.pessoas.filter((p) => p.extra && velhas[p.id]).map((p) => p.id)); // v1.45
+    const args = { weeks: semanas(), pessoas: m.pessoas.filter((p) => !fixosExtra.has(p.id)), unidades: m.unidades, semFolga: m.semFolga, unavailable: m.unavailable, inicio: m.inicio, decididas: decididasViz(), gruposAntes, domingosFixos, aprendido, ciclo: m.ciclo };
+    const r = E.gerarRei(args);
+    // v1.45: gerar de novo nao refaz o extra — ele fica com os dias marcados a mao (so entra quem ainda nao tinha dias)
+    for (const p of m.pessoas) if (fixosExtra.has(p.id)) { r.folgas[p.id] = [...velhas[p.id]]; r.cobre[p.id] = { ...(velhoCo[p.id] || {}) }; } // v1.30: folga fixa só a escolhida na Equipe; o resto gira
     if (antes) { // v1.43: so as semanas escolhidas mudam
       const fo = {}, co = {};
       for (const id of new Set([...Object.keys(antes.folgas), ...Object.keys(r.folgas)])) fo[id] = [...(antes.folgas[id] || []).filter((d) => !soDias.has(d)), ...(r.folgas[id] || []).filter((d) => soDias.has(d))].sort();
