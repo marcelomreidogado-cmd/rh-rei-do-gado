@@ -452,6 +452,14 @@ sem ler nem gravar no Firebase — igual ao RH.
   CMV pela compra efetiva do sistema de Compras/Estoque (nota + transferência recebida − enviada, só leitura de
   `compras_gerencial_v3/operations`) ou pelas compras pagas (títulos); quadro "Operação das lojas" com perdas × meta,
   inventário, transferências e produção ao lado da margem e do resultado de cada loja.
+- **Ano anterior (automático):** comparação com o mesmo período do ano anterior nas abas Vendas (visão
+  "Ano × ano anterior", dia a dia pelo mesmo dia da semana de 52 semanas antes, acumulado do ano), Mês (curva e
+  indicadores) e DRE (receita). A projeção dos dias futuros usa o mesmo dia da semana do ano anterior × tendência
+  das últimas 4 semanas quando existe histórico; senão, a média do mês anterior.
+- **Sem digitação:** dias de venda que faltam são completados pelo extrato do Estoque (marcados como "extrato" e
+  trocados pelo Quadro de Venda Diária se ele for importado); a folha da DRE vem dos contracheques do RH
+  (`rh_payslips` + loja do funcionário, vencimentos + FGTS); conta que chega com R\$ 0,01 usa o último valor real
+  visto para a mesma natureza e fornecedor. Importação de vendas aceita vários arquivos de uma vez.
 - **Títulos e Ajustes:** importação do .xls de contas a pagar, grupos (fixo, compra, outra),
   valores estimados e metas.
 

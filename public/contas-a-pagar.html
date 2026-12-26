@@ -323,15 +323,16 @@ tfoot td{font-weight:800;border-top:2px solid var(--line)}
   <!-- VENDAS -->
   <section class="tab" id="t-vendas">
     <div class="vtop">
-      <div class="drop vdrop" id="dropVD2"><b>📥 Importar relatório de vendas (PDF ou XLS)</b><span class="sub">arraste aqui ou clique · cada dia importado soma ao histórico</span></div>
-      <input type="file" id="fileVD2" accept=".pdf,.xls,.xlsx,.csv" hidden>
+      <div class="drop vdrop" id="dropVD2"><b>📥 Importar relatório de vendas (PDF ou XLS)</b><span class="sub">arraste aqui ou clique · pode mandar vários de uma vez (ex.: os 12 meses de 2025) · cada dia soma ao histórico</span></div>
+      <input type="file" id="fileVD2" accept=".pdf,.xls,.xlsx,.csv" multiple hidden>
       <div class="vlast" id="vLast"></div>
     </div>
     <div class="impmsg"></div>
     <div class="vbar">
       <div class="lojas" id="lojaChips"></div>
       <div class="vbar-r">
-      <div class="seg" id="vView"><button data-v="dia" class="on">Dia a dia</button><button data-v="semana">Semana × fim de semana</button><button data-v="mes">Mês a mês</button></div>
+      <div class="seg" id="vView"><button data-v="dia" class="on">Dia a dia</button><button data-v="semana">Semana × fim de semana</button><button data-v="mes">Mês a mês</button><button data-v="ano">Ano × ano anterior</button></div>
+      <div class="seg" id="vCmp" title="Base da comparação dia a dia"><button data-c="ano">vs ano anterior</button><button data-c="mes">vs mês anterior</button></div>
       </div>
     </div>
     <div class="grid kpis" id="kpiVendas"></div>
@@ -350,7 +351,7 @@ tfoot td{font-weight:800;border-top:2px solid var(--line)}
     <div class="grid kpis" id="kpiMes"></div>
     <div class="card mt">
       <h3>Vendas × pagamentos acumulados no mês</h3>
-      <div class="legend-row"><span><span class="sw sw-v"></span>Vendas realizadas</span><span><span class="sw sw-vp"></span>Vendas projetadas</span><span><span class="sw sw-p"></span>Pagamentos (pelo dia de pagamento)</span><span>│ hoje</span></div>
+      <div class="legend-row"><span><span class="sw sw-v"></span>Vendas realizadas</span><span><span class="sw sw-vp"></span>Vendas projetadas</span><span><span class="sw sw-p"></span>Pagamentos (pelo dia de pagamento)</span><span>┈ vendas do ano anterior (mesmo dia da semana)</span><span>│ hoje</span></div>
       <div id="mCurve"></div>
       <div class="sub" id="mCurveNote"></div>
     </div>
@@ -420,7 +421,7 @@ tfoot td{font-weight:800;border-top:2px solid var(--line)}
         <div class="sub mt8" id="cpInfo"></div>
         <h3 class="mt20">2. Importar vendas diárias (“Quadro de Venda Diária” em PDF ou XLS)</h3>
         <div class="drop" id="dropVD"><b>📥 Arraste o relatório de vendas aqui (PDF ou XLS)</b><span class="sub">ou clique · cada dia importado fica salvo · usamos o TOTAL de todas as lojas</span></div>
-        <input type="file" id="fileVD" accept=".pdf,.xls,.xlsx,.csv" hidden>
+        <input type="file" id="fileVD" accept=".pdf,.xls,.xlsx,.csv" multiple hidden>
         <div class="sub mt8" id="vdInfo"></div>
         <div id="impMsg" class="mt10"></div>
       </div>
@@ -487,9 +488,10 @@ function demoSeed(){
   const ymd_=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
   const lojas={CORONEL:3300,CORREAS:2100,BINGEN:1800}, fdw=[2.4,0,0.8,0.85,0.95,1.15,2.6];
   const sales={}, salesLoja={};
-  for(let d=new Date(y,m-1,1); d<hoje; d.setDate(d.getDate()+1)){
+  for(let d=new Date(y-1,0,1); d<hoje; d.setDate(d.getDate()+1)){
     const ds=ymd_(d), mk=ds.slice(0,7), l={}; let t=0;
-    Object.entries(lojas).forEach(([k,b])=>{ const v=Math.round(b*fdw[d.getDay()]*(0.85+rnd()*0.3)*100)/100; l[k]=v; t+=v; });
+    const saz=[0.92,0.88,0.95,0.97,1.02,0.98,1.0,0.99,0.97,1.0,1.03,1.28][d.getMonth()], cres=d.getFullYear()<y?0.9:1;
+    Object.entries(lojas).forEach(([k,b])=>{ const v=Math.round(b*fdw[d.getDay()]*saz*cres*(0.85+rnd()*0.3)*100)/100; l[k]=v; t+=v; });
     (sales[mk]=sales[mk]||{})[ds]=Math.round(t*100)/100; salesLoja[ds]=l;
   }
   const cp=[], forn={CARNES:['FRIGORIFICO SERRA AZUL','CARNES VALE VERDE','FRIGOMAX ALIMENTOS'],FRANGO:['AVICOLA BOA VISTA'],BEBIDAS:['DISTRIBUIDORA RIO CLARO'],
@@ -561,12 +563,23 @@ function loadState(){
 function saveLocal(){ if(DEMO) return; try{ localStorage.setItem(LS_KEY,JSON.stringify(S)); }catch(e){ console.warn(e); } }
 
 let RECS = [];
+/* Histórico de valores reais por natureza + fornecedor (guardado a cada importação do Alterdata).
+   Conta que chega com R$ 0,01 usa o último valor real visto para ela; sem esse, a média da natureza. */
+function registrarHistorico(rows){
+  const h=S.data.histVal=S.data.histVal||{};
+  rows.forEach(r=>{ const v=+r[3]; if(!(v>1)) return; const nat=r[4]||'', k=nat+'|'+normForn(r[1]); if(!h[k]||r[0]>=h[k].d) h[k]={v:Math.round(v*100)/100,d:r[0]}; });
+}
+function valorHistorico(nat,forn){
+  const h=S.data.histVal||{}, k=h[nat+'|'+normForn(forn)]; if(k) return k.v;
+  const vs=Object.entries(h).filter(([key])=>key.startsWith(nat+'|')).map(([,o])=>o.v); return vs.length?vs.reduce((a,b)=>a+b,0)/vs.length:0;
+}
 function buildRecs(){
+  if(!S.data.histVal && S.data.cp.length) registrarHistorico(S.data.cp);
   RECS = [];
   S.data.cp.forEach((r,i)=>{
     const nat = r[4]||'SEM NATUREZA';
     let val = +r[3], est = false;
-    if(val<=1){ const e = +S.cfg.estim[nat]||0; if(!e) return; val = e; est = true; }
+    if(val<=1){ const e = +S.cfg.estim[nat]||0, h=valorHistorico(nat,r[1]); if(e){ val=e; est='manual'; } else if(h){ val=h; est='auto'; } else return; }
     const o = {i,venc:r[0],forn:r[1],num:r[2],val,nat,forma:r[5]||'',emp:r[6]||'',emis:r[7]||'',sit:r[8]||'',est};
     o.g = grupoDe(nat); o.fornN = normForn(o.forn);
     o.pay = payDate(o.venc); o.moved = o.pay!==o.venc; o.ws = weekStart(o.pay);
@@ -583,6 +596,18 @@ function buildRecs(){
 }
 
 /* ================= VENDAS: reais por data, senão média do dia da semana ================= */
+/* Ano anterior: comparação diária pelo MESMO DIA DA SEMANA 52 semanas antes (d − 364 dias);
+   comparação de mês pelas mesmas datas do calendário (1 a N do mesmo mês do ano anterior). */
+const lyOf = d => addD(d,-364);
+const salesAt = d => { const m=S.data.sales[d.slice(0,7)]; return m&&m[d]!=null?+m[d]:null; };
+const lyDate = d => (+d.slice(0,4)-1)+d.slice(4);
+function projTxt(){ const sm=M.sm; return sm.fy ? `mesmo dia da semana de ${(+M.month.slice(0,4))-1} × tendência das últimas 4 semanas (${varTxt(sm.fy-1)})` : `média do mesmo dia da semana de ${sm.base?monthLabel(sm.base):'—'}`; }
+/* Tendência = vendas reais das últimas 4 semanas ÷ mesmos dias da semana do ano anterior (mín. 14 dias com os dois). */
+function yoyFator(){
+  const reais=Object.values(S.data.sales).flatMap(o=>Object.keys(o)).sort(), L=reais[reais.length-1]; if(!L) return null;
+  let a=0,b=0,n=0; for(let i=0;i<28;i++){ const d=addD(L,-i), v=salesAt(d), w=salesAt(lyOf(d)); if(v!=null&&w!=null&&w>0){ a+=v; b+=w; n++; } }
+  return n>=14&&b>0 ? Math.min(2,Math.max(0.5,a/b)) : null;
+}
 function salesModel(month){
   const full = Object.keys(S.data.sales).filter(m=>Object.keys(S.data.sales[m]).length>=20).sort();
   const base = full.filter(m=>m<month).pop() || full.pop() || null;
@@ -590,7 +615,10 @@ function salesModel(month){
   if(base) for(const [d,v] of Object.entries(S.data.sales[base])){ const w=dowOf(d); avg[w]+=v; cnt[w]++; }
   for(let w=0;w<7;w++) avg[w]=cnt[w]?avg[w]/cnt[w]:0;
   const g = 1+(+S.cfg.growth||0)/100;
-  return {base,avg,get(d){ const m=S.data.sales[d.slice(0,7)]; if(m && m[d]!=null) return {v:m[d],real:true}; return {v:avg[dowOf(d)]*g,real:false}; }};
+  const fy = yoyFator();
+  return {base,avg,fy,get(d){ const m=S.data.sales[d.slice(0,7)]; if(m && m[d]!=null) return {v:m[d],real:true};
+    const ly=fy?salesAt(lyOf(d)):null; if(ly!=null) return {v:ly*fy*g,real:false,ano:true};
+    return {v:avg[dowOf(d)]*g,real:false}; }};
 }
 
 /* ================= CÁLCULO ================= */
@@ -760,7 +788,7 @@ function itemsTable(its,withDate,extraFix){
     if(!l.length && !ex) return;
     h+=`<tr class="grp"><td colspan="${cs}"><i class="dot" style="background:${GCOL[g]}"></i>${GNAME[g]} · ${l.length}</td><td class="r num">${brl(l.reduce((a,r)=>a+r.val,0)+ex)}</td></tr>`;
     if(ex) h+=`<tr>${withDate?'<td></td>':''}<td>Fixos fora do Alterdata (folha etc.)<div class="sub">valor informado nos ajustes</div></td><td><span class="pill F">FIXO MANUAL</span></td><td></td><td class="r num">${brl(ex)}</td></tr>`;
-    l.forEach(r=>h+=`<tr>${withDate?`<td class="num">${DOW[dowOf(r.pay)]} ${dmy(r.pay)}${r.moved?'<br><span class="sub">venc. '+DOW[dowOf(r.venc)]+' '+dmy(r.venc)+'</span>':''}</td>`:''}<td>${esc(r.forn)}<div class="sub">nº ${esc(r.num)} · ${esc(r.emp.replace('FILIAL ',''))}${!withDate&&r.moved?' · venc. '+DOW[dowOf(r.venc)]+' '+dmy(r.venc):''}</div></td><td><span class="pill ${r.g}">${esc(r.nat)}</span>${r.est?' <span class="sub">(estimado)</span>':''}</td><td>${esc(r.forma)}</td><td class="r num">${brl(r.val)}</td></tr>`);
+    l.forEach(r=>h+=`<tr>${withDate?`<td class="num">${DOW[dowOf(r.pay)]} ${dmy(r.pay)}${r.moved?'<br><span class="sub">venc. '+DOW[dowOf(r.venc)]+' '+dmy(r.venc)+'</span>':''}</td>`:''}<td>${esc(r.forn)}<div class="sub">nº ${esc(r.num)} · ${esc(r.emp.replace('FILIAL ',''))}${!withDate&&r.moved?' · venc. '+DOW[dowOf(r.venc)]+' '+dmy(r.venc):''}</div></td><td><span class="pill ${r.g}">${esc(r.nat)}</span>${r.est?` <span class="sub">(${r.est==='auto'?'último valor real':'estimado'})</span>`:''}</td><td>${esc(r.forma)}</td><td class="r num">${brl(r.val)}</td></tr>`);
   });
   const tot=its.reduce((a,r)=>a+r.val,0)+(extraFix||0);
   return (its.length||extraFix)? h+`</tbody><tfoot><tr><td colspan="${cs}">Total</td><td class="r num">${brl(tot)}</td></tr></tfoot></table>` : '<p class="sub">Nenhum pagamento.</p>';
@@ -813,8 +841,9 @@ function monthModel(m){
 }
 function curveChart(el,rows){
   const W=960,H=290,pl=62,pr=14,pt=14,pb=30, n=rows.length;
-  let av=0,ap=0; const A=rows.map(r=>{ av+=r.v; ap+=r.pag; return {v:av,p:ap}; });
-  const max=niceMax(Math.max(1,...A.map(a=>Math.max(a.v,a.p)))), iw=W-pl-pr, ih=H-pt-pb;
+  let av=0,ap=0,al=0; const A=rows.map(r=>{ av+=r.v; ap+=r.pag; const l=salesAt(lyOf(r.d)); if(l!=null) al+=l; return {v:av,p:ap,l:l!=null?al:null}; });
+  const temLy=A.some(a=>a.l!=null);
+  const max=niceMax(Math.max(1,...A.map(a=>Math.max(a.v,a.p,a.l||0)))), iw=W-pl-pr, ih=H-pt-pb;
   const x=i=>pl+(n>1?i/(n-1)*iw:iw/2), y=v=>pt+ih-(v/max)*ih;
   let s=`<svg viewBox="0 0 ${W} ${H}" width="100%">`;
   for(let i=0;i<=4;i++){ const v=max*i/4, yy=y(v); s+=`<line x1="${pl}" x2="${W-pr}" y1="${yy}" y2="${yy}" stroke="${i?'var(--grid)':'var(--axis)'}"/><text x="${pl-6}" y="${yy+4}" text-anchor="end" font-size="11" fill="var(--ink3)">${kfmt(v)}</text>`; }
@@ -824,12 +853,13 @@ function curveChart(el,rows){
   const path=(arr,k,from,to)=>arr.slice(from,to+1).map((a,j)=>`${x(from+j).toFixed(1)},${y(a[k]).toFixed(1)}`).join(' ');
   // área de diferença (vendas − pagamentos)
   s+=`<polygon points="${A.map((a,i)=>x(i)+','+y(a.v)).join(' ')} ${A.map((a,i)=>x(i)+','+y(a.p)).reverse().join(' ')}" fill="var(--s1)" opacity=".07"/>`;
+  if(temLy){ const pts=A.map((a,i)=>a.l!=null?`${x(i).toFixed(1)},${y(a.l).toFixed(1)}`:null).filter(Boolean).join(' '); s+=`<polyline points="${pts}" fill="none" stroke="var(--ink3)" stroke-width="2" stroke-dasharray="2 4" stroke-linejoin="round"/>`; }
   s+=`<polyline points="${path(A,'p',0,n-1)}" fill="none" stroke="var(--s2)" stroke-width="2.5" stroke-linejoin="round"/>`;
   if(lr>=0) s+=`<polyline points="${path(A,'v',0,lr)}" fill="none" stroke="var(--s1)" stroke-width="2.5" stroke-linejoin="round"/>`;
   if(lr<n-1) s+=`<polyline points="${path(A,'v',Math.max(0,lr),n-1)}" fill="none" stroke="var(--vproj)" stroke-width="2.5" stroke-dasharray="6 4" stroke-linejoin="round"/>`;
   const L=A[n-1]; s+=`<text x="${x(n-1)-4}" y="${y(L.v)-8}" text-anchor="end" font-size="12" font-weight="700" fill="var(--in)">${kfmt(L.v)}</text><text x="${x(n-1)-4}" y="${y(L.p)+16}" text-anchor="end" font-size="12" font-weight="700" fill="var(--out)">${kfmt(L.p)}</text>`;
   const cw=iw/Math.max(1,n-1);
-  rows.forEach((r,i)=>{ s+=`<rect x="${x(i)-cw/2}" y="${pt}" width="${cw}" height="${ih}" fill="transparent" data-tip="<b>${DOW_L[r.dow]} ${dmy(r.d)}</b><br>Venda do dia: ${brl0(r.v)} ${r.real?'(real)':'(projeção)'}<br>Pago no dia: ${brl0(r.pag)}<br>Acumulado: vendas ${brl0(A[i].v)} · pagamentos ${brl0(A[i].p)}<br>Diferença: <b>${brl0(A[i].v-A[i].p)}</b>"/>`; });
+  rows.forEach((r,i)=>{ s+=`<rect x="${x(i)-cw/2}" y="${pt}" width="${cw}" height="${ih}" fill="transparent" data-tip="<b>${DOW_L[r.dow]} ${dmy(r.d)}</b><br>Venda do dia: ${brl0(r.v)} ${r.real?'(real)':'(projeção)'}<br>Pago no dia: ${brl0(r.pag)}<br>Acumulado: vendas ${brl0(A[i].v)} · pagamentos ${brl0(A[i].p)}${A[i].l!=null?`<br>Vendas acumuladas no ano anterior (mesmo dia da semana): ${brl0(A[i].l)}`:''}<br>Diferença: <b>${brl0(A[i].v-A[i].p)}</b>"/>`; });
   el.innerHTML=s+'</svg>';
 }
 function renderMes(){
@@ -837,11 +867,12 @@ function renderMes(){
   const real=rows.filter(r=>r.real), vR=real.reduce((a,r)=>a+r.v,0), vP=rows.filter(r=>!r.real).reduce((a,r)=>a+r.v,0), vT=vR+vP;
   const lastR=real.length?real[real.length-1].d:null, nR=lastR?+lastR.slice(8):0;
   const prev=S.data.sales[pm]||{}, pSame=Object.entries(prev).filter(([d])=>+d.slice(8)<=nR).reduce((a,[,v])=>a+v,0), pTot=Object.values(prev).reduce((a,v)=>a+v,0);
+  const lyR=real.reduce((a,r)=>a+(salesAt(lyDate(r.d))||0),0)||0, lyM=monthDays(lyDate(m+'-01').slice(0,7)).reduce((a,d)=>a+(salesAt(d)||0),0);
   const P=k=>rows.reduce((a,r)=>a+r[k],0), pT=P('pag'), pPast=rows.filter(r=>r.past).reduce((a,r)=>a+r.pag,0);
   $('#mTitle').innerHTML=`Mês de ${mn} <span class="sub">· 01 a ${dmy(last)} · vendas pelo dia em que foram feitas · pagamentos pelo dia em que são pagos</span>`;
   $('#kpiMes').innerHTML=
-    kpi('Vendas realizadas', brl0(vR), lastR?`01 a ${dmy(lastR)} · vs ${pm.slice(5)==='12'?'dez':MES[+pm.slice(5)-1].slice(0,3)} mesmos dias <span class="${varCls(pSame?vR/pSame-1:null)}">${varTxt(pSame?vR/pSame-1:null)}</span>`:'nenhum dia importado')+
-    kpi('Vendas projetadas do mês', brl0(vT), `${brl0(vR)} real + ${brl0(vP)} projeção${pTot?` · ${monthLabel(pm).slice(0,3)} fechou ${kfmt(pTot)} <span class="${varCls(vT/pTot-1)}">${varTxt(vT/pTot-1)}</span>`:''}`)+
+    kpi('Vendas realizadas', brl0(vR), lastR?`01 a ${dmy(lastR)} · vs ${pm.slice(5)==='12'?'dez':MES[+pm.slice(5)-1].slice(0,3)} <span class="${varCls(pSame?vR/pSame-1:null)}">${varTxt(pSame?vR/pSame-1:null)}</span>${lyR?` · vs ${(+m.slice(0,4))-1} <span class="${varCls(vR/lyR-1)}">${varTxt(vR/lyR-1)}</span>`:''}`:'nenhum dia importado')+
+    kpi('Vendas projetadas do mês', brl0(vT), `${brl0(vR)} real + ${brl0(vP)} projeção${lyM?` · ${(+m.slice(0,4))-1} fechou ${kfmt(lyM)} <span class="${varCls(vT/lyM-1)}">${varTxt(vT/lyM-1)}</span>`:''}${!lyM&&pTot?` · ${monthLabel(pm).slice(0,3)} fechou ${kfmt(pTot)} <span class="${varCls(vT/pTot-1)}">${varTxt(vT/pTot-1)}</span>`:''}`)+
     kpi('Pagamentos do mês', brl0(pT), `até hoje ${brl0(pPast)} · daqui ao dia ${dmy(last)} ${brl0(pT-pPast)}`)+
     kpi('Resultado projetado', brl0(vT-pT), `vendas projetadas − pagamentos · ${pct(vT?(vT-pT)/vT:0)}`, vT-pT<0?'neg':'pos')+
     kpi('Compras ÷ vendas', pct(vT?P('C')/vT:0), `compras ${brl0(P('C'))} · fixos ${kfmt(P('F'))} · outras ${kfmt(P('O'))}`);
@@ -856,7 +887,7 @@ function renderMes(){
       const cur=rr.some(r=>r.d===today);
       return `<tr class="${cur?'today':''}"><td class="lb2"><b>${pad(a)} a ${pad(b)}</b> ${nr===rr.length?'<span class="tagr real">real</span>':nr?`<span class="tagr real">${nr}d real</span>`:'<span class="tagr proj">proj.</span>'}</td><td class="r num"><b>${brl0(v)}</b></td><td class="r num">${brl0(S_('F'))}</td><td class="r num">${brl0(S_('C'))}</td><td class="r num">${brl0(S_('O'))}</td><td class="r num"><b>${brl0(p)}</b></td><td class="r num ${v-p<0?'neg':'pos'}"><b>${brl0(v-p)}</b></td><td class="r num ${acc<0?'neg':''}">${brl0(acc)}</td></tr>`; }).join('')+
     `</tbody><tfoot><tr><td>Mês</td><td class="r num">${brl0(vT)}</td><td class="r num">${brl0(P('F'))}</td><td class="r num">${brl0(P('C'))}</td><td class="r num">${brl0(P('O'))}</td><td class="r num">${brl0(pT)}</td><td class="r num ${vT-pT<0?'neg':'pos'}">${brl0(vT-pT)}</td><td></td></tr></tfoot>`;
-  $('#mNote').innerHTML=`<b>Como ler:</b> venda real = dias importados do Quadro de Venda Diária; projeção = média do mesmo dia da semana de ${M.sm.base?monthLabel(M.sm.base):'—'}${+S.cfg.growth?` ${S.cfg.growth>0?'+':''}${S.cfg.growth}%`:''}. Pagamentos = títulos do Alterdata${(S.data.planned||[]).length?' + compras previstas':''}, no dia útil em que são pagos; os vencidos até hoje são considerados pagos. Aqui não entra o prazo de recebimento do cartão: isso está na Agenda.`;
+  $('#mNote').innerHTML=`<b>Como ler:</b> venda real = dias importados do Quadro de Venda Diária; projeção = ${projTxt()}${+S.cfg.growth?` ${S.cfg.growth>0?'+':''}${S.cfg.growth}%`:''}. Pagamentos = títulos do Alterdata${(S.data.planned||[]).length?' + compras previstas':''}, no dia útil em que são pagos; os vencidos até hoje são considerados pagos. Aqui não entra o prazo de recebimento do cartão: isso está na Agenda.`;
 }
 
 /* ================= PAGAMENTOS ================= */
@@ -965,7 +996,59 @@ function estTotais(m,loja,ate){ /* soma por loja (ou todas) até a data */
     Object.entries(dias).forEach(([d,v])=>{ if(ate&&d>ate) return; Object.keys(v).forEach(k=>t[k]+=v[k]); if(d>t.ultimo) t.ultimo=d; }); });
   t.efetiva=t.entry+t.tin-t.tout; t.invNet=t.invIn-t.invOut; t.dias=new Set(Object.values(L).flatMap(o=>Object.keys(o)).filter(d=>!ate||d<=ate)).size;
   return t; }
+/* Completa dias de venda que ainda não vieram do Quadro de Venda Diária com a venda do extrato do Estoque
+   (por loja). Fica marcado como "extrato" e é trocado sozinho se o Quadro daquele dia for importado depois. */
+function vendasDoExtrato(meses){
+  let n=0; S.data.salesLoja=S.data.salesLoja||{}; S.data.salesFonte=S.data.salesFonte||{};
+  meses.forEach(m=>{ const L=EST.meses[m]; if(!L) return;
+    const dias=new Set(Object.values(L).flatMap(o=>Object.keys(o)));
+    dias.forEach(d=>{ if(d>=M.today || salesAt(d)!=null) return; const l={}; let t=0;
+      Object.entries(L).forEach(([lj,o])=>{ const v=o[d]&&o[d].sale; if(v>0){ l[lj]=Math.round(v*100)/100; t+=v; } });
+      if(t>0){ (S.data.sales[m]=S.data.sales[m]||{})[d]=Math.round(t*100)/100; S.data.salesLoja[d]=l; S.data.salesFonte[d]='extrato'; n++; } }); });
+  return n;
+}
+let AUTO_HIST=false;
+async function historicoAutomatico(){
+  if(AUTO_HIST || DEMO) return; AUTO_HIST=true;
+  const hoje=M.today, y=+hoje.slice(0,4), meses=[];
+  for(let a=y-1; a<=y; a++) for(let i=1;i<=12;i++){ const m=a+'-'+pad(i); if(m>hoje.slice(0,7)) break;
+    const tem=Object.keys(S.data.sales[m]||{}).length, cheio=monthDays(m).filter(d=>d<hoje).length;
+    const visto=(S.data.extratoVisto||{})[m]; if(tem>=cheio) continue; if(visto && m<hoje.slice(0,7) && Date.now()-visto<7*864e5) continue; meses.push(m); }
+  if(!meses.length) return;
+  chip('buscando vendas no Estoque…');
+  for(const m of meses){ await estCarregar([m]); (S.data.extratoVisto=S.data.extratoVisto||{})[m]=Date.now(); }
+  const n=vendasDoExtrato(meses);
+  if(n){ commit(true); chip(`☁️ ${n} dias de venda completados pelo Estoque`,'ok'); } else { saveLocal(); chip('☁️ sincronizado','ok'); }
+}
 const estMeta=l=>{ const id=Object.keys(EST_LOJA).find(k=>EST_LOJA[k]===l); const v=+((EST.metas||{})[id]); return v>0&&v<50?v/100:0.025; };
+
+/* ================= FOLHA (RH Rei do Gado) — SÓ LEITURA =================
+   rh_payslips (month = AAAA-MM) + rh_employees (loja). Custo da folha = total de vencimentos + FGTS, por loja do registro,
+   motoboys incluídos na loja deles. Competência do mês. Só totais ficam na memória da página (nada de salário individual na tela). */
+const FS_BASE='https://firestore.googleapis.com/v1/projects/motoboy-ddefa/databases/(default)/documents';
+const RHF={meses:{},status:{},func:null,erro:''};
+const fsV=v=>v==null?null:('stringValue' in v)?v.stringValue:('integerValue' in v)?+v.integerValue:('doubleValue' in v)?+v.doubleValue:('booleanValue' in v)?v.booleanValue:('nullValue' in v)?null:('mapValue' in v)?Object.fromEntries(Object.entries(v.mapValue.fields||{}).map(([k,x])=>[k,fsV(x)])):('arrayValue' in v)?(v.arrayValue.values||[]).map(fsV):null;
+async function folhaCarregar(meses){
+  const falta=meses.filter(m=>!RHF.status[m]); if(!falta.length) return;
+  falta.forEach(m=>RHF.status[m]='carregando');
+  if(DEMO){ falta.forEach(m=>{ const t=monthDays(m).reduce((a,d)=>a+(salesAt(d)||0),0); const L={CORONEL:t*0.075,CORREAS:t*0.05,BINGEN:t*0.045};
+    RHF.meses[m]=t?{lojas:L,total:Object.values(L).reduce((a,b)=>a+b,0),n:18}:null; RHF.status[m]=t?'ok':'vazio'; }); return; }
+  try{
+    const t=await token(), H={'Authorization':'Bearer '+t,'Content-Type':'application/json'};
+    if(!RHF.func){ RHF.func={}; let pg='';
+      do{ const r=await fetch(`${FS_BASE}/rh_employees?pageSize=300${pg?'&pageToken='+pg:''}`,{headers:H}); const j=await r.json(); if(!r.ok) throw new Error(fbErr(j,r.status));
+        (j.documents||[]).forEach(d=>{ const f=fsV({mapValue:{fields:d.fields||{}}}); RHF.func[d.name.split('/').pop()]=String(f.loja||'').toUpperCase(); }); pg=j.nextPageToken||''; }while(pg); }
+    for(const m of falta){
+      const r=await fetch(`${FS_BASE}:runQuery`,{method:'POST',headers:H,body:JSON.stringify({structuredQuery:{from:[{collectionId:'rh_payslips'}],where:{fieldFilter:{field:{fieldPath:'month'},op:'EQUAL',value:{stringValue:m}}}}})});
+      const j=await r.json(); if(!r.ok) throw new Error(fbErr(Array.isArray(j)?j[0]:j,r.status));
+      const L={}; let n=0;
+      (Array.isArray(j)?j:[]).filter(x=>x.document).forEach(x=>{ const p=fsV({mapValue:{fields:x.document.fields||{}}}), loja=RHF.func[p.empId]||'SEM LOJA';
+        const v=(+p.totalVenc||0)+(+p.fgts||0); if(v>0){ L[loja]=(L[loja]||0)+v; n++; } });
+      RHF.meses[m]=n?{lojas:L,total:Object.values(L).reduce((a,b)=>a+b,0),n}:null; RHF.status[m]=n?'ok':'vazio';
+    }
+    RHF.erro='';
+  }catch(e){ falta.forEach(m=>RHF.status[m]='erro'); RHF.erro=e.message; }
+}
 
 /* ================= DRE gerencial (regime de caixa) =================
    Receita = vendas pelo dia vendido (real importado; no modo "mês fechado" os dias futuros são projeção).
@@ -979,7 +1062,9 @@ function vendaDia(d,loja){
   const t=S.data.sales[d.slice(0,7)]; const real=t&&t[d]!=null;
   if(loja==='TODAS'){ const x=M.sm.get(d); return {v:x.v,real:x.real}; }
   const l=SL()[d]; if(real&&l&&l[loja]!=null) return {v:+l[loja],real:true};
-  const b=M.sm.base, g=1+(+S.cfg.growth||0)/100; if(!b) return {v:0,real:false};
+  const b=M.sm.base, g=1+(+S.cfg.growth||0)/100;
+  if(M.sm.fy){ const x=SL()[lyOf(d)]; if(x&&x[loja]!=null) return {v:+x[loja]*M.sm.fy*g,real:false}; }
+  if(!b) return {v:0,real:false};
   const ds=monthDays(b).filter(x=>dowOf(x)===dowOf(d)&&SL()[x]&&SL()[x][loja]!=null);
   return {v:ds.length?ds.reduce((a,x)=>a+(+SL()[x][loja]),0)/ds.length*g:0,real:false};
 }
@@ -995,7 +1080,9 @@ function dreCalc(m,loja,modo){
     if(est && r.g==='C') return; /* CMV vem do Estoque: as compras dos títulos não entram de novo */
     let f=1; if(loja!=='TODAS'){ const lj=lojaDoTitulo(r); f = lj ? (lj===loja?1:0) : (rate?share:0); }
     if(f) add(dreLinha(r), r.nat+(r.prev?' (prevista)':''), r.val*f); });
-  const fx=(+S.cfg.fixExtra||0)*dias.filter(d=>dowOf(d)===5).length*(loja==='TODAS'?1:(rate?share:0)); if(fx) add('fix','FOLHA E FIXOS FORA DO ALTERDATA',fx);
+  const fol=RHF.status[m]==='ok'?RHF.meses[m]:null, fdia=modo==='real'?Math.min(1,dias.length/monthDays(m).length):1;
+  if(fol){ const v=(loja==='TODAS'?fol.total:(fol.lojas[loja]||0)+(rate?(fol.lojas['SEM LOJA']||0)*share:0))*fdia; if(v) add('fix','FOLHA (contracheques do RH)'+(fdia<1?' · proporcional aos dias':''),v); }
+  else { const fx=(+S.cfg.fixExtra||0)*dias.filter(d=>dowOf(d)===5).length*(loja==='TODAS'?1:(rate?share:0)); if(fx) add('fix','FOLHA E FIXOS FORA DO ALTERDATA',fx); }
   const cartao=vb*(+S.cfg.taxa||0)/100; if(cartao) add('imp','TAXA DE CARTÃO ('+S.cfg.taxa+'%)',cartao);
   if(est){ add('cmv','Compra com nota',est.entry); if(est.tin) add('cmv','Transferência recebida',est.tin); if(est.tout) add('cmv','Transferência enviada (sai do custo da loja)',-est.tout); }
   const T=k=>Object.values(L[k]).reduce((a,v)=>a+v,0);
@@ -1012,15 +1099,17 @@ function renderDre(){
   $('#dRateio').checked=S.cfg.rateio!==false; $('#dRateio').disabled=DLOJA==='TODAS';
   [...$('#dCmv').children].forEach(b=>b.classList.toggle('on',b.dataset.c===DCMV));
   if(DCMV==='estoque' && [m,pm].some(x=>!EST.status[x])) estCarregar([m,pm]).then(()=>{ if($('#t-dre').classList.contains('on')||DEMO) renderDre(); });
+  if([m,pm].some(x=>!RHF.status[x])) folhaCarregar([m,pm]).then(()=>{ if($('#t-dre').classList.contains('on')||DEMO) renderDre(); });
   const R=dreCalc(m,DLOJA,DMODO), P=dreCalc(pm,DLOJA,'proj'), titP=RECS.some(r=>r.pay.slice(0,7)===pm), temP=P.vb>0&&titP;
   const nome=DLOJA==='TODAS'?'todas as lojas':DLOJA.charAt(0)+DLOJA.slice(1).toLowerCase();
   $('#dTitle').innerHTML=`DRE gerencial · ${monthLabel(m)} <span class="sub">· ${nome} · regime de caixa: vendas pelo dia vendido, despesas pelo dia pago${DMODO==='real'?` · só até ${dmy(M.today)}`:''}</span>`;
   $('#dLojas').innerHTML=[['TODAS','👑','#151515','Todas as lojas'],...lojas.map(l=>[l,'🏪',lojaCor(l),l.charAt(0)+l.slice(1).toLowerCase()])].map(([k,ic,c,nm])=>{
     const r=dreCalc(m,k,DMODO); return `<button data-l="${k}" class="${DLOJA===k?'on':''}"><span class="ic" style="background:${c}">${ic}</span><span>${esc(nm)}<small>resultado <span class="${r.res<0?'neg':'pos'}">${brl0(r.res)}</span></small></span></button>`; }).join('');
   // ---- lacunas que mudam o resultado ----
-  const av=[], ph={}; S.data.cp.forEach(r=>{ const n=r[4]||''; if(+r[3]<=1 && r[0].slice(0,7)===m && !(+S.cfg.estim[n])) ph[n]=(ph[n]||0)+1; });
-  if(Object.keys(ph).length) av.push(`Contas que o Alterdata trouxe com R$ 0,01 e ainda estão <b>fora</b> da DRE: ${Object.keys(ph).sort().join(', ')}. Preencha o valor estimado em ⚙️ Ajustes.`);
-  if(!(+S.cfg.fixExtra) && Object.entries(R.L.fix).filter(([k])=>/SALARIO|FOLHA/.test(k)).reduce((a,[,v])=>a+v,0) < R.vb*0.05) av.push('A folha de pagamento quase não aparece nos títulos. Se ela é paga por fora do Alterdata, informe o valor semanal em ⚙️ Ajustes → "Gastos fixos que não estão no Alterdata".');
+  const av=[], ph={}; S.data.cp.forEach(r=>{ const n=r[4]||''; if(+r[3]<=1 && r[0].slice(0,7)===m && !(+S.cfg.estim[n]) && !valorHistorico(n,r[1])) ph[n]=(ph[n]||0)+1; });
+  if(Object.keys(ph).length) av.push(`Contas que o Alterdata trouxe com R$ 0,01 e ainda estão <b>fora</b> da DRE: ${Object.keys(ph).sort().join(', ')}. O painel completa sozinho quando o valor real aparecer numa importação do Alterdata (ou preencha o valor estimado em ⚙️ Ajustes).`);
+  { const st=RHF.status[m]; if(st==='ok') {} else if(st==='carregando') av.push('Carregando a folha dos contracheques do RH…'); else if(st==='vazio') av.push(`O RH ainda não tem contracheques de ${monthLabel(m)}; a folha entra sozinha quando forem lançados lá.`); else if(st==='erro') av.push(`Não foi possível ler a folha do RH (${esc(RHF.erro)}).`); }
+  if(RHF.status[m]!=='ok' && !(+S.cfg.fixExtra) && Object.entries(R.L.fix).filter(([k])=>/SALARIO|FOLHA/.test(k)).reduce((a,[,v])=>a+v,0) < R.vb*0.05) av.push('A folha de pagamento quase não aparece nos títulos. Se ela é paga por fora do Alterdata, informe o valor semanal em ⚙️ Ajustes → "Gastos fixos que não estão no Alterdata".');
   if(!(+S.cfg.taxa)) av.push('Taxa de cartão está em 0%. Informe a taxa média em ⚙️ Ajustes para a margem de contribuição ficar real.');
   if(DCMV==='estoque'){ const st=EST.status[m];
     if(st==='carregando') av.push('Carregando compras, transferências e perdas do sistema de Compras/Estoque…');
@@ -1028,12 +1117,15 @@ function renderDre(){
     else if(st==='vazio') av.push(`O sistema de Compras/Estoque não tem extrato de ${monthLabel(m)}. O CMV usa as compras pagas (títulos) até o extrato ser importado lá.`);
     else if(R.est && R.est.ultimo && R.est.ultimo<monthDays(m).slice(-1)[0] && DMODO==='proj') av.push(`O extrato do Estoque vai até ${dmy(R.est.ultimo)}; a compra efetiva dos dias seguintes ainda não entrou, então o CMV do mês fechado está incompleto (compare com "Só o realizado até hoje").`); }
   if(!titP) av.push(`Sem títulos de ${monthLabel(pm)} no arquivo importado (o Alterdata exporta só os títulos em aberto), por isso a coluna de ${monthLabel(pm).split('/')[0]} fica sem comparação.`);
-  if(DMODO==='proj' && R.nReal<R.nDias) av.push(`Vendas: ${R.nReal} de ${R.nDias} dias são reais; o restante é projeção pela média do mesmo dia da semana de ${M.sm.base?monthLabel(M.sm.base):'—'}.`);
+  if(DMODO==='proj' && R.nReal<R.nDias) av.push(`Vendas: ${R.nReal} de ${R.nDias} dias são reais; o restante é projeção (${projTxt()}).`);
   $('#dAvisos').innerHTML = av.length?`<div class="dq"><b>O que ainda falta para a DRE ficar completa</b><ul>${av.map(t=>`<li>${t}</li>`).join('')}</ul></div>`:'';
   // ---- indicadores ----
   const vb=R.vb||1, dPE=diaPe(R);
   $('#kpiDre').innerHTML=
-    kpi('Receita bruta', brl0(R.vb), P.vb?`${monthLabel(pm).slice(0,3)}: ${brl0(P.vb)} <span class="${varCls(P.vb?R.vb/P.vb-1:null)}">${varTxt(P.vb?R.vb/P.vb-1:null)}</span>`:'sem mês anterior')+
+    kpi('Receita bruta', brl0(R.vb), (()=>{ const ma=lyDate(m+'-01').slice(0,7), dd=DMODO==='real'?R.vd.filter(x=>x.real).map(x=>lyDate(x.d)):monthDays(ma), ly=dd.reduce((a,d)=>a+(DLOJA==='TODAS'?(salesAt(d)||0):((SL()[d]||{})[DLOJA]||0)),0);
+      const t1=P.vb?`${monthLabel(pm).slice(0,3)}: ${kfmt(P.vb)} <span class="${varCls(R.vb/P.vb-1)}">${varTxt(R.vb/P.vb-1)}</span>`:'';
+      const t2=ly?`${monthLabel(ma).slice(0,3)}/${ma.slice(2,4)}: ${kfmt(ly)} <span class="${varCls(R.vb/ly-1)}">${varTxt(R.vb/ly-1)}</span>`:'';
+      return [t1,t2].filter(Boolean).join(' · ')||'sem mês anterior nem ano anterior'; })())+
     kpi('Margem de contribuição', pct(R.mcp), `${brl0(R.mc)} · cada R$ 100 vendidos deixam R$ ${(R.mcp*100).toLocaleString('pt-BR',{maximumFractionDigits:1})}`)+
     kpi('Gastos fixos do mês', brl0(R.custoFixo), `fixos ${kfmt(R.fix)} · outras ${kfmt(R.out)} · empréstimos ${kfmt(R.fin)}`)+
     kpi('Ponto de equilíbrio', R.pe==null?'—':brl0(R.pe), R.pe==null?'margem de contribuição negativa':(dPE?`a loja se paga no dia <b>${dmy(dPE)}</b>`:`não se paga no mês · faltam ${brl0(Math.max(0,R.pe-R.vb))} de venda`), R.pe!=null&&R.vb>=R.pe?'pos':'neg')+
@@ -1138,7 +1230,7 @@ function filteredTit(){
 function renderTitulos(){
   const l=filteredTit(), cols=[['pay','Pagar em'],['venc','Vencimento'],['forn','Fornecedor / título'],['g','Grupo'],['nat','Natureza'],['forma','Pagamento'],['emp','Empresa'],['val','Valor']];
   $('#titTbl').innerHTML=`<thead><tr>${cols.map(c=>`<th class="sort ${c[0]==='val'?'r':''}" data-k="${c[0]}">${c[1]}${sortK===c[0]?(sortDir>0?' ▲':' ▼'):''}</th>`).join('')}</tr></thead><tbody>`+
-    l.map(r=>`<tr><td class="num"><b>${DOW[dowOf(r.pay)]} ${dmyy(r.pay)}</b></td><td class="num ${r.moved?'sub':''}">${DOW[dowOf(r.venc)]} ${dmy(r.venc)}</td><td>${esc(r.forn)}<div class="sub">nº ${esc(r.num)}</div></td><td><span class="pill ${r.g}">${GNAME[r.g]}</span></td><td>${esc(r.nat)}${r.est?' <span class="sub">(estim.)</span>':''}</td><td>${esc(r.forma)}</td><td>${esc(r.emp.replace('FILIAL ',''))}</td><td class="r num">${brl(r.val)}</td></tr>`).join('')+
+    l.map(r=>`<tr><td class="num"><b>${DOW[dowOf(r.pay)]} ${dmyy(r.pay)}</b></td><td class="num ${r.moved?'sub':''}">${DOW[dowOf(r.venc)]} ${dmy(r.venc)}</td><td>${esc(r.forn)}<div class="sub">nº ${esc(r.num)}</div></td><td><span class="pill ${r.g}">${GNAME[r.g]}</span></td><td>${esc(r.nat)}${r.est?` <span class="sub">(${r.est==='auto'?'último real':'estim.'})</span>`:''}</td><td>${esc(r.forma)}</td><td>${esc(r.emp.replace('FILIAL ',''))}</td><td class="r num">${brl(r.val)}</td></tr>`).join('')+
     `</tbody><tfoot><tr><td colspan="7">${l.length} títulos</td><td class="r num">${brl(l.reduce((a,r)=>a+r.val,0))}</td></tr></tfoot>`;
   $('#fCount').textContent=`${l.length} de ${M.items.length}`;
 }
@@ -1150,7 +1242,7 @@ function dl(blob,name){ const a=document.createElement('a'); a.href=URL.createOb
 
 /* ================= CONFIG ================= */
 /* ================= VENDAS ================= */
-let VVIEW='dia', VLOJA='TODAS';
+let VVIEW='dia', VLOJA='TODAS', VCMP='ano';
 const LOJA_COR={CORONEL:'#2a78d6',CORREAS:'#1baf7a',BINGEN:'#eb6834',MATRIZ:'#6250d6'};
 const lojaCor = l => LOJA_COR[l] || 'var(--gO)';
 const SL = () => S.data.salesLoja || {};
@@ -1179,14 +1271,25 @@ function stackBars(el,labels,series,opts){
   });
   el.innerHTML=s+'</svg>';
 }
+/* Acumulado do ano até o último dia importado, só nas datas que têm venda nos dois anos (comparação justa). */
+function anoAcum(month,lj){
+  const Y=month.slice(0,4), datas=Object.keys(S.data.sales).filter(m=>m.startsWith(Y)).flatMap(m=>Object.keys(S.data.sales[m])).sort();
+  let a=0,b=0,n=0,first=null,last=null; const porMes={};
+  datas.forEach(d=>{ const v=vday(d,lj), w=vday(lyDate(d),lj); if(v==null||w==null) return; a+=v; b+=w; n++; first=first||d; last=d; const k=d.slice(0,7); (porMes[k]=porMes[k]||{a:0,b:0}); porMes[k].a+=v; porMes[k].b+=w; });
+  if(!n||!b) return null;
+  const vs=Object.entries(porMes).filter(([,o])=>o.b>0).map(([k,o])=>({k,v:o.a/o.b-1})).sort((x,y)=>y.v-x.v);
+  const nm=x=>`${MES[+x.k.slice(5)-1]} (${varTxt(x.v)})`;
+  return {a,b,n,rot:`${dmy(first)} a ${dmy(last)}`,melhor:vs.length>1?nm(vs[0]):null,pior:vs.length>1?nm(vs[vs.length-1]):null};
+}
 const varTxt = v => v==null?'—':(v>=0?'+':'')+pct(v);
 const varCls = v => v==null?'':v<0?'neg':'pos';
 function renderVendas(){
   const month=M.month, pm=prevMonth(month), lojas=lojasAll(), today=M.today;
   if(VLOJA!=='TODAS' && !lojas.includes(VLOJA)) VLOJA='TODAS';
   const L=S.data.salesLast;
-  $('#vLast').innerHTML = L ? `<div>Última importação: <b>${esc(L.file)}</b> · ${new Date(L.at).toLocaleString('pt-BR')}</div><div class="mt4">Período <b>${dmyy(L.from)} a ${dmyy(L.to)}</b> · ${L.n} dias · <b>${brl(L.total)}</b></div>`
-    : `<div>Meses com vendas: ${Object.keys(S.data.sales).sort().map(m=>`<b>${monthLabel(m)}</b> (${Object.keys(S.data.sales[m]).length} dias)`).join(' · ')||'nenhum'}</div>`;
+  const nExt=Object.keys(S.data.salesFonte||{}).filter(d=>d.startsWith(M.month.slice(0,4))||d.startsWith(String(+M.month.slice(0,4)-1))).length;
+  $('#vLast').innerHTML = (nExt?`<div class="sub mb8">🔄 ${nExt} dias vieram sozinhos do extrato do Estoque (venda por loja); se importar o Quadro de Venda Diária desses dias, ele substitui.</div>`:'') + (L ? `<div>Última importação: <b>${esc(L.file)}</b> · ${new Date(L.at).toLocaleString('pt-BR')}</div><div class="mt4">Período <b>${dmyy(L.from)} a ${dmyy(L.to)}</b> · ${L.n} dias · <b>${brl(L.total)}</b></div>`
+    : `<div>Meses com vendas: ${Object.keys(S.data.sales).sort().map(m=>`<b>${monthLabel(m)}</b> (${Object.keys(S.data.sales[m]).length} dias)`).join(' · ')||'nenhum'}</div>`);
   // chips de loja
   const days=monthDays(month), pdays=monthDays(pm);
   const real=days.filter(d=>vday(d,'TODAS')!=null), lastN=real.length?+real[real.length-1].slice(8):0;
@@ -1196,6 +1299,7 @@ function renderVendas(){
     const v=sumL(real,k), pv=sumL(pSame,k), vr=pv?v/pv-1:null;
     return `<button data-l="${k}" class="${VLOJA===k?'on':''}"><span class="ic" style="background:${c}">${ic}</span><span>${esc(nm)}<small>${brl0(v)} ${vr==null?'':`<span class="${varCls(vr)}">${varTxt(vr)}</span>`}</small></span></button>`; }).join('');
   [...$('#vView').children].forEach(b=>b.classList.toggle('on',b.dataset.v===VVIEW));
+  [...$('#vCmp').children].forEach(b=>b.classList.toggle('on',b.dataset.c===VCMP)); $('#vCmp').hidden = VVIEW!=='dia';
   const lj=VLOJA, ljNome = lj==='TODAS'?'todas as lojas':lj.charAt(0)+lj.slice(1).toLowerCase();
   // ---------- métricas do mês ----------
   const rv=real.filter(d=>vday(d,lj)!=null), tot=sumL(rv,lj), ptot=sumL(pSame,lj), vr=ptot?tot/ptot-1:null;
@@ -1207,16 +1311,24 @@ function renderVendas(){
   // média por dia da semana do mês anterior (para projeção e referência)
   const pdw=[0,0,0,0,0,0,0], pdc=[0,0,0,0,0,0,0]; pdays.forEach(d=>{ const v=vday(d,lj); if(v!=null){ pdw[dowOf(d)]+=v; pdc[dowOf(d)]++; } });
   const pAvgDow=pdw.map((v,i)=>pdc[i]?v/pdc[i]:null);
-  const proj = tot + days.filter(d=>vday(d,lj)==null && d>(rv[rv.length-1]||'')).reduce((a,d)=>a+(pAvgDow[dowOf(d)]||0),0);
+  /* ano anterior: mesmas datas do calendário (1 a N) para o mês; mesmo dia da semana (−364) para o dia a dia */
+  const yAnt=(+month.slice(0,4))-1, mAnt=yAnt+month.slice(4), temAnt=!!S.data.sales[mAnt];
+  const lyTot=rv.reduce((a,d)=>a+(vday(lyDate(d),lj)||0),0), lyN=rv.filter(d=>vday(lyDate(d),lj)!=null).length, vy=temAnt&&lyN&&lyTot?tot/lyTot-1:null;
+  const lyMes=monthDays(mAnt).reduce((a,d)=>a+(vday(d,lj)||0),0);
+  const fy=M.sm.fy, proj = tot + days.filter(d=>vday(d,lj)==null && d>(rv[rv.length-1]||'')).reduce((a,d)=>{ const ly=fy?vday(lyOf(d),lj):null; return a+(ly!=null?ly*fy:(pAvgDow[dowOf(d)]||0)); },0);
+  const cmpAno = VCMP==='ano' && days.some(d=>vday(lyOf(d),lj)!=null);
   const best=rv.reduce((a,d)=>!a||vday(d,lj)>vday(a,lj)?d:a,null);
   $('#kpiVendas').innerHTML =
     kpi('Vendido · '+ljNome, brl0(tot), rv.length?`${monthLabel(month)} · até ${DOW[dowOf(rv[rv.length-1])]} ${dmy(rv[rv.length-1])}`:'nenhum dia importado')+
+    kpi('vs '+MES[+month.slice(5)-1].slice(0,3)+'/'+yAnt, varTxt(vy), vy!=null?`mesmos dias (1 a ${lastN}): ${brl0(lyTot)} · mês inteiro ${brl0(lyMes)}`:`importe as vendas de ${monthLabel(mAnt)} para comparar`, varCls(vy))+
     kpi('vs '+monthLabel(pm).split('/')[0], varTxt(vr), ptot?`mesmos dias (1 a ${lastN}): ${brl0(ptot)}`:'sem vendas do mês anterior', varCls(vr))+
     kpi('Média dia de semana', brl0(aU), paU?`seg a sex · ${monthLabel(pm).slice(0,3)}: ${brl0(paU)} <span class="${varCls(aU/paU-1)}">${varTxt(aU/paU-1)}</span>`:'seg a sex')+
     kpi('Média fim de semana', brl0(aF), paF?`sáb e dom · ${monthLabel(pm).slice(0,3)}: ${brl0(paF)} <span class="${varCls(aF/paF-1)}">${varTxt(aF/paF-1)}</span>`:'sáb e dom')+
-    kpi('Projeção do mês', brl0(proj), pdc.some(x=>x)?`real + média de cada dia da semana de ${monthLabel(pm).split('/')[0]}`:(rv.length===days.length?'mês completo':'sem mês anterior para projetar'));
+    kpi('Projeção do mês', brl0(proj), rv.length===days.length?'mês completo':(fy||pdc.some(x=>x))?`real + ${projTxt()}${lyMes?` · ${yAnt}: ${brl0(lyMes)} <span class="${varCls(proj/lyMes-1)}">${varTxt(proj/lyMes-1)}</span>`:''}`:'sem base para projetar');
   // ---------- leituras automáticas ----------
   const ins=[];
+  if(vy!=null) ins.push(`Contra <b>${monthLabel(mAnt)}</b>: venda <b class="${varCls(vy)}">${varTxt(vy)}</b> nos mesmos ${lastN} dias (${brl0(tot)} × ${brl0(lyTot)}).${fy?` Nas últimas 4 semanas o ritmo está <b class="${varCls(fy-1)}">${varTxt(fy-1)}</b> contra o mesmo período de ${yAnt}.`:''}`);
+  { const ytd=anoAcum(month,lj); if(ytd) ins.push(`<b>Acumulado de ${month.slice(0,4)}</b> (${ytd.rot}): ${brl0(ytd.a)} contra ${brl0(ytd.b)} em ${yAnt} — <b class="${varCls(ytd.a/ytd.b-1)}">${varTxt(ytd.a/ytd.b-1)}</b>.${ytd.melhor?` Melhor mês: <b>${ytd.melhor}</b>; pior: <b>${ytd.pior}</b>.`:''}`); }
   if(vr!=null) ins.push(`<b>${ljNome.charAt(0).toUpperCase()+ljNome.slice(1)}</b>: venda <b class="${varCls(vr)}">${varTxt(vr)}</b> em relação a ${monthLabel(pm).split('/')[0]} nos mesmos ${lastN} dias (${brl0(tot)} × ${brl0(ptot)}).`);
   if(tot) ins.push(`O <b>fim de semana</b> (sáb e dom) responde por <b>${pct(fdsShare)}</b> da venda: média de ${brl0(aF)} por dia, contra ${brl0(aU)} nos dias de semana (${aU?(aF/aU).toLocaleString('pt-BR',{maximumFractionDigits:1})+'×':'—'}).`);
   const dwCur=[0,1,2,3,4,5,6].map(i=>{ const ds=rv.filter(d=>dowOf(d)===i&&vday(d,lj)>0); return ds.length?sumL(ds,lj)/ds.length:null; });
@@ -1235,14 +1347,15 @@ function renderVendas(){
   const lojaCols = lj==='TODAS' ? lojas : [];
   if(VVIEW==='dia'){
     $('#vTitle').innerHTML=`Dia a dia · ${monthLabel(month)} <span class="sub">· ${ljNome}</span>`;
-    $('#vLegend').innerHTML=legendL()+`<span>▬ média do mesmo dia da semana em ${monthLabel(pm).split('/')[0]}</span><span><span class="sw sw-fds"></span>fim de semana</span>`;
-    stackBars($('#vChart'),days.map(d=>d.slice(8)),ser(days.map(d=>[d])),{shade:days.map(isFds),marks:days.map(d=>pAvgDow[dowOf(d)]),
-      tips:days.map(d=>{ const v=vday(d,lj), r=pAvgDow[dowOf(d)]; return `<b>${DOW_L[dowOf(d)]} ${dmy(d)}</b>${feriado(d)?' · '+feriado(d):''}<br>${v==null?'ainda não importado':brl(v)}${lj==='TODAS'&&v!=null?lojas.map(l=>`<br>${l}: ${brl0(vday(d,l)||0)}`).join(''):''}<br>média ${DOW[dowOf(d)].toLowerCase()} ${monthLabel(pm).slice(0,3)}: ${r==null?'—':brl0(r)}${v!=null&&r?` (${varTxt(v/r-1)})`:''}`; })});
-    th=`<tr><th>Dia</th>${lojaCols.map(l=>`<th class="r">${l}</th>`).join('')}<th class="r">Total</th><th class="r">vs média do dia</th><th class="r">Acumulado</th></tr>`;
+    const refD = d => cmpAno ? vday(lyOf(d),lj) : pAvgDow[dowOf(d)], refNome = cmpAno ? `mesmo dia da semana de ${yAnt}` : `média do mesmo dia da semana em ${monthLabel(pm).split('/')[0]}`;
+    $('#vLegend').innerHTML=legendL()+`<span>▬ ${refNome}</span><span><span class="sw sw-fds"></span>fim de semana</span>`;
+    stackBars($('#vChart'),days.map(d=>d.slice(8)),ser(days.map(d=>[d])),{shade:days.map(isFds),marks:days.map(refD),
+      tips:days.map(d=>{ const v=vday(d,lj), r=refD(d); return `<b>${DOW_L[dowOf(d)]} ${dmy(d)}</b>${feriado(d)?' · '+feriado(d):''}<br>${v==null?'ainda não importado':brl(v)}${lj==='TODAS'&&v!=null?lojas.map(l=>`<br>${l}: ${brl0(vday(d,l)||0)}`).join(''):''}<br>${cmpAno?`${DOW[dowOf(d)].toLowerCase()} ${dmy(lyOf(d))}/${yAnt}`:`média ${DOW[dowOf(d)].toLowerCase()} ${monthLabel(pm).slice(0,3)}`}: ${r==null?'—':brl0(r)}${v!=null&&r?` (${varTxt(v/r-1)})`:''}`; })});
+    th=`<tr><th>Dia</th>${lojaCols.map(l=>`<th class="r">${l}</th>`).join('')}<th class="r">Total</th><th class="r">${cmpAno?yAnt+' (mesmo dia da semana)':'média do dia'}</th><th class="r">Var.</th><th class="r">Acumulado</th></tr>`;
     let acc=0;
-    rv.forEach(d=>{ const v=vday(d,lj); acc+=v; const r=pAvgDow[dowOf(d)];
-      tb+=`<tr class="${isFds(d)?'we':''} ${d===today?'today':''}"><td><b>${DOW[dowOf(d)]} ${dmy(d)}</b>${feriado(d)?' <span class="sub">'+esc(feriado(d))+'</span>':''}</td>${lojaCols.map(l=>`<td class="r num">${brl0(vday(d,l)||0)}</td>`).join('')}<td class="r num"><b>${brl0(v)}</b></td><td class="r num ${varCls(r&&v?v/r-1:null)}">${r&&v?varTxt(v/r-1):'—'}</td><td class="r num">${brl0(acc)}</td></tr>`; });
-    tf=`<tr><td>${rv.length} dias</td>${lojaCols.map(l=>`<td class="r num">${brl0(sumL(rv,l))}</td>`).join('')}<td class="r num">${brl0(tot)}</td><td class="r num ${varCls(vr)}">${varTxt(vr)}</td><td></td></tr>`;
+    rv.forEach(d=>{ const v=vday(d,lj); acc+=v; const r=refD(d);
+      tb+=`<tr class="${isFds(d)?'we':''} ${d===today?'today':''}"><td><b>${DOW[dowOf(d)]} ${dmy(d)}</b>${feriado(d)?' <span class="sub">'+esc(feriado(d))+'</span>':''}</td>${lojaCols.map(l=>`<td class="r num">${brl0(vday(d,l)||0)}</td>`).join('')}<td class="r num"><b>${brl0(v)}</b></td><td class="r num sub">${r==null?'—':brl0(r)}</td><td class="r num ${varCls(r&&v?v/r-1:null)}">${r&&v?varTxt(v/r-1):'—'}</td><td class="r num">${brl0(acc)}</td></tr>`; });
+    tf=`<tr><td>${rv.length} dias</td>${lojaCols.map(l=>`<td class="r num">${brl0(sumL(rv,l))}</td>`).join('')}<td class="r num">${brl0(tot)}</td><td class="r num sub">${cmpAno?brl0(rv.reduce((a,d)=>a+(vday(lyOf(d),lj)||0),0)):''}</td><td class="r num ${varCls(cmpAno?(()=>{const b=rv.reduce((a,d)=>a+(vday(lyOf(d),lj)||0),0);return b?tot/b-1:null;})():vr)}">${varTxt(cmpAno?(()=>{const b=rv.reduce((a,d)=>a+(vday(lyOf(d),lj)||0),0);return b?tot/b-1:null;})():vr)}</td><td></td></tr>`;
   } else if(VVIEW==='semana'){
     $('#vTitle').innerHTML=`Semana × fim de semana · ${monthLabel(month)} <span class="sub">· ${ljNome} · semana = seg a sex · fim de semana = sáb e dom</span>`;
     $('#vLegend').innerHTML=`<span><span class="sw sw-sem"></span>Dias de semana (seg–sex)</span><span><span class="sw bg-s1"></span>Fim de semana (sáb–dom)</span>`;
@@ -1254,6 +1367,20 @@ function renderVendas(){
     let pv=null; rows.forEach(r=>{ const full=r.nr===7&&r.n===7, v=pv&&full?r.t/pv-1:null; tb+=`<tr class="${r.nr?'':'proj'}"><td><b>${r.label}</b>${r.nr<r.n?` <span class="sub">${r.nr}/${r.n} dias</span>`:''}</td><td class="r num">${brl0(r.u)}</td><td class="r num">${brl0(r.f)}</td><td class="r num"><b>${brl0(r.t)}</b></td><td class="r num">${r.t?pct(r.f/r.t):'—'}</td><td class="r num ${varCls(v)}">${varTxt(v)}</td></tr>`; pv=full?r.t:null; });
     const su=rows.reduce((a,r)=>a+r.u,0), sf=rows.reduce((a,r)=>a+r.f,0);
     tf=`<tr><td>Mês</td><td class="r num">${brl0(su)}</td><td class="r num">${brl0(sf)}</td><td class="r num">${brl0(su+sf)}</td><td class="r num">${su+sf?pct(sf/(su+sf)):'—'}</td><td></td></tr>`;
+  } else if(VVIEW==='ano'){
+    const Y=+month.slice(0,4), meses=Array.from({length:12},(_,i)=>Y+'-'+pad(i+1)), ant=m=>(Y-1)+m.slice(4);
+    $('#vTitle').innerHTML=`${Y} × ${Y-1} <span class="sub">· ${ljNome} · mês a mês · variação pelas mesmas datas (1 a N) quando o mês de ${Y} ainda não fechou</span>`;
+    $('#vLegend').innerHTML=`<span><span class="sw" style="background:var(--axis)"></span>${Y-1} (mês inteiro)</span><span><span class="sw bg-s1"></span>${Y} (dias importados)</span>`;
+    const rows=meses.map(m=>{ const ds=monthDays(m).filter(d=>vday(d,lj)!=null), a=sumL(ds,lj), bAll=sumL(monthDays(ant(m)),lj), bSame=ds.reduce((x,d)=>x+(vday(lyDate(d),lj)||0),0);
+      return {m,ds,a,bAll,bSame,v:ds.length&&bSame?a/bSame-1:null,full:ds.length===monthDays(m).length}; });
+    groupedBars($('#vChart'),rows.map(r=>MES[+r.m.slice(5)-1].slice(0,3)),rows.map(r=>r.bAll),rows.map(r=>r.a),
+      rows.map(r=>`<b>${monthLabel(r.m).split('/')[0]}</b><br>${Y-1}: ${brl0(r.bAll)}<br>${Y}: ${brl0(r.a)}${r.ds.length&&!r.full?` (${r.ds.length} dias)`:''}${r.v!=null?`<br>Variação ${r.full?'':'nos mesmos dias '}: ${varTxt(r.v)}`:''}`),['var(--axis)','var(--s1)']);
+    th=`<tr><th>Mês</th><th class="r">${Y-1}</th><th class="r">${Y}</th><th class="r">Var. R$</th><th class="r">Var. %</th>${lojaCols.map(l=>`<th class="r">${l} %</th>`).join('')}</tr>`;
+    rows.forEach(r=>{ if(!r.a&&!r.bAll) return; const base=r.full?r.bAll:r.bSame;
+      tb+=`<tr class="${r.m===month?'today':''} ${r.ds.length?'':'proj'}"><td class="lb2"><b>${monthLabel(r.m).split('/')[0]}</b>${r.ds.length&&!r.full?` <span class="sub">${r.ds.length} dias · comparado com os mesmos dias</span>`:''}</td><td class="r num">${r.bAll?brl0(r.bAll):'—'}</td><td class="r num"><b>${r.a?brl0(r.a):'—'}</b></td><td class="r num">${r.ds.length&&base?((r.a-base)>=0?'+':'')+brl0(r.a-base):'—'}</td><td class="r num ${varCls(r.v)}">${varTxt(r.v)}</td>${lojaCols.map(l=>{ const a=sumL(r.ds,l), b=r.ds.reduce((x,d)=>x+(vday(lyDate(d),l)||0),0); return `<td class="r num ${varCls(b?a/b-1:null)}">${b&&a?varTxt(a/b-1):'—'}</td>`; }).join('')}</tr>`; });
+    const ytd=anoAcum(month,lj);
+    tf=ytd?`<tr><td>Acumulado ${ytd.rot}</td><td class="r num">${brl0(ytd.b)}</td><td class="r num">${brl0(ytd.a)}</td><td class="r num">${((ytd.a-ytd.b)>=0?'+':'')+brl0(ytd.a-ytd.b)}</td><td class="r num ${varCls(ytd.a/ytd.b-1)}">${varTxt(ytd.a/ytd.b-1)}</td>${lojaCols.map(l=>{ const y2=anoAcum(month,l); return `<td class="r num ${varCls(y2?y2.a/y2.b-1:null)}">${y2?varTxt(y2.a/y2.b-1):'—'}</td>`; }).join('')}</tr>`:'';
+    if(!rows.some(r=>r.bAll)) tb=`<tr><td colspan="9" class="sub">Ainda não há vendas de ${Y-1}. Importe os relatórios de ${Y-1} (pode arrastar os 12 meses de uma vez) para ver a comparação.</td></tr>`;
   } else {
     $('#vTitle').innerHTML=`Mês a mês <span class="sub">· ${ljNome} · só dias importados</span>`;
     $('#vLegend').innerHTML=legendL();
@@ -1279,6 +1406,7 @@ function renderVendas(){
       return `<tr data-l="${l}"  class="${VLOJA===l?'today':''} clicavel"><td><span class="sw" style="background:${lojaCor(l)}"></span><b>${l}</b><div class="lojabar" style="background:${lojaCor(l)};width:${tAll?a/tAll*100:0}%"></div></td><td class="r num"><b>${brl0(a)}</b></td><td class="r num">${tAll?pct(a/tAll):'—'}</td><td class="r num">${fd.length?brl0(sumL(fd,l)/fd.length):'—'}</td><td class="r num ${varCls(v)}">${varTxt(v)}</td></tr>`; }).join('')+`</tbody>`
     : '<tbody><tr><td class="sub">Os dias importados antes da separação por loja não têm esse detalhe. Importe o relatório de novo para ver por loja.</td></tr></tbody>';
 }
+$('#vCmp').onclick=e=>{ const b=e.target.closest('button[data-c]'); if(b){ VCMP=b.dataset.c; renderVendas(); } };
 $('#vView').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; VVIEW=b.dataset.v; renderVendas(); };
 $('#lojaChips').onclick=e=>{ const b=e.target.closest('button[data-l]'); if(!b) return; VLOJA=b.dataset.l; renderVendas(); };
 $('#vLoja').onclick=e=>{ const r=e.target.closest('tr[data-l]'); if(!r) return; VLOJA=VLOJA===r.dataset.l?'TODAS':r.dataset.l; renderVendas(); };
@@ -1333,7 +1461,7 @@ async function importCP(file){
       out.push([venc,forn,String(r[c.num]??''),Math.round(v*100)/100,String(c.nat>=0?r[c.nat]:'').trim(),String(c.forma>=0?r[c.forma]:'').trim(),String(c.emp>=0?r[c.emp]:'').trim(),c.emis>=0?toISO(r[c.emis]):'',String(c.sit>=0?r[c.sit]:'').trim()]);
     }
     if(!out.length) throw new Error('Nenhum título encontrado no arquivo.');
-    S.data.cp=out; S.data.cpFile=file.name; S.data.cpAt=Date.now();
+    registrarHistorico(out); S.data.cp=out; S.data.cpFile=file.name; S.data.cpAt=Date.now();
     const cnt={}; out.forEach(r=>{ const m=r[0].slice(0,7); cnt[m]=(cnt[m]||0)+1; });
     S.cfg.month=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0][0];
     commit(true);
@@ -1383,6 +1511,15 @@ async function readSalesPDF(file){
   }
   return found;
 }
+let VD_LOTE=false;
+async function importVDLote(files){
+  if(files.length<2) return importVD(files[0]);
+  VD_LOTE=true; const res=[];
+  for(const f of files){ await importVD(f); res.push(($('.impmsg')||{}).textContent||''); }
+  VD_LOTE=false;
+  const ok=res.filter(t=>t.includes('✅')).length;
+  msg(`${ok===files.length?'✅':'⚠️'} ${ok} de ${files.length} arquivos de vendas importados. Meses com vendas: ${Object.keys(S.data.sales).sort().map(m=>MES[+m.slice(5)-1].slice(0,3)+'/'+m.slice(2,4)).join(' · ')}`, ok===files.length?'info':'warn');
+}
 async function importVD(file){
   MSG_SALES=true;
   try{
@@ -1392,8 +1529,9 @@ async function importVD(file){
     const byM={}; S.data.salesLoja=S.data.salesLoja||{};
     keys.forEach(k=>{ (byM[k.slice(0,7)]=byM[k.slice(0,7)]||{})[k]=found[k].total; if(Object.keys(found[k].lojas).length) S.data.salesLoja[k]=found[k].lojas; });
     Object.entries(byM).forEach(([m,o])=>S.data.sales[m]=Object.assign({},S.data.sales[m]||{},o));
+    if(S.data.salesFonte) keys.forEach(k=>delete S.data.salesFonte[k]);
     const ks=keys.sort();
-    S.cfg.month=ks[ks.length-1].slice(0,7);
+    { const mi=[...new Set(ks.map(k=>k.slice(0,7)))]; if(!VD_LOTE && !mi.includes(S.cfg.month) && mi.length===1) S.cfg.month=mi[0]; }
     S.data.salesFile=file.name; S.data.salesAt=Date.now(); S.data.salesLast={file:file.name,at:Date.now(),from:ks[0],to:ks[ks.length-1],n:ks.length,total:ks.reduce((a,k)=>a+found[k].total,0)};
     commit(true);
     msg(`✅ Vendas: ${Object.entries(byM).map(([m,o])=>{ const ks=Object.keys(o).sort(); return `<b>${monthLabel(m)}</b> ${dmy(ks[0])} a ${dmy(ks[ks.length-1])} (${ks.length} dias) · ${brl(Object.values(o).reduce((a,b)=>a+b,0))}`; }).join(' · ')}`);
@@ -1401,11 +1539,11 @@ async function importVD(file){
 }
 function wireDrop(dropId,inputId,fn){
   const d=$(dropId), i=$(inputId);
-  d.onclick=()=>i.click(); i.onchange=()=>{ if(i.files[0]) fn(i.files[0]); i.value=''; };
+  d.onclick=()=>i.click(); i.onchange=()=>{ const fs=[...i.files]; if(fs.length) fn(i.multiple?fs:fs[0]); i.value=''; };
   d.ondragover=e=>{ e.preventDefault(); d.classList.add('over'); }; d.ondragleave=()=>d.classList.remove('over');
-  d.ondrop=e=>{ e.preventDefault(); d.classList.remove('over'); if(e.dataTransfer.files[0]) fn(e.dataTransfer.files[0]); };
+  d.ondrop=e=>{ e.preventDefault(); d.classList.remove('over'); const fs=[...e.dataTransfer.files]; if(fs.length) fn(i.multiple?fs:fs[0]); };
 }
-wireDrop('#dropCP','#fileCP',importCP); wireDrop('#dropVD','#fileVD',importVD); wireDrop('#dropVD2','#fileVD2',importVD);
+wireDrop('#dropCP','#fileCP',importCP); wireDrop('#dropVD','#fileVD',importVDLote); wireDrop('#dropVD2','#fileVD2',importVDLote);
 
 /* ================= FIREBASE: Auth REST + Realtime Database REST (sem SDK) ================= */
 const FB = {apiKey:'AIzaSyDoYFoKnVjtcib0V4yN1Qzvk2B7QrNgiuM', doc:'https://firestore.googleapis.com/v1/projects/motoboy-ddefa/databases/(default)/documents/rh_config/contas_pagar_rei', path:'rh_config/contas_pagar_rei'};
@@ -1464,7 +1602,7 @@ async function cloudLoad(){ if(DEMO) return;
     if(j && j.data){
       S={data:JSON.parse(j.data),cfg:Object.assign({},DEF_CFG,j.cfg?JSON.parse(j.cfg):{}),savedAt:j.savedAt||0};
       ['sales'].forEach(k=>S.data[k]=S.data[k]||{}); ['grupos','estim','metas'].forEach(k=>S.cfg[k]=S.cfg[k]||{});
-      saveLocal(); refresh(); chip('☁️ sincronizado','ok');
+      saveLocal(); refresh(); chip('☁️ sincronizado','ok'); historicoAutomatico();
     } else { if(S.data.cp.length){ S.savedAt=Date.now(); saveLocal(); cloudQueue('data'); } chip('☁️ conectado','ok'); }  // primeira vez: sobe os dados atuais, se houver
   }catch(e){ chip('offline','err'); $('#fbMsg').textContent='❌ '+e.message+' — usando a cópia salva neste computador.'; }
 }
