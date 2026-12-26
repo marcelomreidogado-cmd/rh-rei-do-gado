@@ -149,7 +149,7 @@ const inicio5x2 = () => (modo === 'rei' ? st.cfg?.inicio5x2 || '' : '');
 const semanas = () => { const i = inicio5x2(); const w = C.semanasDoMes(mk); return i ? w.filter((x) => x[x.length - 1] >= i) : w; };
 /** Aberturas extras do mes (dia em que a loja normalmente fecha): [{id, date, lojas, ini, fim, obs}] */
 /** v1.44 (16/12): ciclo do domingo do Rei do Gado — 4 = trabalha 3 e folga 1 (escolha do Marcelo, padrao); 3 = trabalha 2 e folga 1. */
-const cicloDom = (cfg) => (Number(cfg?.cicloDom) === 4 ? 4 : 3); // v1.45.2: padrao 2+1 (Marcelo 23/12/2026; convencao do comercio de Petropolis)
+const cicloDom = (cfg) => (Number(cfg?.cicloDom) === 3 ? 3 : 4);
 const extrasMes = () => (modo === 'rei' ? (st.mes?.extras || st.extrasSalvos) : st.outro.meses?.[mk]?.extras) || [];
 /** Mes vizinho dono da semana do dia d (a semana pertence ao mes em que comeca), quando ele ja tem escala. */
 const semanaDoVizinho = (d) => { const w = semanas().find((x) => x.includes(d)); const x = w && vizinhosOk().find((v) => w[0].slice(0, 7) === v.mk && (st.mes?.equipe || []).length); return x ? x.mk : null; };
@@ -1251,7 +1251,7 @@ function abrirAjustes() {
     body: `${C.STORES.map((s) => `<div class="x5-aj"><h3>${esc(s.nome)}</h3><p class="muted small">Dias que abre</p>${chipsDias('abre-' + s.id, c.lojas[s.id].abre)}<p class="muted small">Mínimo de pessoas por dia</p>${tabelaMin(s.id, FUN_REI, c.lojas[s.id].minimos, c.lojas[s.id].abre)}</div>`).join('')}
       <div class="x5-aj"><h3>Folgas</h3><p class="muted small">Dias em que ninguém folga</p>${chipsDias('semfolga', c.semFolga || [6])}
       <label class="inline"><input type="checkbox" id="dom3" ${c.domingo3 !== false ? 'checked' : ''}> Rodízio de folga no domingo</label>
-      <label class="inline">Regra do domingo <select class="in" id="ciclodom"><option value="3" ${cicloDom(c) === 3 ? 'selected' : ''}>Trabalha 2 domingos e folga 1 (a cada 3 semanas — mínimo da Lei 10.101/2000)</option><option value="4" ${cicloDom(c) === 4 ? 'selected' : ''}>Trabalha 3 domingos e folga 1 (a cada 4 semanas)</option></select></label>
+      <label class="inline">Regra do domingo <select class="in" id="ciclodom"><option value="4" ${cicloDom(c) === 4 ? 'selected' : ''}>Trabalha 3 domingos e folga 1 (a cada 4 semanas)</option><option value="3" ${cicloDom(c) === 3 ? 'selected' : ''}>Trabalha 2 domingos e folga 1 (a cada 3 semanas — mínimo da Lei 10.101/2000)</option></select></label>
       <p class="muted small">A Lei 10.101/2000 (art. 6º) pede que a folga caia no domingo pelo menos 1 vez a cada 3 semanas no comércio — confirme com a contabilidade/convenção antes de usar 3 + 1.</p></div>
       <div class="x5-aj"><h3>Horário de funcionamento (todas as lojas)</h3>${tabelaHorario('todas', horarioRei(c, mk), ORDEM_DIAS)}<label class="inline">Vale a partir de <input class="in" type="month" id="hor_desde" value="${esc(mk)}"></label><p class="muted small">Os meses antes continuam com o horário que já tinham. Um dia com outro horário (ou abrir numa segunda): "Dias com horário diferente", logo abaixo. Feriado com a loja fechada: botão “Feriado / dia especial” na escala do mês.</p></div>
       <div class="x5-aj"><h3>Dias com horário diferente</h3><p class="muted small">Um dia certo em que a loja abre e fecha em outro horário (ex.: 24/12 das 9h às 16h) ou abre num dia que normalmente fecha. Vale para a escala, a folha da equipe e as horas.</p><div id="diashor"></div><button type="button" class="btn sm" data-dh-add>＋ dia</button></div>
@@ -1264,7 +1264,7 @@ function abrirAjustes() {
       // v1.38.1: em 14/12 o horario de janeiro foi salvo com "a partir de" dezembro (mes aberto) e mudou dezembro sem querer — confirma
       if (mudouH && desde <= new Date().toISOString().slice(0, 7) && !(await confirmBox(`O horário novo vai valer a partir de ${C.monthLabel(desde)}, que já está em andamento (muda a escala desse mês). Para valer só depois, troque o "Vale a partir de". Salvar assim mesmo?`, { okLabel: 'Salvar assim mesmo' }))) return false;
       const diasHorario = lerDiasHor(m); if (diasHorario === null) return false;
-      st.cfg = { ...c, lojas, horarios, diasHorario, semFolga: lerDias(m, 'semfolga'), domingo3: m.$('#dom3').checked, cicloDom: Number(m.$('#ciclodom').value) === 4 ? 4 : 3, ...lerCarga(m) }; // v1.42: o inicio da 5x2 saiu dos Ajustes (fica como esta)
+      st.cfg = { ...c, lojas, horarios, diasHorario, semFolga: lerDias(m, 'semfolga'), domingo3: m.$('#dom3').checked, cicloDom: Number(m.$('#ciclodom').value) === 3 ? 3 : 4, ...lerCarga(m) }; // v1.42: o inicio da 5x2 saiu dos Ajustes (fica como esta)
       await D.save5x2Cfg(st.cfg);
       draw(); // v1.35: salvar os Ajustes nao refaz mais a escala (apagava os ajustes a mao) — use "gerar de novo" se quiser
       toast(st.mes ? 'Ajustes salvos. A escala não foi refeita — use "gerar de novo" se quiser refazer.' : 'Ajustes salvos.');
