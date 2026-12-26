@@ -1,6 +1,6 @@
 ---
 name: regras-rei-do-gado
-description: Regras de negócio aprovadas pelo Marcelo para o RH Rei do Gado — escala 5x2 (folgas, domingo pela regra dos Ajustes — trabalha 2 e folga 1, a cada 3 semanas, cobertura entre lojas, horário único com entrada fixa no mês e 42h na média, azul = abaixo do mínimo), folha e padrão de tela. Use antes de mexer em escala5x2.js, escalaRei.js, calc.js, folha.js ou em qualquer tela.
+description: Regras de negócio aprovadas pelo Marcelo para o RH Rei do Gado — escala 5x2 (folgas, domingo pela regra dos Ajustes — trabalha 3 e folga 1, a cada 4 semanas, cobertura entre lojas, horário único com entrada fixa no mês e 42h na média, azul = abaixo do mínimo), folha e padrão de tela. Use antes de mexer em escala5x2.js, escalaRei.js, calc.js, folha.js ou em qualquer tela.
 user-invocable: false
 ---
 
@@ -12,7 +12,7 @@ Fonte completa: documento do Projeto "Folha Rei Do Gado" `claude/ESCALA-5x2-REGR
 ## Escala 5x2 — Rei do Gado (motor em `public/js/escalaRei.js`)
 
 ### Horas — HORÁRIO ÚNICO (10/12/2026; únicas regras de horas que valem — os modos antigos "Até 42h por semana" e "Compensatória no mês" não são usados)
-- Todos trabalham 5 dias e folgam 2 por semana (segunda fechada + 1; domingo: trabalha 2 e folga 1, a cada 3 semanas — decidido pelo Marcelo em 23/12/2026, no lugar do "trabalha 3 e folga 1" de 16/12. Atenção: em 23/12 o sistema ainda abre com 4 semanas como padrão; a "Regra do domingo" dos Ajustes precisa estar em "Trabalha 2 e folga 1"; sábado ninguém folga).
+- Todos trabalham 5 dias e folgam 2 por semana (segunda fechada + 1; domingo: **trabalha 3 e folga 1, a cada 4 semanas** — confirmado pelo Marcelo em 25/12/2026 ("TRABALHA 3 E FOLGA 1"), valendo sobre o "2 e 1" anotado em 23/12. Ele foi avisado de que a convenção do comércio de Petrópolis 2025/26 fala em 2 domingos trabalhados e 1 de folga. É o padrão do sistema; a opção "trabalha 2 e folga 1" continua nos Ajustes; sábado ninguém folga).
 - Dia normal = **8h24 de trabalho + 1h de almoço** (almoço FORA das 8h24). Domingo 9:00–14:00 = **4h45** (lanche de 15 min) → cada domingo trabalhado deixa **3h39** a pagar.
 - Horário **fixo e igual para todos**, sem minuto quebrado por pessoa. Saída sempre no fechamento. Sábado 9:00–19:30 e domingo 9:00–14:00 para todos. **NUNCA 2 turnos no sábado.** Nunca sugerir fechar/sair antes.
 - O que falta é pago **entrando mais cedo de terça a sexta**, mesmo antes da loja abrir (9:30): a equipe faz outras tarefas; a loja só abre com atendimento + manipulação juntos.
@@ -27,7 +27,7 @@ Fonte completa: documento do Projeto "Folha Rei Do Gado" `claude/ESCALA-5x2-REGR
 - Só pessoas que fazem as duas funções (atender e manipular): Jeferson (Coronel) e Vanderlei (Correas). Mudanças da 5x2 são para o Rei do Gado; não mexer na FINI ("Outro negócio") sem pedido.
 - Abaixo do mínimo = **AZUL** ("avaliar extra"), nunca vermelho de "falta de pessoal" (só no modo Rei do Gado). Cada dia azul traz sugestão com Aplicar.
 - **Sempre 5 dias + 2 folgas por semana**, e isso tem que aparecer em todo lugar (segunda fechada = "F"). Ele reclamou quando pareceu 6x1.
-- A segunda folga cai de terça a sexta, **nunca no sábado**. **Domingo de folga a cada 3 semanas**, contínuo entre meses; a sugestão nunca troca a folga de domingo.
+- A segunda folga cai de terça a sexta, **nunca no sábado**. **Domingo de folga a cada 4 semanas (trabalha 3, folga 1)**, contínuo entre meses; a sugestão nunca troca a folga de domingo.
 - FOLGA FIXA SÓ QUANDO O MARCELO ESCOLHE o dia na Equipe (qualquer pessoa, cobrindo outras lojas ou não). Sem dia escolhido = folga que GIRA. O sistema NÃO sugere dia fixo (29/11: "folga fixa — quem escolhe sou eu").
 - Quem faz as duas funções (híbrido) cobre a manipulação OU o atendimento, o que faltar; aí alguém de outra loja cobre a outra função.
 - Loja de cada pessoa na escala: o Marcelo define à mão (Equipe).
