@@ -72,7 +72,10 @@ export async function render(el, month) {
   pararAoVivo?.(); pararAoVivo = null; clearTimeout(aoVivo.t); aoVivo.t = null; aoVivo.pend = '';
   try { modo = sessionStorage.getItem('5x2modo') || modo; } catch (e) { /* sem storage */ }
   if (modo === 'outro') st = { outro: await D.load5x2Outro() };
-  else { st = await D.load5x2(mk); versao = 'A'; st.mesA = st.mes; pararAoVivo = D.watch5x2(mk, (doc) => recarregarAoVivo(doc), st.aoVivoEm); }
+  else { st = await D.load5x2(mk); versao = 'A'; st.mesA = st.mes; const pa = D.watch5x2(mk, (doc) => recarregarAoVivo(doc), st.aoVivoEm);
+    // v1.46 (testador 29/12): a semana que vira o mes e gravada no mes vizinho — ouvir a oficial dele tambem
+    const pv = [st.vizinhos?.ant, st.vizinhos?.prox].filter(Boolean).map((x) => D.watch5x2(x.mk, (doc) => recarregarAoVivo(doc), { A: x.updatedAt }, ['A']));
+    pararAoVivo = () => { pa(); pv.forEach((f) => f()); }; }
   draw();
 }
 

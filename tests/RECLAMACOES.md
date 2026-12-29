@@ -25,6 +25,9 @@ Formato: data · onde · o que não pode voltar a acontecer.
   folga da semana continua contada (nenhum aviso de folga a mais/menos), a loja conta a pessoa, aparece igual nos dois
   meses da semana da virada e na folha da equipe; "Desfazer" volta para F.
 
+- 29/12 · outros logins na virada · quem está com janeiro aberto vê na hora a mudança da semana 28/12–03/01 feita
+  em dezembro por outro login.
+
 ## Folha
 - 06/10 · fechar mês · dá para reabrir, corrigir e fechar de novo.
 - 30/10 · e-mail da contabilidade · sem Salário, Líquido e Nota Fácil.
