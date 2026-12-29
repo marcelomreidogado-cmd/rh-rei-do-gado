@@ -19,7 +19,7 @@ export function montarFolha({ m, dias, carga, sigla, mk, loja = '', nomeCurto = 
     if (aus && !String(aus).startsWith('feriado')) return { t: /f[eé]rias/i.test(aus) ? 'Fé' : 'Af', k: 'af' };
     if (C.fechadoEm(un, d)) return { t: 'Fe', k: 'fe' };
     if (!C.abreEm(un, d)) return { t: '', k: 'fc' }; void w; // abertura extra conta como aberta
-    if ((m.folgas[p.id] || []).includes(d)) return m.compradas?.has?.(`${p.id}|${d}`) ? { t: 'FC', k: 'comp' } : { t: 'F', k: 'f' }; // v1.46: folga comprada (trabalha)
+    if ((m.folgas[p.id] || []).includes(d)) { const vc = (m.cobre[p.id] || {})[d]; if (m.compradas?.has?.(`${p.id}|${d}`)) return vc && vc !== p.unidade && m.unidades[vc] ? { t: sigla(m.unidades[vc].nome), k: 'cob' } : { t: 'FC', k: 'comp' }; return { t: 'F', k: 'f' }; } // v1.46: folga comprada (trabalha)
     const vai = (m.cobre[p.id] || {})[d];
     if (vai && vai !== p.unidade && m.unidades[vai]) return { t: sigla(m.unidades[vai].nome), k: 'cob' };
     return { t: '', k: 't' };

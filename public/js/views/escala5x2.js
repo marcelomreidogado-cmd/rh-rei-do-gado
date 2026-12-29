@@ -390,7 +390,7 @@ function telaEscala() {
         const f = (m.folgas[p.id] || []).includes(d);
         const vai = (m.cobre[p.id] || {})[d];
         const tn = cg?.dias[d];
-        if (f && m.compradas?.has(`${p.id}|${d}`)) return `<td class="c fcomp ${sem} ${dom}" data-p="${esc(p.id)}" data-d="${d}" title="Folga comprada — trabalha neste dia e recebe; já conta como folga da semana. Clique para mudar">FC</td>`; // v1.46
+        if (f && m.compradas?.has(`${p.id}|${d}`) && !(vai && m.unidades[vai])) return `<td class="c fcomp ${sem} ${dom}" data-p="${esc(p.id)}" data-d="${d}" title="Folga comprada — trabalha neste dia e recebe; já conta como folga da semana. Clique para mudar">FC</td>`; // v1.46
         if (vai && m.unidades[vai]) return `<td class="c cob ${sem} ${dom}" data-p="${esc(p.id)}" data-d="${d}" title="Cobrindo ${esc(m.unidades[vai].nome)}${tn ? ` · ${tn.ini}–${tn.fim} (${C.fmtH(tn.horas)})` : ''} — clique para mudar">${esc(sigla(m.unidades[vai].nome))}</td>`;
         // hibrido trabalhando: mostra se no dia faz atendimento (a) ou manipulacao (m)
         const papel = !f && ehHib(p) ? C.contagem5x2({ pessoas: m.pessoas, unidade: u, unidades: m.unidades, d, folgas: (m.folgasLivres || m.folgas), cobre: m.cobre, unavailable: m.unavailable }).papel[p.id] : '';
