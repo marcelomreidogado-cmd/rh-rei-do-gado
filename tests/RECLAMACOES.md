@@ -21,6 +21,10 @@ Formato: data · onde · o que não pode voltar a acontecer.
 - 24/12 · "Usar a B como oficial" · logo depois de trocar, nunca aparece "A versão B foi alterada depois da oficial",
   mesmo que a A tenha sido mexida por outro login antes. B recém-gerada, sem ninguém mexer, também não avisa.
 
+- 29/12 · folga comprada · marcar a semana (ex.: 28/12 a 03/01, todo mundo) põe FC nas folgas dos dias abertos; a
+  folga da semana continua contada (nenhum aviso de folga a mais/menos), a loja conta a pessoa, aparece igual nos dois
+  meses da semana da virada e na folha da equipe; "Desfazer" volta para F.
+
 ## Folha
 - 06/10 · fechar mês · dá para reabrir, corrigir e fechar de novo.
 - 30/10 · e-mail da contabilidade · sem Salário, Líquido e Nota Fácil.

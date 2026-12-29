@@ -19,7 +19,7 @@ export function montarFolha({ m, dias, carga, sigla, mk, loja = '', nomeCurto = 
     if (aus && !String(aus).startsWith('feriado')) return { t: /f[eé]rias/i.test(aus) ? 'Fé' : 'Af', k: 'af' };
     if (C.fechadoEm(un, d)) return { t: 'Fe', k: 'fe' };
     if (!C.abreEm(un, d)) return { t: '', k: 'fc' }; void w; // abertura extra conta como aberta
-    if ((m.folgas[p.id] || []).includes(d)) return { t: 'F', k: 'f' };
+    if ((m.folgas[p.id] || []).includes(d)) return m.compradas?.has?.(`${p.id}|${d}`) ? { t: 'FC', k: 'comp' } : { t: 'F', k: 'f' }; // v1.46: folga comprada (trabalha)
     const vai = (m.cobre[p.id] || {})[d];
     if (vai && vai !== p.unidade && m.unidades[vai]) return { t: sigla(m.unidades[vai].nome), k: 'cob' };
     return { t: '', k: 't' };
@@ -37,7 +37,7 @@ export function montarFolha({ m, dias, carga, sigla, mk, loja = '', nomeCurto = 
     const vem = loja ? m.pessoas.filter((p) => p.unidade !== u && dias.some((d) => (m.cobre[p.id] || {})[d] === u)) : [];
     return {
       loja: m.unidades[u].nome,
-      pessoas: da.map((p) => ({ nome: nomeCurto(p.nome), funcao: rotulo(p, m), horario: horario(p), cel: dias.map((d) => cel(p, d)) })),
+      pessoas: da.map((p) => ({ nome: nomeCurto(p.nome), funcao: p.extra ? `${rotulo(p, m)} · extra`.replace(/^ · /, '') : rotulo(p, m), horario: horario(p), cel: dias.map((d) => cel(p, d)) })),
       vem: vem.map((p) => ({ nome: nomeCurto(p.nome), de: m.unidades[p.unidade].nome, cel: dias.map((d) => ((m.cobre[p.id] || {})[d] === u ? { t: 'vem', k: 'cob' } : { t: '', k: 't' })) })),
     };
   });
@@ -58,7 +58,7 @@ export function montarFolha({ m, dias, carga, sigla, mk, loja = '', nomeCurto = 
     especiais: esp.length ? `Dias especiais: ${esp.map((x) => x.txt).join(' · ')}` : '',
     dias: dias.map((d) => ({ d, dia: d.slice(8), sem: DS[C.weekday(d)], om: d.slice(0, 7) !== mk, dom: C.weekday(d) === 0, seg: C.weekday(d) === 1, esp: espSet.has(d) })),
     grupos,
-    legenda: 'F folga · sigla = vai cobrir essa loja · Fe feriado (loja fechada) · Fé férias · Af atestado/afastado · * dia especial · em branco = trabalha na loja dele',
+    legenda: 'F folga · FC folga comprada (trabalha) · sigla = vai cobrir essa loja · Fe feriado (loja fechada) · Fé férias · Af atestado/afastado · * dia especial · em branco = trabalha na loja dele',
     siglas: Object.values(m.unidades).map((x) => `${sigla(x.nome)} = ${x.nome}`).join(' · '),
   };
 }
@@ -96,7 +96,7 @@ export function desenharFolha(f, { escala = 2 } = {}) {
   const css = getComputedStyle(document.documentElement);
   const cor = (v, d) => (css.getPropertyValue(v) || '').trim() || d;
   const ink = cor('--ink', 'black'), muted = cor('--muted', 'gray'), linhaC = cor('--line', 'lightgray');
-  const verm = cor('--red', 'firebrick'), vermBg = cor('--erro-bg', 'mistyrose'), azul = cor('--blue', 'royalblue'), azulBg = cor('--info-bg', 'aliceblue');
+  const verm = cor('--red', 'firebrick'), vermBg = cor('--erro-bg', 'mistyrose'), azul = cor('--blue', 'royalblue'), azulBg = cor('--info-bg', 'aliceblue'), teal = cor('--teal', 'teal'), tealBg = cor('--teal-bg', 'honeydew');
   const amarBg = cor('--aviso-claro', 'lemonchiffon'), cinza = cor('--soft2', 'whitesmoke');
   g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
   g.fillStyle = ink; g.font = 'bold 22px system-ui, -apple-system, Segoe UI, sans-serif'; g.textBaseline = 'middle';
@@ -125,10 +125,10 @@ export function desenharFolha(f, { escala = 2 } = {}) {
     if (l.p.horario) { g.fillStyle = muted; g.font = '11px system-ui, sans-serif'; let t = l.p.horario; while (t.length > 4 && g.measureText(t).width > nomeW - 6) t = t.slice(0, -2); g.fillText(t === l.p.horario ? t : t.trimEnd() + '…', pad, y + 33); }
     l.p.cel.forEach((c, i) => {
       const cx = pad + nomeW + i * celW;
-      const bg = c.k === 'f' ? vermBg : c.k === 'cob' ? azulBg : c.k === 'af' || c.k === 'fe' ? cinza : c.k === 'fc' || c.k === 'pre' ? cinza : f.dias[i].dom ? amarBg : null;
+      const bg = c.k === 'f' ? vermBg : c.k === 'comp' ? tealBg : c.k === 'cob' ? azulBg : c.k === 'af' || c.k === 'fe' ? cinza : c.k === 'fc' || c.k === 'pre' ? cinza : f.dias[i].dom ? amarBg : null;
       if (bg) { g.fillStyle = bg; g.fillRect(cx + 1, y + 1, celW - 2, h - 2); }
       if (c.t) {
-        g.fillStyle = c.k === 'f' ? verm : c.k === 'cob' ? azul : muted; g.textAlign = 'center';
+        g.fillStyle = c.k === 'f' ? verm : c.k === 'comp' ? teal : c.k === 'cob' ? azul : muted; g.textAlign = 'center';
         g.font = `bold ${c.t.length > 2 ? 10 : 13}px system-ui, sans-serif`; g.fillText(c.t, cx + celW / 2, y + h / 2); g.textAlign = 'left';
       }
     });
