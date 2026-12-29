@@ -96,7 +96,7 @@ export function desenharFolha(f, { escala = 2 } = {}) {
   const css = getComputedStyle(document.documentElement);
   const cor = (v, d) => (css.getPropertyValue(v) || '').trim() || d;
   const ink = cor('--ink', 'black'), muted = cor('--muted', 'gray'), linhaC = cor('--line', 'lightgray');
-  const verm = cor('--red', 'firebrick'), vermBg = cor('--erro-bg', 'mistyrose'), azul = cor('--blue', 'royalblue'), azulBg = cor('--info-bg', 'aliceblue'), teal = cor('--teal', 'teal'), tealBg = cor('--teal-bg', 'honeydew');
+  const verm = cor('--red', 'firebrick'), vermBg = cor('--erro-bg', 'mistyrose'), azul = cor('--blue', 'royalblue'), azulBg = cor('--info-bg', 'aliceblue'), teal = cor('--indigo', 'indigo'), tealBg = cor('--indigo-bg', 'lavender');
   const amarBg = cor('--aviso-claro', 'lemonchiffon'), cinza = cor('--soft2', 'whitesmoke');
   g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
   g.fillStyle = ink; g.font = 'bold 22px system-ui, -apple-system, Segoe UI, sans-serif'; g.textBaseline = 'middle';

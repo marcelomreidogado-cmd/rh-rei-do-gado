@@ -108,17 +108,17 @@ function modelo() {
     compradas = Object.fromEntries([...new Set([...Object.keys(compradas), ...Object.keys(dv.compradas)])].map((id) => [id, [...(compradas[id] || []).filter((d) => !dset.has(d)), ...(dv.compradas[id] || [])].sort()]));
     for (const d of dset) { const x = donoDe(d); for (const [id, mm] of Object.entries(x?.cobre || {})) if (mm && mm[d]) (cobre[id] = cobre[id] || {})[d] = mm[d]; }
   }
+  // v1.46 (Marcelo 29/12): folga comprada — conta como folga da semana (regras), mas a pessoa trabalha (cobertura da loja)
+  const cpSet = new Set(Object.entries(compradas).flatMap(([id, l]) => (l || []).filter((d) => (folgas?.[id] || []).includes(d)).map((d) => `${id}|${d}`)));
+  const folgasLivres = folgas && cpSet.size ? Object.fromEntries(Object.entries(folgas).map(([id, l]) => [id, (l || []).filter((d) => !cpSet.has(`${id}|${d}`))])) : folgas;
   // v1.38 (Marcelo 14/12): ferias/afastamento ja entram com quem cobre (Equipe -> "Nas ferias, quem cobre", ou a regra da folga),
   // sem precisar gerar de novo. So completa: nunca tira nem troca cobertura que ja esta na escala.
   const ausente = (id, d) => (ini && d < ini) ? '' : motivoAus(porId[id], d);
   autoFerias = new Map();
   if (folgas) {
-    const antes = cobre; cobre = E.coberturaFixa({ weeks: semanas(), pessoas, unidades, folgas, cobre, unavailable, ausente, soAusentes: true, bloqueado: new Set(st.mes?.semAuto || []) }).cobre;
+    const antes = cobre; cobre = E.coberturaFixa({ weeks: semanas(), pessoas, unidades, folgas: folgasLivres, cobre, unavailable, ausente, soAusentes: true, bloqueado: new Set(st.mes?.semAuto || []) }).cobre;
     for (const [id, mm] of Object.entries(cobre)) for (const [d, u] of Object.entries(mm || {})) if ((antes[id] || {})[d] !== u) autoFerias.set(`${id}|${d}`, u);
   }
-  // v1.46 (Marcelo 29/12): folga comprada — conta como folga da semana (regras), mas a pessoa trabalha (cobertura da loja)
-  const cpSet = new Set(Object.entries(compradas).flatMap(([id, l]) => (l || []).filter((d) => (folgas?.[id] || []).includes(d)).map((d) => `${id}|${d}`)));
-  const folgasLivres = folgas && cpSet.size ? Object.fromEntries(Object.entries(folgas).map(([id, l]) => [id, (l || []).filter((d) => !cpSet.has(`${id}|${d}`))])) : folgas;
   return { compradas: cpSet, folgasLivres, unidades, funcoes: FUN_REI, pessoas, semFolga: cfg.semFolga || [6], domingo3: cfg.domingo3 !== false, ciclo: cicloDom(cfg), folgas, cobre, turnoMan: st.mes?.turnos || {}, plano: st.mes?.plano || {}, unavailable, inicio: ini, ...cargaCfg(cfg), horasModo: 'unico' };
 }
 /** Almoco e jornada semanal (vazio = 42h na transicao, 40h a partir de 16/12/2027). */
@@ -313,7 +313,7 @@ function telaEscala() {
   const weeks = semanas();
   if (!weeks.length) return `<div class="empty"><p>A escala 5x2 começa em ${esc(C.fmtDMY(inicio5x2()))}.</p></div>`;
   if (!m.folgas) return `<div class="empty"><button class="btn primary" data-act="gerar">Gerar escala de ${esc(C.monthLabel(mk))}</button></div>`;
-  const sozinho = modo === 'rei' ? E.coberturaFixa({ weeks, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable }).sozinho : new Set(); // v1.36
+  const sozinho = modo === 'rei' ? E.coberturaFixa({ weeks, pessoas: m.pessoas, unidades: m.unidades, folgas: (m.folgasLivres || m.folgas), cobre: m.cobre, unavailable: m.unavailable }).sozinho : new Set(); // v1.36
   const perdoa = new Set(sozinho);
   const perdoaGrade = new Set(sozinho); // v1.36.2: a grade perdoa so a primeira funcao com falta na loja/dia (igual ao resumo)
   const faltas = C.faltas5x2({ weeks, pessoas: m.pessoas, unidades: m.unidades, folgas: m.folgasLivres || m.folgas, cobre: m.cobre, unavailable: m.unavailable, inicio: m.inicio }).filter((x) => x.date.slice(0, 7) === mk).map((x) => { const k = `${x.unidade}|${x.date}`; if (x.falta !== 1 || !perdoa.has(k)) return x; perdoa.delete(k); return { ...x, falta: 0 }; }).filter((x) => x.falta > 0); // quem fica faz as duas: perdoa 1 pessoa por loja/dia, so onde falta exatamente 1 (igual a grade)
@@ -393,7 +393,7 @@ function telaEscala() {
         if (f && m.compradas?.has(`${p.id}|${d}`)) return `<td class="c fcomp ${sem} ${dom}" data-p="${esc(p.id)}" data-d="${d}" title="Folga comprada — trabalha neste dia e recebe; já conta como folga da semana. Clique para mudar">FC</td>`; // v1.46
         if (vai && m.unidades[vai]) return `<td class="c cob ${sem} ${dom}" data-p="${esc(p.id)}" data-d="${d}" title="Cobrindo ${esc(m.unidades[vai].nome)}${tn ? ` · ${tn.ini}–${tn.fim} (${C.fmtH(tn.horas)})` : ''} — clique para mudar">${esc(sigla(m.unidades[vai].nome))}</td>`;
         // hibrido trabalhando: mostra se no dia faz atendimento (a) ou manipulacao (m)
-        const papel = !f && ehHib(p) ? C.contagem5x2({ pessoas: m.pessoas, unidade: u, unidades: m.unidades, d, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable }).papel[p.id] : '';
+        const papel = !f && ehHib(p) ? C.contagem5x2({ pessoas: m.pessoas, unidade: u, unidades: m.unidades, d, folgas: (m.folgasLivres || m.folgas), cobre: m.cobre, unavailable: m.unavailable }).papel[p.id] : '';
         const pTxt = papel ? (m.funcoes[papel] || papel) : '';
         const hd = tn?.horas || 0; const hx = hd > C.MAX_DIARIO;
         const kT = !f ? tz.k(u, d) : 0; const iT = kT > 1 ? (tz.atrib[p.id] || {})[d] ?? 0 : -1;
@@ -413,7 +413,7 @@ function telaEscala() {
           if (!aD(d)) return `<td class="fech ${sem}"></td>`;
           if ((m.cobre[p.id] || {})[d] !== u) return `<td class="${sem} ${dom}"></td>`;
           const tn = carga?.[p.id]?.dias[d];
-          const pv = C.contagem5x2({ pessoas: m.pessoas, unidade: u, unidades: m.unidades, d, folgas: m.folgas, cobre: m.cobre, unavailable: m.unavailable }).papel[p.id];
+          const pv = C.contagem5x2({ pessoas: m.pessoas, unidade: u, unidades: m.unidades, d, folgas: (m.folgasLivres || m.folgas), cobre: m.cobre, unavailable: m.unavailable }).papel[p.id];
           return `<td class="vem-c ${sem} ${dom}" title="${esc(p.nome)} vem de ${esc(m.unidades[p.unidade].nome)}${pv ? ` · faz ${pv === 'manipulacao' ? 'manipulação' : 'atendimento'}` : ''}${tn ? ` · ${tn.ini}–${tn.fim}` : ''}">${pv === 'manipulacao' ? 'M' : pv ? 'A' : '✓'}</td>`; }).join('')}<td></td><td></td>${comp ? '<td></td>' : ''}</tr>`).join(''); })()}
       </tbody></table></div></section>`; }).join('')}
     <p class="x5-leg">Clique no dia da pessoa para escolher <b>trabalha, folga ou cobrir outra loja</b> · clique no número da loja para escolher <b>quem vem cobrir</b>. <span class="lg fcomp">FC</span> folga comprada · <span class="lg f">F</span> folga <span class="lg ff">F</span> folga (loja fechada)${Object.values(m.unidades).some((un) => Object.values(un.extras || {}).some((x) => x.tipo === 'fechado')) ? ' <span class="lg fe">Fe</span> feriado (loja fechada, não conta como folga)' : ''}${tz.temMulti ? ' <span class="lg tna">Abre</span> abertura <span class="lg tnm">Meio</span> intermediário <span class="lg tnf">Fecha</span> fechamento (horários no quadro acima)' : ''} <span class="lg cob">${esc(sigla(Object.values(m.unidades)[0]?.nome || 'Loja'))}</span> cobrindo outra loja <span class="lg af">Af</span> afastado${modo === 'rei' ? ` <span class="lg devia">&nbsp;</span> domingo em que devia folgar (${m.ciclo === 4 ? 'trabalha 3, folga 1' : 'trabalha 2, folga 1'})` : ''} <span class="lg pap">A</span> atendimento <span class="lg pap">M</span> manipulação (quem faz as duas)  <span class="lg ${modo === 'rei' ? 'abaixo' : 'baixo'}">2</span> abaixo do mínimo${modo === 'rei' ? ' (avaliar extra)' : ''} ${carga ? `coluna <b>h</b> depois de cada domingo = horas da semana (meta ${C.metaSemanal(weeks[0][0], m.jornada)}h): <span class="lg wsf">−2h</span> falta <span class="lg wsp">+1h</span> passa <span class="lg fer">&nbsp;</span> feriado` : '· <a href="#" data-act="ajustes">cadastre o horário de funcionamento</a> para ver a carga horária'} ${modo === 'rei' ? '· <a href="#" data-act="refazer">alterar equipe</a>' : ''} · <a href="#" data-act="gerar">gerar de novo</a></p>`;
@@ -461,7 +461,7 @@ function turnosCtx(m, weeks) {
   /** turno sem ninguem na loja no dia (nome do turno) */
   const vazio = (u, d) => {
     const n = k(u, d); if (n < 2) return '';
-    const pres = m.pessoas.filter((p) => !m.unavailable(p.id, d) && !(m.folgas[p.id] || []).includes(d) && ((m.cobre[p.id] || {})[d] || p.unidade) === u);
+    const pres = m.pessoas.filter((p) => !m.unavailable(p.id, d) && !((m.folgasLivres || m.folgas)[p.id] || []).includes(d) && ((m.cobre[p.id] || {})[d] || p.unidade) === u);
     if (pres.length < 1) return '';
     const tg = C.distribuiTurnos(pres.length, n);
     for (let i = 0; i < n; i++) if (tg[i] > 0 && !pres.some((p) => Math.min(atrib[p.id]?.[d] ?? 0, n - 1) === i)) return C.NOMES_TURNO(n)[i];
@@ -515,7 +515,7 @@ function painelTurnos(m, ext, un, cab, turnosDow, idsU = []) {
     return `<td class="${falta ? 'hs-alerta' : ''}" title="${falta ? `Com ${n} pessoa(s) não dá para ter alguém em cada turno` : ''}"><b>${n}</b><small>${dv.map((q, i) => (q ? `${q} ${C.SIGLA_TURNO(t.length)[i].toLowerCase()}` : '')).filter(Boolean).join(' · ')}</small></td>`; }).join('')}</tr>`;
   // quantas pessoas a escala do mes coloca em cada dia da semana (media) e equipe minima para cobrir o minimo
   const diasMes = []; for (let d = C.monthStart(mk); d <= C.monthEnd(mk); d = C.isoAddDays(d, 1)) diasMes.push(d);
-  const presentes = (d) => m.pessoas.filter((p) => !m.unavailable(p.id, d) && !(m.folgas?.[p.id] || []).includes(d) && idsU.includes((m.cobre[p.id] || {})[d] || p.unidade)).length;
+  const presentes = (d) => m.pessoas.filter((p) => !m.unavailable(p.id, d) && !((m.folgasLivres || m.folgas)?.[p.id] || []).includes(d) && idsU.includes((m.cobre[p.id] || {})[d] || p.unidade)).length;
   const media = (w) => { const ds = diasMes.filter((d) => C.weekday(d) === w && !(un.extras || {})[d]); return ds.length ? ds.reduce((a, d) => a + presentes(d), 0) / ds.length : 0; };
   const naEscala = m.folgas ? `<tr class="hs-pes hs-real"><th class="hs-nome">Na escala do mês<small>média de pessoas no dia</small></th>${ORD7.map((w) => { if (!turnosDow(w)) return '<td></td>'; const v = media(w), n = minDia(w);
     return `<td class="${v + 1e-9 < n ? 'hs-alerta' : v > n + 0.4 ? 'hs-mais' : ''}"><b>${esc(v.toFixed(1).replace('.', ',').replace(',0', ''))}</b>${v > n + 0.4 ? `<small>+${esc((v - n).toFixed(1).replace('.', ',').replace(',0', ''))} reforço</small>` : ''}</td>`; }).join('')}</tr>` : '';
@@ -605,7 +605,7 @@ function painelLojas(m, weeks, carga) {
     const dt = `<span class="hl-dt">${esc(C.fmtDM(d))}</span>`;
     if (d.slice(0, 7) !== mk) return `<td class="hl-fora">${dt}<span class="muted">outro mês</span></td>`;
     if (!C.abreEm(un, d)) return `<td class="hs-fech">${dt}Fechada</td>`;
-    const pres = m.pessoas.filter((p) => !m.unavailable(p.id, d) && !(m.folgas[p.id] || []).includes(d) && ((m.cobre[p.id] || {})[d] || p.unidade) === u);
+    const pres = m.pessoas.filter((p) => !m.unavailable(p.id, d) && !((m.folgasLivres || m.folgas)[p.id] || []).includes(d) && ((m.cobre[p.id] || {})[d] || p.unidade) === u);
     const g = {}; for (const p of pres) { const t = carga[p.id]?.dias[d]; if (!t) continue; const k = `${t.ini}|${t.fim}`; (g[k] = g[k] || []).push(p.nome + ((m.cobre[p.id] || {})[d] ? ' ↪' : '')); }
     const it = Object.entries(g).sort(([a], [b]) => a.localeCompare(b));
     if (!it.length) return `<td class="muted">${dt}—</td>`;
@@ -1072,12 +1072,14 @@ async function gerar(ids = null, soDias = null) {
       for (const id of new Set([...Object.keys(antes.cobre), ...Object.keys(novo)])) co[id] = { ...Object.fromEntries(Object.entries(antes.cobre[id] || {}).filter(([d]) => !soDias.has(d))), ...Object.fromEntries(Object.entries(novo[id] || {}).filter(([d]) => soDias.has(d))) };
       if (!antes.plano) st.mes.cicloDom = m.ciclo;
       st.mes.plano = antes.plano || r.plano;
+      if (st.mes.compradas) st.mes.compradas = Object.fromEntries(Object.entries(st.mes.compradas).map(([id, l]) => [id, (l || []).filter((d) => !soDias.has(d))])); // v1.46: semanas refeitas perdem a FC
       await salvar(fo, co);
       await D.log('escala_5x2_gerada_periodo', mk);
       toast('Semanas escolhidas refeitas. O resto ficou como estava.');
       return draw();
     }
     st.mes.plano = r.plano; st.mes.cicloDom = m.ciclo; // v1.44: o plano guarda o ciclo em que foi feito
+    st.mes.compradas = {}; // v1.46: escala nova = sem folga comprada (marca de novo se precisar)
     await salvar(r.folgas, manual() ? {} : r.cobre);
     await D.log('escala_5x2_gerada', mk);
     return draw();
@@ -1104,7 +1106,7 @@ async function salvaDiaVizinho(dono, pid, d, k) {
     if (corta) { r = await D.editaDiaVizinho(dono, pid, corta, 'T'); toast(`Tirei a folga de ${C.DIAS_SEM[C.weekday(corta)].toLowerCase()} ${C.fmtDM(corta)} — a semana ficaria com 3 folgas.`); }
   }
   if (!r) { toast(`A escala de ${C.monthLabel(dono)} não está confirmada — mude por lá.`, 'err'); return; }
-  for (const x of [st.vizinhos?.ant, st.vizinhos?.prox]) if (x && x.mk === dono) { x.folgas = r.folgas; x.cobre = r.cobre; }
+  for (const x of [st.vizinhos?.ant, st.vizinhos?.prox]) if (x && x.mk === dono) { x.folgas = r.folgas; x.cobre = r.cobre; if (r.compradas) x.compradas = r.compradas; }
   toast(`Salvo na escala de ${C.monthLabel(dono)} (a semana é de lá).`); draw();
 }
 
@@ -1130,15 +1132,14 @@ function abrirComprada() {
   const m = modelo(); if (!m.folgas) return;
   const ws = semanas();
   const nomeW = (w) => `${C.fmtDM(w[0])} a ${C.fmtDM(w[w.length - 1])}`;
-  const hoje = new Date().toISOString().slice(0, 10);
+  const hoje = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }); // AAAA-MM-DD no horario do Brasil
   const iH = Math.max(0, ws.findIndex((w) => w.includes(hoje)));
   const lojas = Object.entries(m.unidades);
-  const pares = (w, us) => m.pessoas.filter((p) => us.includes(p.unidade)).flatMap((p) => w.filter((d) => (m.folgas[p.id] || []).includes(d)
+  const pares = (w, us) => m.pessoas.filter((p) => !p.extra && us.includes(p.unidade)).flatMap((p) => w.filter((d) => (m.folgas[p.id] || []).includes(d)
     && C.abreEm(m.unidades[p.unidade], d) && !C.fechadoEm(m.unidades[p.unidade], d) && !m.unavailable(p.id, d)).map((d) => [p.id, d]));
   openModal({
     title: 'Folga comprada',
-    body: `<p class="muted small">Quem trabalha na folga e recebe por ela. O dia aparece como <span class="lg fcomp">FC</span> e já conta como a folga da semana — as outras folgas não mudam.</p>
-      <label class="inline">Semana <select class="in" id="fc-sem">${ws.map((w, i) => `<option value="${i}" ${i === iH ? 'selected' : ''}>${esc(nomeW(w))}</option>`).join('')}</select></label>
+    body: `<label class="inline">Semana <select class="in" id="fc-sem">${ws.map((w, i) => `<option value="${i}" ${i === iH ? 'selected' : ''}>${esc(nomeW(w))}</option>`).join('')}</select></label>
       <div class="x5-ops">${lojas.map(([u, un]) => `<label class="inline"><input type="checkbox" data-fcl="${esc(u)}" checked> ${esc(un.nome)}</label>`).join('')}</div>
       <p class="muted small" id="fc-conta"></p>`,
     onMount: (md) => {
@@ -1161,7 +1162,7 @@ function abrirComprada() {
       for (const [id, d] of pr) { const l = new Set(cp[id] || []); on ? l.add(d) : l.delete(d); cp[id] = [...l].sort(); }
       st.mes = { ...st.mes, compradas: cp }; await salvaMes(st.mes);
     }
-    if (dono) { const v = versao; await render(root, mk); if (v === 'B' && st.mesB) { versao = 'B'; st.mes = st.mesB; } } else draw();
+    if (dono) { const v = versao; await render(root, mk); if (v === 'B' && st.mesB) { versao = 'B'; st.mes = st.mesB; draw(); } } else draw();
     toast(on ? `Folga comprada marcada: ${pr.length} dia(s) em ${nomeW(w)}.` : `Folga comprada desfeita em ${nomeW(w)}.`);
   }
 }

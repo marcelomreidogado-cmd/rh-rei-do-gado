@@ -721,3 +721,11 @@ test('v1.46: tela e folha mostram FC; loja conta quem trabalha na folga comprada
   const f = fs.readFileSync(new URL('../public/js/views/escalaFolha.js', import.meta.url), 'utf8');
   assert.match(f, /\{ t: 'FC', k: 'comp' \}/);
 });
+
+test('v1.46: lote de folga comprada não pega extra; vizinho atualiza compradas; gerar limpa', () => {
+  const v = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
+  assert.match(v, /m\.pessoas\.filter\(\(p\) => !p\.extra && us\.includes\(p\.unidade\)\)/);
+  assert.match(v, /if \(r\.compradas\) x\.compradas = r\.compradas;/);
+  assert.match(v, /st\.mes\.compradas = \{\}; \/\/ v1\.46/);
+  assert.match(v, /folgas: folgasLivres, cobre, unavailable, ausente, soAusentes: true/);
+});
