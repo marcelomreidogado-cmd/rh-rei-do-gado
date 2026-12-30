@@ -256,8 +256,8 @@ function openImportarConsumo(g, arquivo) {
     title: `Importar consumo — ${C.monthLabel(mk)}`,
     wide: true,
     body: `<p class="muted small">${esc(arquivo)} · ${g.grupos.reduce((a, x) => a + x.qtd, 0)} vendas${periodo ? ` · ${esc(periodo)}` : ''}</p>${g.confere ? '' : `<p class="badge warn">O total das vendas lidas (${esc(m0(g.total))}) não bate com o rodapé do arquivo (${esc(m0(g.rodape))})${g.fora ? ` — ${esc(m0(g.fora))} ficaram de fora (canceladas ou outra operação)` : ''}. Confira o arquivo.</p>`}
-      <div class="table-wrap"><table class="grid co-tab"><thead><tr><th>No arquivo</th><th>Vendas</th><th>Total</th><th>Lançar em</th></tr></thead><tbody>
-      ${g.grupos.map((x) => `<tr><td class="c-nome">${esc(CO.nomeLimpo(x.nome))}</td><td class="num">${x.qtd}</td><td class="num">${C.money(x.total)}</td><td>${sel(x)}</td></tr>`).join('')}
+      <div class="table-wrap"><table class="grid co-tab"><thead><tr><th>No arquivo</th><th class="co-v">Vendas</th><th>Total</th><th>Lançar em</th></tr></thead><tbody>
+      ${g.grupos.map((x) => `<tr><td class="c-nome">${esc(CO.nomeLimpo(x.nome))}</td><td class="num co-v">${x.qtd}</td><td class="num">${C.money(x.total)}</td><td>${sel(x)}</td></tr>`).join('')}
       </tbody></table></div><p class="co-tot" id="co_tot"></p>
       <label class="inline"><input type="checkbox" id="co_per" ${periodo ? 'checked' : 'disabled'}> Colocar o período do consumo como "${esc(periodo)}"</label>`,
     onMount: (m) => {
@@ -277,8 +277,8 @@ function openImportarConsumo(g, arquivo) {
       const atuaisNf = nfs.filter((d) => C.num((atual.valores || {})[d.id]) && !(d.id in r.nf));
       let zerar = false;
       if (atuais.length || atuaisNf.length) {
-        const q = await escolha3(`${[...atuaisNf, ...atuais].map((d) => d.nome.split(' ')[0]).join(', ')} já tem consumo lançado e não aparece no arquivo.`, ['Cancelar importação', 'Manter o que está', 'Zerar']);
-        if (q === 0) return false; zerar = q === 2;
+        const q = await escolha3(`${[...atuaisNf, ...atuais].map((d) => { const n = d.nome.split(' ')[0]; return n.charAt(0).toUpperCase() + n.slice(1).toLowerCase(); }).join(', ')} já tem consumo lançado e não aparece no arquivo.`, ['Cancelar importação', 'Manter o que está', 'Zerar']);
+        if (q === 0) return; zerar = q === 2; // Cancelar importacao: fecha sem gravar nada
       }
       const nfNovo = { ...(atual.valores || {}), ...r.nf };
       if (zerar) { for (const d of atuais) await D.setEntryField(mk, d.id, 'consumo', 0); for (const d of atuaisNf) nfNovo[d.id] = 0; }

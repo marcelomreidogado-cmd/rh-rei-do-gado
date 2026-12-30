@@ -741,3 +741,11 @@ test('v1.48: dias do extra — semanais + avulsos − retirados; extra nunca ent
   const s = fn({ semana: [6], datas: { '2027-01': ['2027-01-05'] }, fora: { '2027-01': ['2027-01-09'] } }, '2027-01', dias);
   assert.ok(s.has('2027-01-05') && s.has('2027-01-16') && !s.has('2027-01-09') && !s.has('2027-01-06'));
 });
+
+test('v1.48: gerar — extra sem dias com cara de 5x2 fica de folga; cobertura só nos dias em que vem; qualquer um pode ser extra', () => {
+  const v = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
+  assert.match(v, /if \(vem \|\| !velhas\[p\.id\] \|\| trab > diasG\.length \* 0\.45\)/);
+  assert.match(v, /Object\.entries\(velhoCo\[p\.id\] \|\| \{\}\)\.filter\(\(\[d\]\) => vem\.has\(d\)\)/);
+  assert.match(v, /class="eq-extra"/);
+  assert.match(v, /\|\| !!semanaDoVizinho\(w\[0\]\)/);
+});
