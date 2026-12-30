@@ -1104,7 +1104,10 @@ function abrirGerarPeriodo(paraB = false) {
       const sel = md.$$('.gp-w:checked').map((c) => ws[+c.value]);
       if (!sel.length) { toast('Marque pelo menos uma semana.', 'err'); return false; }
       if (sel.length === ws.length) { if (!(await confirmBox('Refazer o mês inteiro? As folgas e coberturas ajustadas à mão serão refeitas.', { okLabel: 'Refazer tudo' }))) return false; await gerar(); return; }
-      await gerar(null, new Set(sel.flat()));
+      // v1.49 (revisão): semanas não seguidas = refaz bloco a bloco, cada bloco continua o domingo da semana mantida antes dele
+      const idx = md.$$('.gp-w:checked').map((c) => +c.value), blocos = [];
+      for (const i of idx) { const b = blocos[blocos.length - 1]; if (b && b.at(-1) === i - 1) b.push(i); else blocos.push([i]); }
+      for (const b of blocos) await gerar(null, new Set(b.flatMap((i) => ws[i])));
     } }],
   });
 }
