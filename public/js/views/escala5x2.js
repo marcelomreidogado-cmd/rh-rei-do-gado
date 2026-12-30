@@ -58,7 +58,7 @@ function alinhaGrades() {
   const heads = tabs.map((t) => [...(t.tHead?.rows[0]?.cells || [])]);
   const n = heads[0].length; if (!heads.every((h) => h.length === n)) return;
   heads.flat().forEach((c) => { c.style.width = ''; c.style.minWidth = ''; });
-  const larg = [...Array(n).keys()].map((i) => Math.ceil(Math.max(...heads.map((h) => h[i].getBoundingClientRect().width))));
+  const larg = [...Array(n).keys()].map((i) => Math.max(...heads.map((h) => h[i].getBoundingClientRect().width)));
   heads.forEach((h) => h.forEach((c, i) => { c.style.width = `${larg[i]}px`; c.style.minWidth = `${larg[i]}px`; }));
 }
 let alinhaT = null;
