@@ -112,7 +112,7 @@ export function desenharFolha(f, { escala = 2 } = {}) {
     { lojas: true },
     ...quebra(f.legenda, F12).map((t) => ({ t })),
   ];
-  const difLinhas = difs.flatMap(({ g, x }) => quebra(x.dias.join(' · '), F12, W - pad * 2 - 150).map((t, i) => ({ t, g, nome: i ? '' : x.nome })));
+  const difLinhas = difs.flatMap(({ g, x }) => quebra(x.dias.join(' · '), F12, W - pad * 2 - 230).map((t, i) => ({ t, g, nome: i ? '' : x.nome })));
   const H = topo + 34 + linhas.reduce((a, l) => a + alt(l), 0) + (difLinhas.length ? 28 + difLinhas.length * 20 : 0) + 14 + rod.length * 20;
   const cv = document.createElement('canvas'); cv.width = W * escala; cv.height = H * escala;
   const g = cv.getContext('2d'); g.scale(escala, escala);
@@ -152,7 +152,7 @@ export function desenharFolha(f, { escala = 2 } = {}) {
     g.fillStyle = l.de ? azul : ink; g.font = 'bold 14px system-ui, sans-serif'; g.fillText(l.p.nome, pad + 6, y + 15);
     const nw = g.measureText(l.p.nome).width;
     g.fillStyle = muted; g.font = '11px system-ui, sans-serif';
-    let fu = l.de ? `de ${l.de}` : (l.p.funcao || ''); while (fu.length > 3 && g.measureText(fu).width > nomeW - nw - 18) fu = fu.slice(0, -2); g.fillText(fu, pad + 12 + nw, y + 15);
+    const fu0 = l.de ? `de ${l.de}` : (l.p.funcao || ''); let fu = fu0; while (fu.length > 3 && g.measureText(fu + '…').width > nomeW - nw - 18) fu = fu.slice(0, -1); g.fillText(fu === fu0 ? fu : fu.trimEnd() + '…', pad + 12 + nw, y + 15);
     if (l.p.horario) { g.fillStyle = ink; g.font = '12px system-ui, sans-serif'; g.fillText(l.p.horario, pad + 6, y + 32); }
     l.p.cel.forEach((c, i) => {
       const cx = x0 + i * celW;
@@ -173,7 +173,8 @@ export function desenharFolha(f, { escala = 2 } = {}) {
   y += 6;
   if (difLinhas.length) {
     g.fillStyle = ink; g.font = 'bold 13px system-ui, sans-serif'; g.fillText('• Horário diferente', pad, y + 12); y += 28;
-    for (const r of difLinhas) { if (r.nome) { g.fillStyle = ink; g.font = F12b; g.fillText(r.nome, pad, y); chip(pad + 92, y, r.g.sigla, r.g.lj); } g.fillStyle = ink; g.font = F12; g.fillText(r.t, pad + 150, y); y += 20; }
+    g.font = F12b; const xS = pad + 12 + Math.max(0, ...difLinhas.map((r) => g.measureText(r.nome).width)); const xT = xS + 50;
+    for (const r of difLinhas) { if (r.nome) { g.fillStyle = ink; g.font = F12b; g.fillText(r.nome, pad, y); chip(xS, y, r.g.sigla, r.g.lj); } g.fillStyle = ink; g.font = F12; g.fillText(r.t, xT, y); y += 20; }
   }
   y += 8;
   for (const r of rod) {

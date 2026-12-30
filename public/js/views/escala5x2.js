@@ -1289,6 +1289,13 @@ function abrirComprada() {
  * v1.41 (Marcelo 15/12): "Escala para a equipe" — uma folha so (A4 deitada), todas as lojas ou uma, para imprimir
  * ou mandar no WhatsApp como imagem (no celular abre o compartilhar direto; no computador baixa a imagem e abre o WhatsApp).
  */
+/** v1.50: A4 deitada (277 x 190 mm uteis) — equipe grande encolhe a folha para caber numa pagina so. */
+function encaixaA4(el) {
+  const f = el.querySelector('.folha'); if (!f) return; f.style.zoom = '';
+  const mm = 96 / 25.4, larg = 277 * mm, alt = 186 * mm;
+  const z = Math.min(1, larg / f.scrollWidth, alt / f.scrollHeight);
+  if (z < 1) f.style.zoom = String(Math.floor(z * 100) / 100);
+}
 function abrirFolha() {
   const m = modelo(); const dias = semanas().flat(); let loja = '';
   const dados = () => montarFolha({ m, dias, carga: st._carga, sigla, mk, loja, nomeCurto, rotulo, versao: versao === 'B' ? 'versão B' : '' });
@@ -1306,7 +1313,7 @@ function abrirFolha() {
       { label: '⬇ Baixar imagem', keepOpen: true, onClick: async () => { baixar(await imagem()); } },
       { label: '🖨 Imprimir (1 folha)', keepOpen: true, onClick: async () => {
         let el = document.getElementById('folha-print'); if (!el) { el = document.createElement('div'); el.id = 'folha-print'; document.body.appendChild(el); }
-        el.innerHTML = htmlFolha(dados()); document.body.classList.add('print-folha'); window.print(); setTimeout(() => document.body.classList.remove('print-folha'), 500);
+        el.innerHTML = htmlFolha(dados()); document.body.classList.add('print-folha'); encaixaA4(el); window.print(); setTimeout(() => document.body.classList.remove('print-folha'), 500);
       } },
       { label: '📲 WhatsApp', kind: 'primary', keepOpen: true, onClick: async () => {
         const f = await imagem(); const txt = `Escala de ${C.monthLabel(mk)}${loja ? ' — ' + m.unidades[loja].nome : ''} (Rei do Gado)`;
