@@ -729,3 +729,15 @@ test('v1.46: lote de folga comprada não pega extra; vizinho atualiza compradas;
   assert.match(v, /st\.mes\.compradas = \{\}; \/\/ v1\.46/);
   assert.match(v, /folgas: folgasLivres, cobre, unavailable, ausente, soAusentes: true/);
 });
+
+test('v1.48: dias do extra — semanais + avulsos − retirados; extra nunca entra na 5x2', async () => {
+  const v = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
+  assert.match(v, /const fixosExtra = new Set\(m\.pessoas\.filter\(\(p\) => p\.extra\)\.map\(\(p\) => p\.id\)\);/);
+  const i = v.indexOf('export function diasDoExtra'); const j = v.indexOf('\n}\n', i);
+  const fn = new Function('C', `${v.slice(i, j + 2).replace('export ', '')}; return diasDoExtra;`)(C);
+  const dias = C.semanasDoMes('2027-01').flat();
+  assert.equal(fn(null, '2027-01', dias), null);
+  assert.equal(fn({ semana: [], datas: {} }, '2027-01', dias), null);
+  const s = fn({ semana: [6], datas: { '2027-01': ['2027-01-05'] }, fora: { '2027-01': ['2027-01-09'] } }, '2027-01', dias);
+  assert.ok(s.has('2027-01-05') && s.has('2027-01-16') && !s.has('2027-01-09') && !s.has('2027-01-06'));
+});

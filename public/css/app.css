@@ -335,3 +335,6 @@ table.grid.hp th small{display:block;font-weight:400;color:var(--muted);font-siz
 
 /* v1.47: importar consumo */
 .co-tab select.in{min-width:180px}.co-tab select.erro{border-color:var(--red)}.co-tot{font-variant-numeric:tabular-nums;margin:8px 0}.nf-geral{margin:6px 2px 0;font-size:var(--fs-s);color:var(--ink2);font-variant-numeric:tabular-nums}
+
+/* v1.48: dias do extra */
+.dx-cal{display:flex;flex-direction:column;gap:4px;margin:8px 0}.dx-sem{display:flex;gap:4px;flex-wrap:wrap}.dx-d{display:inline-flex;align-items:center;gap:3px;padding:3px 6px;border:1px solid var(--line);border-radius:var(--r-s);font-size:var(--fs-xs);font-variant-numeric:tabular-nums;cursor:pointer}.dx-d.on{background:var(--ok-claro);border-color:var(--ok-line)}.dx-d.off{opacity:.45;cursor:default}.dx-d input{margin:0}

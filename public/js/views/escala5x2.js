@@ -220,7 +220,7 @@ function editorEquipe(box, lista, marcados) {
       <td><select class="in eq-loja">${C.STORES.map((s) => `<option value="${s.id}" ${p.unidade === s.id ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select></td>
       <td><select class="in eq-fun">${Object.entries(FUN_EQ).map(([k, v]) => `<option value="${k}" ${p.funcao === k ? 'selected' : ''}>${v}</option>`).join('')}</select></td>
       <td class="c"><input type="checkbox" class="eq-cobre" ${p.podeCobrir !== false ? 'checked' : ''}></td>
-      <td><select class="in eq-fixa" title="Folga fixa escolhida por você (vazio = a folga gira)"><option value="">Gira</option>${[2, 3, 4, 5].map((d) => `<option value="${d}" ${p.folgaFixa != null && Number(p.folgaFixa) === d ? 'selected' : ''}>${C.DIAS_SEM[d]}</option>`).join('')}</select></td>
+      <td>${p.extra ? `<button type="button" class="btn sm eq-dias" data-eq-dias="${esc(p.id)}" title="Dias em que o extra vem neste mês">📅 ${esc(resumoDiasExtra(p.diasExtra, mk))}</button><select class="in eq-fixa" hidden><option value=""></option></select>` : `<select class="in eq-fixa" title="Folga fixa escolhida por você (vazio = a folga gira)"><option value="">Gira</option>${[2, 3, 4, 5].map((d) => `<option value="${d}" ${p.folgaFixa != null && Number(p.folgaFixa) === d ? 'selected' : ''}>${C.DIAS_SEM[d]}</option>`).join('')}</select>`}</td>
       <td><select class="in eq-pref" ${p.podeCobrir !== false ? '' : 'disabled'} title="Loja que essa pessoa vai cobrir primeiro">${`<option value="">${p.podeCobrir !== false ? 'Qualquer' : '—'}</option>`}${C.STORES.filter((x) => x.id !== p.unidade).map((x) => `<option value="${x.id}" ${p.prefereLoja === x.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></td>
       <td><select class="in eq-nafolga" title="Quando essa pessoa folga (ou sai para cobrir), quem vai para a loja dela">${modo === 'rei' ? `<option value="">Automático</option><option value="-" ${p.naFolga === '-' ? 'selected' : ''}>Ninguém (quem fica faz as duas)</option>${lista.filter((q) => q.id !== p.id && q.nome).map((q) => `<option value="${esc(q.id)}" ${p.naFolga === q.id ? 'selected' : ''}>${esc(nomeCurto(q.nome))}</option>`).join('')}` : '<option value="">Automático</option>'}</select></td>
       <td><select class="in eq-naferias" title="Nas férias ou afastamento, quem vai para a loja dela (vazio = igual à folga)">${modo === 'rei' ? `<option value="">Igual à folga</option><option value="-" ${p.naFerias === '-' ? 'selected' : ''}>Ninguém (quem fica faz as duas)</option>${lista.filter((q) => q.id !== p.id && q.nome).map((q) => `<option value="${esc(q.id)}" ${p.naFerias === q.id ? 'selected' : ''}>${esc(nomeCurto(q.nome))}</option>`).join('')}` : '<option value="">Igual à folga</option>'}</select></td>
@@ -244,6 +244,8 @@ function editorEquipe(box, lista, marcados) {
   };
   box.onchange = (ev) => { const c = ev.target.closest('.eq-cobre'); if (!c) return; const pr = c.closest('tr').querySelector('.eq-pref'); pr.disabled = !c.checked; pr.options[0].textContent = c.checked ? 'Qualquer' : '—'; };
   box.onclick = (ev) => {
+    const dx = ev.target.closest('[data-eq-dias]');
+    if (dx) { ler(); const p = lista.find((x) => x.id === dx.dataset.eqDias); if (p) abrirDiasExtra(p, () => desenha()); return; }
     const add = ev.target.closest('[data-eq-add]'), del = ev.target.closest('[data-eq-del]');
     if (!add && !del) return;
     ler();
@@ -252,6 +254,44 @@ function editorEquipe(box, lista, marcados) {
   };
   desenha();
   return () => { ler(); return { lista: lista.filter((p) => p.nome), marcados: new Set([...marcados].filter((id) => lista.some((p) => p.id === id && p.nome))) }; };
+}
+/**
+ * v1.48 (Marcelo 30/12): dias em que o EXTRA vem no mes, escolhidos na Equipe — semanais (ex.: todo sabado) valem
+ * para os proximos meses; datas avulsas valem so no mes. Ao gerar (ou "Salvar sem refazer"), ele ja entra trabalhando
+ * nesses dias e de folga nos outros. diasExtra = { semana: [0..6], datas: { 'AAAA-MM': [iso] }, fora: { 'AAAA-MM': [iso] } }
+ */
+export function diasDoExtra(dx, mesK, dias) {
+  if (!dx) return null;
+  const sem = new Set(dx.semana || []), mais = new Set(dx.datas?.[mesK] || []), menos = new Set(dx.fora?.[mesK] || []);
+  if (!sem.size && !mais.size) return null;
+  return new Set(dias.filter((d) => (sem.has(C.weekday(d)) || mais.has(d)) && !menos.has(d)));
+}
+function resumoDiasExtra(dx, mesK) {
+  const sem = (dx?.semana || []).map((w) => C.DIAS_SEM[w].slice(0, 3).toLowerCase());
+  const n = (dx?.datas?.[mesK] || []).length;
+  return sem.length || n ? [sem.length ? `todo ${sem.join('/')}` : '', n ? `+${n} dia(s)` : ''].filter(Boolean).join(' ') : 'Dias que vem';
+}
+function abrirDiasExtra(p, depois) {
+  const dias = semanas().flat(); const ini = inicio5x2();
+  const dx = JSON.parse(JSON.stringify(p.diasExtra || { semana: [], datas: {}, fora: {} }));
+  dx.datas = dx.datas || {}; dx.fora = dx.fora || {}; dx.semana = dx.semana || [];
+  const ativos = () => diasDoExtra(dx, mk, dias) || new Set();
+  const corpo = () => `<div class="x5-ops">${[2, 3, 4, 5, 6, 0].map((w) => `<label class="inline"><input type="checkbox" data-dxw="${w}" ${dx.semana.includes(w) ? 'checked' : ''}> todo ${esc(C.DIAS_SEM[w].toLowerCase())}</label>`).join('')}</div>
+    <div class="dx-cal">${semanas().map((w) => `<div class="dx-sem">${w.map((d) => { const off = (ini && d < ini) || C.weekday(d) === 1; return `<label class="dx-d ${ativos().has(d) ? 'on' : ''} ${off ? 'off' : ''}"><input type="checkbox" data-dxd="${d}" ${ativos().has(d) ? 'checked' : ''} ${off ? 'disabled' : ''}><small>${esc(C.DIAS_SEM[C.weekday(d)].slice(0, 3))}</small> ${esc(C.fmtDM(d))}</label>`; }).join('')}</div>`).join('')}</div>
+    <p class="muted small">"Todo …" vale também para os próximos meses. Os dias marcados um a um valem só para ${esc(C.monthLabel(mk))}.</p>`;
+  openModal({
+    title: `Dias do extra — ${p.nome || 'extra'}`, body: '<div id="dxbox"></div>',
+    onMount: (m) => { const box = m.$('#dxbox'); const pinta = () => { box.innerHTML = corpo(); }; pinta();
+      box.onchange = (ev) => { const w = ev.target.dataset.dxw, d = ev.target.dataset.dxd;
+        if (w != null) { const n = Number(w); dx.semana = ev.target.checked ? [...new Set([...dx.semana, n])] : dx.semana.filter((x) => x !== n);
+          if (!ev.target.checked) dx.fora[mk] = (dx.fora[mk] || []).filter((x) => C.weekday(x) !== n); }
+        else if (d) { const on = ev.target.checked, sem = dx.semana.includes(C.weekday(d));
+          const add = new Set(dx.datas[mk] || []), rem = new Set(dx.fora[mk] || []);
+          if (on) { rem.delete(d); if (!sem) add.add(d); } else { add.delete(d); if (sem) rem.add(d); }
+          dx.datas[mk] = [...add].sort(); dx.fora[mk] = [...rem].sort(); }
+        pinta(); }; },
+    actions: [{ label: 'Cancelar' }, { label: 'Usar estes dias', kind: 'primary', onClick: () => { p.diasExtra = dx; depois(); } }],
+  });
 }
 let lerEquipeTela = null;
 async function salvaEquipe(lista, marcados) {
@@ -271,16 +311,21 @@ function abrirEquipe() {
       const r = ler(); const antes = new Set(st.mes?.equipe || []);
       // v1.45 (Marcelo 21/12): incluir um extra (ou tirar alguem) SEM refazer o mes — quem entra vem com folga em todos
       // os dias e ele marca na grade os dias em que trabalha; quem sai some so dele. O resto da escala fica igual.
+      const dxAntes = Object.fromEntries(equipeLista().map((x) => [x.id, JSON.stringify(x.diasExtra || null)])); // v1.48
       const ids = await salvaEquipe(r.lista, r.marcados);
       const novos = ids.filter((id) => !antes.has(id)), saiu = [...antes].filter((id) => !r.marcados.has(id));
-      if (st.mes?.folgas && (novos.length || saiu.length)) {
-        const ini = inicio5x2(), dias = semanas().flat().filter((d) => !ini || d >= ini);
+      const ini = inicio5x2(), dias = semanas().flat().filter((d) => !ini || d >= ini);
+      const mudouDias = r.lista.filter((x) => x.extra && antes.has(x.id) && r.marcados.has(x.id) && JSON.stringify(x.diasExtra || null) !== dxAntes[x.id] && diasDoExtra(x.diasExtra, mk, dias));
+      if (st.mes?.folgas && (novos.length || saiu.length || mudouDias.length)) {
         const fo = { ...st.mes.folgas }, co = { ...(st.mes.cobre || {}) };
-        for (const id of novos) fo[id] = [...dias];
+        const folgaDoExtra = (x) => { const vem = diasDoExtra(x?.diasExtra, mk, dias); return vem ? dias.filter((d) => !vem.has(d)) : [...dias]; };
+        for (const id of novos) fo[id] = folgaDoExtra(r.lista.find((x) => x.id === id));
+        for (const x of mudouDias) fo[x.id] = folgaDoExtra(x); // v1.48: mudou os dias do extra = ajusta sozinho
         for (const id of saiu) { delete fo[id]; delete co[id]; }
         st.mes.equipe = ids; await salvar(fo, co); draw();
         const nome = (id) => r.lista.find((x) => x.id === id)?.nome || '';
-        toast(novos.length ? `${novos.map(nome).join(', ')} ${novos.length > 1 ? 'entraram' : 'entrou'} na escala com folga em todos os dias — clique nos dias em que vai trabalhar.` : 'Equipe salva. Só quem saiu foi tirado da escala.');
+        const comDias = novos.filter((id) => diasDoExtra(r.lista.find((x) => x.id === id)?.diasExtra, mk, dias));
+        toast(novos.length ? `${novos.map(nome).join(', ')} ${novos.length > 1 ? 'entraram' : 'entrou'} na escala${comDias.length === novos.length ? ' nos dias escolhidos' : ' — clique nos dias em que vai trabalhar'}.` : mudouDias.length ? `Dias de ${mudouDias.map((x) => x.nome).join(', ')} ajustados.` : 'Equipe salva. Só quem saiu foi tirado da escala.');
         return;
       }
       draw(); toast('Equipe salva. A escala do mês não foi refeita.');
@@ -1063,11 +1108,13 @@ async function gerar(ids = null, soDias = null) {
       : { ...E.gruposDaEscalaDomingo({ escalas: escDom, pessoas: m.pessoas, unavailable: m.unavailable, ciclo: m.ciclo }), ...gruposViz() };
     const domingosFixos = ant5x2 ? {} : E.domingosDecididos({ escalas: escDom, pessoas: m.pessoas, inicio: m.inicio });
     const aprendido = E.aprendizadoCobertura(st.vizinhos?.ant?.cobre); // coberturas do mes anterior, com os ajustes a mao
-    const fixosExtra = new Set(m.pessoas.filter((p) => p.extra && velhas[p.id]).map((p) => p.id)); // v1.45
+    const diasG = semanas().flat().filter((d) => !m.inicio || d >= m.inicio);
+    const eqL = equipeLista(); const vemExtra = Object.fromEntries(m.pessoas.filter((p) => p.extra).map((p) => [p.id, diasDoExtra(eqL.find((x) => x.id === p.id)?.diasExtra, mk, diasG)]).filter(([, v]) => v)); // v1.48
+    const fixosExtra = new Set(m.pessoas.filter((p) => p.extra).map((p) => p.id)); // v1.45/v1.48: extra nunca entra na 5x2 (Thamires aparecia o mes todo)
     const args = { weeks: semanas(), pessoas: m.pessoas.filter((p) => !fixosExtra.has(p.id)), unidades: m.unidades, semFolga: m.semFolga, unavailable: m.unavailable, inicio: m.inicio, decididas: decididasViz(), gruposAntes, domingosFixos, aprendido, ciclo: m.ciclo };
     const r = E.gerarRei(args);
     // v1.45: gerar de novo nao refaz o extra — ele fica com os dias marcados a mao (so entra quem ainda nao tinha dias)
-    for (const p of m.pessoas) if (fixosExtra.has(p.id)) { r.folgas[p.id] = [...velhas[p.id]]; r.cobre[p.id] = { ...(velhoCo[p.id] || {}) }; } // v1.30: folga fixa só a escolhida na Equipe; o resto gira
+    for (const p of m.pessoas) if (fixosExtra.has(p.id)) { if (vemExtra[p.id] || !velhas[p.id]) { r.folgas[p.id] = vemExtra[p.id] ? diasG.filter((d) => !vemExtra[p.id].has(d)) : [...diasG]; r.cobre[p.id] = { ...(velhoCo[p.id] || {}) }; continue; /* sem dias escolhidos: de folga ate marcar */ } r.folgas[p.id] = [...velhas[p.id]]; r.cobre[p.id] = { ...(velhoCo[p.id] || {}) }; } // v1.30: folga fixa só a escolhida na Equipe; o resto gira
     if (antes) { // v1.43: so as semanas escolhidas mudam
       const fo = {}, co = {};
       for (const id of new Set([...Object.keys(antes.folgas), ...Object.keys(r.folgas)])) fo[id] = [...(antes.folgas[id] || []).filter((d) => !soDias.has(d)), ...(r.folgas[id] || []).filter((d) => soDias.has(d))].sort();

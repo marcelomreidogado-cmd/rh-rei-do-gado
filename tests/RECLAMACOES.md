@@ -28,6 +28,9 @@ Formato: data · onde · o que não pode voltar a acontecer.
 - 29/12 · outros logins na virada · quem está com janeiro aberto vê na hora a mudança da semana 28/12–03/01 feita
   em dezembro por outro login.
 
+- 30/12 · extra (Thamires) · extra não entra na 5x2 nem aparece trabalhando o mês todo; com "Dias que vem" ele trabalha só
+  nesses dias, ao gerar e em "Salvar sem refazer"; mudar os dias ajusta sozinho.
+
 ## Folha
 - 06/10 · fechar mês · dá para reabrir, corrigir e fechar de novo.
 - 30/10 · e-mail da contabilidade · sem Salário, Líquido e Nota Fácil.
