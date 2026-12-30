@@ -119,20 +119,30 @@ export function rotularCartoes(root = document) {
  */
 export function alinharTabelas(root = document) {
   const grupos = new Map();
+  const limpa = (t) => { t.style.tableLayout = ''; for (const c of t.tHead?.rows[0]?.cells || []) { c.style.width = ''; c.style.minWidth = ''; } };
   for (const t of root.querySelectorAll('table')) {
     if (!t.className || !t.tHead || t.closest('.modal')) continue;
-    if (t.classList.contains('cards-m') && window.innerWidth <= 600) { for (const c of t.tHead.rows[0]?.cells || []) { c.style.width = ''; c.style.minWidth = ''; } continue; }
-    (grupos.get(t.className) || grupos.set(t.className, []).get(t.className)).push(t);
+    if (t.classList.contains('cards-m') && window.innerWidth <= 600) { limpa(t); continue; }
+    const k = `${t.className}|${t.tHead.rows[0]?.cells.length || 0}`; // mesma classe e mesmo numero de colunas
+    (grupos.get(k) || grupos.set(k, []).get(k)).push(t);
   }
   for (const tabs of grupos.values()) {
     if (tabs.length < 2) continue;
     const heads = tabs.map((t) => [...(t.tHead.rows[0]?.cells || [])]);
-    const n = heads[0].length; if (!n || !heads.every((h) => h.length === n) || heads.some((h) => h.some((c) => c.colSpan > 1))) continue;
-    heads.flat().forEach((c) => { c.style.width = ''; c.style.minWidth = ''; });
+    if (heads.some((h) => h.some((c) => c.colSpan > 1))) continue;
+    tabs.forEach(limpa);
+    const n = heads[0].length;
     const larg = [...Array(n).keys()].map((i) => Math.max(...heads.map((h) => h[i].getBoundingClientRect().width)));
-    heads.forEach((h) => h.forEach((c, i) => { c.style.width = `${larg[i]}px`; c.style.minWidth = `${larg[i]}px`; }));
+    const soma = larg.reduce((x, y) => x + y, 0);
+    const cabem = tabs.every((t) => t.getBoundingClientRect().width <= (t.parentElement?.clientWidth || 0) + 1);
+    if (cabem) { // tabela que cabe na tela (100%): mesma proporcao em todas, sem criar rolagem
+      tabs.forEach((t) => { t.style.tableLayout = 'fixed'; });
+      heads.forEach((h) => h.forEach((c, i) => { c.style.width = `${(larg[i] / soma) * 100}%`; }));
+    } else heads.forEach((h) => h.forEach((c, i) => { c.style.width = `${larg[i]}px`; c.style.minWidth = `${larg[i]}px`; })); // tabela que ja desliza (escala)
   }
 }
+if (typeof window !== 'undefined') window.addEventListener('beforeprint', () => document.querySelectorAll('table').forEach((t) => { t.style.tableLayout = ''; for (const c of t.tHead?.rows[0]?.cells || []) { c.style.width = ''; c.style.minWidth = ''; } }));
+if (typeof window !== 'undefined') window.addEventListener('afterprint', () => alinharTabelas());
 if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
   let pend = false;
   new MutationObserver(() => { if (pend) return; pend = true; requestAnimationFrame(() => { pend = false; rotularCartoes(); alinharTabelas(); }); }).observe(document.documentElement, { childList: true, subtree: true });
