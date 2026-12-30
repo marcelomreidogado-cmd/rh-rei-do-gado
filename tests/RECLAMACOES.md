@@ -32,6 +32,8 @@ Formato: data · onde · o que não pode voltar a acontecer.
 - 06/10 · fechar mês · dá para reabrir, corrigir e fechar de novo.
 - 30/10 · e-mail da contabilidade · sem Salário, Líquido e Nota Fácil.
 - 03/11 · totais por loja · motoboy (Márcio) fora da soma.
+- 30/12 · importar consumo · o .xls da loja lança o Consumo loja de cada um e o Nota Fácil; total geral bate com o
+  rodapé do arquivo; na 2ª vez nada fica sem destino; quem não aparece no arquivo só zera se confirmar.
 - 30/11 · parcelados · parcela k/n aparece em cada mês e soma em Descontos Adicionais.
 
 ## Geral

@@ -2,6 +2,7 @@ import * as C from '../calc.js';
 import * as D from '../data.js';
 import { S } from '../data.js';
 import { esc, $, $$, toast, openModal, confirmBox, copyRich } from '../ui.js';
+import * as CO from '../consumo.js';
 
 export const COLS = [
   // entrada, admissao, funcao e salario ficam so no cadastro (aba Funcionarios)
@@ -146,6 +147,7 @@ export function render(el, month) {
     <span class="badge ${isClosed ? 'closed' : 'open'}">${isClosed ? '🔒 Mês fechado' : '✏️ Em preenchimento'}</span>
     <label class="inline">Período do consumo <input class="in w-150" id="consumoPeriodo" value="${esc(md.consumoPeriodo || '')}" placeholder="ex.: 29/08 a 30/09" ${isClosed ? 'disabled' : ''}></label>
     <span class="spacer"></span>
+    ${isClosed ? '' : '<button class="btn" data-act="importconsumo" title="Lê a listagem de consumo do sistema da loja (.xls, .xlsx ou .csv) e lança o Consumo loja de cada um e o Nota Fácil">📥 Importar consumo</button>'}
     ${isClosed ? '' : '<button class="btn" data-act="repeatdias" title="Preenche os dias de passagem em branco com os do mês anterior">Repetir dias do mês anterior</button>'}
     <button class="btn" data-act="autohide" ${isClosed ? 'disabled' : ''} title="Oculta as colunas sem nenhuma informação neste mês">Ocultar colunas vazias</button>
     <button class="btn primary" data-act="send">📧 Enviar à contabilidade</button>
@@ -200,7 +202,8 @@ function notaFacilHtml(md, isClosed) {
   return `<section class="store nf"><h2>Consumo Nota Fácil <small>${esc(C.money(nf.limite))} por pessoa</small>${isClosed ? '' : ' <button class="btn sm" data-act="nfcfg" title="Pessoas e valor disponível">✏️</button>'}</h2>
     <div class="table-wrap nf-wrap"><table class="grid nf-tab"><thead><tr><th>Nome</th><th>Consumo</th><th>Disponível</th><th>Devido no mês</th></tr></thead><tbody>
     ${nf.linhas.map((l) => `<tr data-nf="${esc(l.id)}"><td class="c-nome">${esc(l.nome)}</td><td class="num"><input class="in money" inputmode="decimal" data-nf="${esc(l.id)}" value="${C.money(l.consumo)}" ${dis}></td><td class="num">${C.money(l.limite)}</td><td class="num nf-dev ${l.devido ? 'deve' : ''}" data-nfdev="${esc(l.id)}">${C.money(l.devido) || '—'}</td></tr>`).join('')}
-    </tbody><tfoot><tr><th>Total</th><th class="num" data-nftot="consumo">${C.money(nf.total.consumo)}</th><th></th><th class="num" data-nftot="devido">${C.money(nf.total.devido) || '—'}</th></tr></tfoot></table></div></section>`;
+    </tbody><tfoot><tr><th>Total</th><th class="num" data-nftot="consumo">${C.money(nf.total.consumo)}</th><th></th><th class="num" data-nftot="devido">${C.money(nf.total.devido) || '—'}</th></tr></tfoot></table></div>
+    ${(() => { const fu = C.round2(D.entriesOf(mk).filter((e) => !e.excluded).reduce((a, e) => a + C.num(e.consumo), 0)); return `<p class="nf-geral">Consumo do mês — funcionários <b>${C.money(fu) || '0,00'}</b> + Nota Fácil <b data-nftot="nf2">${C.money(nf.total.consumo) || '0,00'}</b> = <b>total geral ${C.money(C.round2(fu + nf.total.consumo)) || '0,00'}</b></p>`; })()}</section>`;
 }
 async function salvarNotaFacil(id, valor) {
   const md = D.monthDoc(mk) || {};
@@ -212,6 +215,62 @@ async function salvarNotaFacil(id, valor) {
   const tc = $('[data-nftot=consumo]', root), td = $('[data-nftot=devido]', root);
   if (tc) tc.textContent = C.money(nf.total.consumo); if (td) td.textContent = C.money(nf.total.devido) || '—';
   return nf.linhas.find((l) => l.id === id);
+}
+// v1.47 (Marcelo 30/12): importar a listagem de consumo da loja e lancar sozinho (funcionarios + Nota Facil)
+function escolherArquivoConsumo() {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.xls,.xlsx,.csv';
+  inp.onchange = async () => { const f = inp.files?.[0]; if (!f) return;
+    try { const g = CO.agrupar(CO.lerLinhas(await CO.lerArquivo(f))); if (!g.grupos.length) throw new Error('Nenhuma venda para funcionário no arquivo.'); openImportarConsumo(g, f.name); }
+    catch (e) { toast(e.message || 'Não consegui ler o arquivo.', 'err'); } };
+  inp.click();
+}
+function openImportarConsumo(g, arquivo) {
+  const md = D.monthDoc(mk) || {};
+  const nfCfg = S.config.notaFacil || { pessoas: [] };
+  const emps = D.rowsByStore(mk).flatMap((x) => x.rows.map((r) => ({ tipo: 'emp', id: r.emp.id, nome: r.emp.nome, funcao: r.emp.funcao || '', loja: x.store.name || x.store.nome || x.store.id })));
+  const nfs = (nfCfg.pessoas || []).map((p) => ({ tipo: 'nf', id: p.id, nome: p.nome }));
+  const destinos = [...nfs, ...emps];
+  const mapa = S.config.consumoMapa || {};
+  const esc0 = Object.fromEntries(g.grupos.map((x) => [x.nome, CO.sugerir(x.nome, destinos, mapa)]));
+  const val = (d) => (d ? `${d.tipo}:${d.id}` : '');
+  const sel = (x) => `<select class="in" data-co="${esc(x.nome)}"><option value="">— escolha —</option>
+    <optgroup label="Nota Fácil">${nfs.map((d) => `<option value="${val(d)}" ${val(esc0[x.nome]) === val(d) ? 'selected' : ''}>${esc(d.nome)}</option>`).join('')}</optgroup>
+    <optgroup label="Funcionários">${emps.map((d) => `<option value="${val(d)}" ${val(esc0[x.nome]) === val(d) ? 'selected' : ''}>${esc(d.nome)} · ${esc(d.loja)}</option>`).join('')}</optgroup>
+    <option value="ignorar" ${esc0[x.nome]?.tipo === 'ignorar' ? 'selected' : ''}>Não lançar</option></select>`;
+  const periodo = g.de && g.ate ? `${C.fmtDM ? C.fmtDM(g.de) : g.de.slice(8) + '/' + g.de.slice(5, 7)} a ${C.fmtDM ? C.fmtDM(g.ate) : g.ate.slice(8) + '/' + g.ate.slice(5, 7)}` : '';
+  openModal({
+    title: `Importar consumo — ${C.monthLabel(mk)}`,
+    wide: true,
+    body: `<p class="muted small">${esc(arquivo)} · ${g.grupos.reduce((a, x) => a + x.qtd, 0)} vendas${periodo ? ` · ${esc(periodo)}` : ''}. Confira para quem vai cada nome — a escolha fica guardada para os próximos meses.</p>
+      <div class="table-wrap"><table class="grid co-tab"><thead><tr><th>No arquivo</th><th>Vendas</th><th>Total</th><th>Lançar em</th></tr></thead><tbody>
+      ${g.grupos.map((x) => `<tr><td class="c-nome">${esc(CO.nomeLimpo(x.nome))}</td><td class="num">${x.qtd}</td><td class="num">${C.money(x.total)}</td><td>${sel(x)}</td></tr>`).join('')}
+      </tbody></table></div><p class="co-tot" id="co_tot"></p>
+      <label class="inline"><input type="checkbox" id="co_per" ${periodo ? 'checked' : 'disabled'}> Colocar o período do consumo como "${esc(periodo)}"</label>`,
+    onMount: (m) => {
+      const ler = () => Object.fromEntries(m.$$('[data-co]').map((s0) => { const v = s0.value; if (v === 'ignorar') return [s0.dataset.co, { tipo: 'ignorar' }]; if (!v) return [s0.dataset.co, null]; const [tipo, id] = v.split(':'); return [s0.dataset.co, { tipo, id }]; }));
+      const conta = () => { const e = ler(); const r = CO.somarPorDestino(g.grupos, e); const falta = g.grupos.filter((x) => !e[x.nome]).length;
+        m.$$('[data-co]').forEach((s0) => s0.classList.toggle('erro', !s0.value));
+        m.$('#co_tot').innerHTML = `Funcionários <b>${C.money(r.totalEmp) || '0,00'}</b> · Nota Fácil (${esc(nfs.map((d) => d.nome).join(', ') || '—')}) <b>${C.money(r.totalNf) || '0,00'}</b>${r.ignorado ? ` · não lançado <b>${C.money(r.ignorado)}</b>` : ''} · <b>total geral ${C.money(g.total)}</b>${falta ? ` <span class="badge warn">${falta} sem destino</span>` : ''}`; };
+      m.el.addEventListener('change', conta); conta(); m.el.__ler = ler;
+    },
+    actions: [{ label: 'Cancelar' }, { label: 'Lançar na folha', kind: 'primary', onClick: async (m) => {
+      const e = m.el.__ler();
+      const falta = g.grupos.filter((x) => !e[x.nome]).map((x) => CO.nomeLimpo(x.nome));
+      if (falta.length) { toast(`Escolha para quem vai: ${falta.join(', ')} (ou "Não lançar").`, 'err'); return false; }
+      const r = CO.somarPorDestino(g.grupos, e);
+      const atuais = emps.filter((d) => C.num(D.entryFor(mk, d.id)?.consumo) && !(d.id in r.emp));
+      if (atuais.length && !(await confirmBox(`${atuais.map((d) => d.nome.split(' ')[0]).join(', ')} já tem consumo lançado e não aparece no arquivo. Zerar o consumo deles?`, { okLabel: 'Zerar', cancelLabel: 'Manter' }))) atuais.length = 0;
+      for (const d of atuais) await D.setEntryField(mk, d.id, 'consumo', 0);
+      for (const [id, v] of Object.entries(r.emp)) await D.setEntryField(mk, id, 'consumo', v);
+      const atual = md.notaFacil || {};
+      await D.updateMonth(mk, { notaFacil: { ...atual, limite: atual.limite ?? nfCfg.limite ?? 850, valores: { ...(atual.valores || {}), ...Object.fromEntries(nfs.map((d) => [d.id, r.nf[d.id] || 0])) } } });
+      if (m.$('#co_per')?.checked && periodo) await D.updateMonth(mk, { consumoPeriodo: periodo });
+      await D.saveConfig({ consumoMapa: { ...mapa, ...Object.fromEntries(Object.entries(e).filter(([, v]) => v)) } });
+      await D.log('consumo_importado', `${mk} · ${arquivo} · ${C.money(g.total)}`);
+      render(root, mk);
+      toast(`Consumo lançado: funcionários ${C.money(r.totalEmp)} + Nota Fácil ${C.money(r.totalNf)} = ${C.money(C.round2(r.totalEmp + r.totalNf))}.`);
+    } }],
+  });
 }
 function openNotaFacilCfg() {
   const md = D.monthDoc(mk) || {};
@@ -353,6 +412,7 @@ function wire() {
       } else if (act === 'send') openSend();
       else if (act === 'reopen') await reabrirMes();
       else if (act === 'nfcfg') openNotaFacilCfg();
+      else if (act === 'importconsumo') escolherArquivoConsumo();
       else if (act === 'closemonth') await fecharMes();
     } catch (e) { toast(e.message, 'err'); }
   });

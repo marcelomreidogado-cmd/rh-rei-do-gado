@@ -332,3 +332,6 @@ table.grid.hp th small{display:block;font-weight:400;color:var(--muted);font-siz
 
 /* v1.46: folga comprada (trabalha e recebe; conta como folga da semana) */
 .x5grid td.fcomp,.x5grid td.fcomp.dom{background:var(--indigo-bg);color:var(--indigo);font-weight:700}.lg.fcomp{background:var(--indigo-bg);color:var(--indigo);padding:0 3px}.fl-grid td.fl-comp{background:var(--indigo-bg);color:var(--indigo);font-weight:700}
+
+/* v1.47: importar consumo */
+.co-tab select.in{min-width:180px}.co-tab select.erro{border-color:var(--red)}.co-tot{font-variant-numeric:tabular-nums;margin:8px 0}.nf-geral{margin:6px 2px 0;font-size:var(--fs-s);color:var(--ink2);font-variant-numeric:tabular-nums}

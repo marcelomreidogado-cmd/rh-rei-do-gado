@@ -19,3 +19,6 @@ __pycache__/
 
 # Dados fictícios da versão de teste (gerados na hora da prévia)
 public/demo-seed.json
+
+# v1.47: planilha FICTÍCIA de teste (consumo da loja)
+!tests/fixtures/*.xls
