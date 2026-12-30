@@ -112,9 +112,31 @@ export function rotularCartoes(root = document) {
     for (const tr of t.tBodies[0] ? t.tBodies[0].rows : []) [...tr.cells].forEach((td, i) => { if (!td.dataset.l && cab[i] && td.colSpan === 1) td.dataset.l = cab[i]; });
   }
 }
+/**
+ * v1.48.1 (Marcelo 30/12): "manter o mesmo alinhamento" — tabelas que se repetem por loja (mesma classe e mesmo numero de
+ * colunas, fora de janelas) ficam com as colunas na mesma posicao: cada coluna recebe a maior largura entre as lojas.
+ * No celular, tabelas que viram cartoes (cards-m) ficam de fora.
+ */
+export function alinharTabelas(root = document) {
+  const grupos = new Map();
+  for (const t of root.querySelectorAll('table')) {
+    if (!t.className || !t.tHead || t.closest('.modal')) continue;
+    if (t.classList.contains('cards-m') && window.innerWidth <= 600) { for (const c of t.tHead.rows[0]?.cells || []) { c.style.width = ''; c.style.minWidth = ''; } continue; }
+    (grupos.get(t.className) || grupos.set(t.className, []).get(t.className)).push(t);
+  }
+  for (const tabs of grupos.values()) {
+    if (tabs.length < 2) continue;
+    const heads = tabs.map((t) => [...(t.tHead.rows[0]?.cells || [])]);
+    const n = heads[0].length; if (!n || !heads.every((h) => h.length === n) || heads.some((h) => h.some((c) => c.colSpan > 1))) continue;
+    heads.flat().forEach((c) => { c.style.width = ''; c.style.minWidth = ''; });
+    const larg = [...Array(n).keys()].map((i) => Math.max(...heads.map((h) => h[i].getBoundingClientRect().width)));
+    heads.forEach((h) => h.forEach((c, i) => { c.style.width = `${larg[i]}px`; c.style.minWidth = `${larg[i]}px`; }));
+  }
+}
 if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
   let pend = false;
-  new MutationObserver(() => { if (pend) return; pend = true; requestAnimationFrame(() => { pend = false; rotularCartoes(); }); }).observe(document.documentElement, { childList: true, subtree: true });
+  new MutationObserver(() => { if (pend) return; pend = true; requestAnimationFrame(() => { pend = false; rotularCartoes(); alinharTabelas(); }); }).observe(document.documentElement, { childList: true, subtree: true });
+  window.addEventListener('resize', debounce(() => alinharTabelas(), 200));
 }
 
 /** Botão de ação demorada (enviar, importar, salvar): mostra "carregando" e impede o clique duplo. */
