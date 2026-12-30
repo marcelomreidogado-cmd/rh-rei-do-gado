@@ -801,3 +801,16 @@ export function grupoNoCiclo(g, mkAlvo, cicloViz, ciclo, primeiro = true) {
   if (!doms.length) return null;
   return gruposDaFolga5x2({ x: [primeiro ? doms[0] : doms[doms.length - 1]] }, N).x;
 }
+
+/**
+ * v1.48 (30/12): folgas de um EXTRA num conjunto de dias. vem = Set dos dias em que ele vem (null = nenhum).
+ * desde: dias antes dessa data ficam como estao (ja passaram). Devolve {folgas, cobre} so desses dias.
+ */
+export function folgasDoExtra({ dias, vem, atual = [], cobre = {}, desde = '' }) {
+  const at = new Set(atual);
+  const folgas = dias.filter((d) => (desde && d < desde ? at.has(d) : !(vem && vem.has(d))));
+  const co = Object.fromEntries(Object.entries(cobre || {}).filter(([d]) => !dias.includes(d) || (desde && d < desde) || (vem && vem.has(d))));
+  return { folgas, cobre: co };
+}
+/** Extra "parece 5x2" (gravado antes da v1.48, quando o gerador o tratava como funcionario): trabalha > 45% dos dias. */
+export const extraPareceCincoPorDois = (dias, atual) => !!atual && dias.filter((d) => !atual.includes(d)).length > dias.length * 0.45;

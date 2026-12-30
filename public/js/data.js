@@ -438,6 +438,28 @@ export async function editaDiaVizinho(mk, pid, d, k) {
   await save5x2Mes(mk, { ...resto, folgas, cobre, compradas });
   return { folgas, cobre, compradas };
 }
+/** v1.48: ajusta um EXTRA na semana da virada gravada no mes dono (dias = os 7 dias). Entra na equipe dele se faltar. */
+export async function ajustaExtraVizinho(mk, pid, dias, vem, desde) {
+  const doc = await S.store.get(COL.sundays, `5x2-${mk}`);
+  if (!doc || !doc.confirmado) return null;
+  const equipe = [...(doc.equipe || [])], folgas = { ...(doc.folgas || {}) }, cobre = { ...(doc.cobre || {}) };
+  const novo = !equipe.includes(pid);
+  if (novo && !(vem && vem.some((d) => dias.includes(d)))) return null; // nao vem nessa semana e nem esta la: nada a fazer
+  if (!novo && !(vem && vem.length)) { // sem dias escolhidos: so mexe se ainda estiver com cara de 5x2 (igual a regra do proprio mes)
+    const fl = folgas[pid] || []; // so a semana da virada (dias antes do inicio da 5x2 nao tem folga gravada)
+    if (dias.filter((d) => !fl.includes(d)).length <= dias.length * 0.45) return null;
+  }
+  if (novo) { equipe.push(pid); const todos = C.semanasDoMes(mk).flat(); folgas[pid] = todos.filter((d) => !dias.includes(d)); } // fora da semana: de folga
+  const ini = new Set(dias); const resto = (folgas[pid] || []).filter((d) => !ini.has(d));
+  const at = new Set(folgas[pid] || []);
+  const sem = dias.filter((d) => (!novo && desde && d < desde ? at.has(d) : !(vem && vem.includes(d))));
+  folgas[pid] = [...resto, ...sem].sort();
+  cobre[pid] = Object.fromEntries(Object.entries(cobre[pid] || {}).filter(([d]) => !ini.has(d) || (desde && d < desde) || (vem && vem.includes(d))));
+  if (!novo && JSON.stringify(folgas[pid]) === JSON.stringify([...(doc.folgas?.[pid] || [])].sort()) && JSON.stringify(cobre[pid]) === JSON.stringify(doc.cobre?.[pid] || {})) return null; // nada mudou: nao grava
+  const { id, ...r } = doc; void id;
+  await save5x2Mes(mk, { ...r, equipe, folgas, cobre });
+  return { folgas, cobre, equipe };
+}
 /** v1.46: folga comprada em lote (semana da virada fica no mes dono). pares = [[pid, data]]; on=false desfaz. */
 export async function compraVizinho(mk, pares, on) {
   const doc = await S.store.get(COL.sundays, `5x2-${mk}`);

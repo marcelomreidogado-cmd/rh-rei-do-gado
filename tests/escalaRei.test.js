@@ -729,3 +729,68 @@ test('v1.46: lote de folga comprada não pega extra; vizinho atualiza compradas;
   assert.match(v, /st\.mes\.compradas = \{\}; \/\/ v1\.46/);
   assert.match(v, /folgas: folgasLivres, cobre, unavailable, ausente, soAusentes: true/);
 });
+
+test('v1.48: dias do extra — semanais + avulsos − retirados; extra nunca entra na 5x2', async () => {
+  const v = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
+  assert.match(v, /const fixosExtra = new Set\(m\.pessoas\.filter\(\(p\) => p\.extra\)\.map\(\(p\) => p\.id\)\);/);
+  const i = v.indexOf('export function diasDoExtra'); const j = v.indexOf('\n}\n', i);
+  const fn = new Function('C', `${v.slice(i, j + 2).replace('export ', '')}; return diasDoExtra;`)(C);
+  const dias = C.semanasDoMes('2027-01').flat();
+  assert.equal(fn(null, '2027-01', dias), null);
+  assert.equal(fn({ semana: [], datas: {} }, '2027-01', dias), null);
+  const s = fn({ semana: [6], datas: { '2027-01': ['2027-01-05'] }, fora: { '2027-01': ['2027-01-09'] } }, '2027-01', dias);
+  assert.ok(s.has('2027-01-05') && s.has('2027-01-16') && !s.has('2027-01-09') && !s.has('2027-01-06'));
+});
+
+test('v1.48: gerar — extra sem dias com cara de 5x2 fica de folga; cobertura só nos dias em que vem; qualquer um pode ser extra', () => {
+  const v = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
+  assert.match(v, /if \(vem \|\| !velhas\[p\.id\] \|\| trab > diasG\.length \* 0\.45\)/);
+  assert.match(v, /Object\.entries\(velhoCo\[p\.id\] \|\| \{\}\)\.filter\(\(\[d\]\) => vem\.has\(d\)\)/);
+  assert.match(v, /class="eq-extra"/);
+  assert.match(v, /\|\| !!semanaDoVizinho\(w\[0\]\)/);
+});
+
+test('v1.48: folgasDoExtra mantém o que já passou e a cobertura só nos dias em que vem', () => {
+  const dias = ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'];
+  const r = E.folgasDoExtra({ dias, vem: new Set(['2027-01-02']), atual: ['2026-12-28'], cobre: { '2026-12-29': 'bingen', '2027-01-02': 'correas', '2027-01-03': 'bingen' }, desde: '2026-12-30' });
+  assert.deepEqual(r.folgas, ['2026-12-28', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-03']); // 29 ja passou: continua trabalhando
+  assert.deepEqual(r.cobre, { '2026-12-29': 'bingen', '2027-01-02': 'correas' });
+  assert.equal(E.extraPareceCincoPorDois(dias, ['2026-12-28', '2026-12-31']), true);
+  assert.equal(E.extraPareceCincoPorDois(dias, dias.slice(1)), false);
+});
+
+test('v1.48: extra na semana da virada grava no mês dono (entra na equipe de lá) e respeita o que já passou', async () => {
+  const { memoryStore } = await import('../public/js/store.js');
+  const D = await import('../public/js/data.js');
+  D.S.store = memoryStore(); D.S.user = { id: 'marcelo' };
+  await D.save5x2Mes('2026-12', { equipe: ['a', 't'], confirmado: true, folgas: { a: ['2026-12-28'], t: ['2026-12-28', '2026-12-30'] }, cobre: {}, extras: [] });
+  const w = ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'];
+  let r = await D.ajustaExtraVizinho('2026-12', 't', w, ['2027-01-02'], '2026-12-30');
+  assert.deepEqual(r.folgas.t.filter((d) => w.includes(d)), ['2026-12-28', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-03']);
+  assert.deepEqual(r.folgas.a, ['2026-12-28']);
+  r = await D.ajustaExtraVizinho('2026-12', 'novo', w, ['2027-01-02'], '');
+  assert.ok(r.equipe.includes('novo') && !r.folgas.novo.includes('2027-01-02') && r.folgas.novo.includes('2026-12-15'));
+  assert.equal(await D.ajustaExtraVizinho('2026-12', 'outro', w, null, ''), null);
+});
+
+test('v1.48: virada — extra sem dias marcado à mão continua; sem mudança não grava', async () => {
+  const { memoryStore } = await import('../public/js/store.js');
+  const D = await import('../public/js/data.js');
+  D.S.store = memoryStore(); D.S.user = { id: 'marcelo' };
+  const todos = C.semanasDoMes('2026-12').flat();
+  await D.save5x2Mes('2026-12', { equipe: ['t'], confirmado: true, folgas: { t: todos.filter((d) => d >= '2026-12-16' && d !== '2027-01-02') }, cobre: {}, extras: [] }); // 5x2 comeca em 16/12
+  const w = ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'];
+  assert.equal(await D.ajustaExtraVizinho('2026-12', 't', w, null, '2026-12-30'), null);
+  assert.ok(!(await D.S.store.get('rh_sundays', '5x2-2026-12')).folgas.t.includes('2027-01-02'));
+  assert.equal(await D.ajustaExtraVizinho('2026-12', 't', w, ['2027-01-02'], '2026-12-30'), null); // ja esta assim: nao grava
+});
+
+test('v1.48: virada — extra com cara de 5x2 na semana é ajustado mesmo sem dias', async () => {
+  const { memoryStore } = await import('../public/js/store.js');
+  const D = await import('../public/js/data.js');
+  D.S.store = memoryStore(); D.S.user = { id: 'marcelo' };
+  await D.save5x2Mes('2026-12', { equipe: ['t'], confirmado: true, folgas: { t: ['2026-12-28', '2027-01-01'] }, cobre: {}, extras: [] });
+  const w = ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'];
+  const r = await D.ajustaExtraVizinho('2026-12', 't', w, null, '2026-12-30');
+  assert.deepEqual(r.folgas.t, ['2026-12-28', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03']); // 29 ja passou
+});
