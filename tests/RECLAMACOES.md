@@ -45,6 +45,9 @@ Formato: data · onde · o que não pode voltar a acontecer.
 - 30/12 · versão B · o botão diz "Criar versão B (a partir da A)", nunca "Gerar" (ele entende que começa do zero).
 - 30/12 · tela da escala limpa · botões numa faixa só (no celular, faixa que desliza), versão A/B e "quem cobre" na mesma
   linha, legenda curta com siglas + ações (gerar de novo, alterar equipe); nada passa da largura.
+- 30/12 · legenda · cada sigla fica na mesma linha do seu texto; só mostra o que existe no negócio (Outro negócio sem FC;
+  cobrir e A/M só com mais de 1 loja). Outro negócio: nunca "a cada undefined semanas"; impressão sem botão;
+  "gerar de novo" pede confirmação; "Quem cobre outra loja" só com mais de 1 loja.
 
 ## Folha
 - 06/10 · fechar mês · dá para reabrir, corrigir e fechar de novo.
