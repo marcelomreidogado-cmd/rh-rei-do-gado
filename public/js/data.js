@@ -446,8 +446,8 @@ export async function ajustaExtraVizinho(mk, pid, dias, vem, desde) {
   const novo = !equipe.includes(pid);
   if (novo && !(vem && vem.some((d) => dias.includes(d)))) return null; // nao vem nessa semana e nem esta la: nada a fazer
   if (!novo && !(vem && vem.length)) { // sem dias escolhidos: so mexe se ainda estiver com cara de 5x2 (igual a regra do proprio mes)
-    const todos = C.semanasDoMes(mk).flat(), fl = folgas[pid] || [];
-    if (todos.filter((d) => !fl.includes(d)).length <= todos.length * 0.45) return null;
+    const fl = folgas[pid] || []; // so a semana da virada (dias antes do inicio da 5x2 nao tem folga gravada)
+    if (dias.filter((d) => !fl.includes(d)).length <= dias.length * 0.45) return null;
   }
   if (novo) { equipe.push(pid); const todos = C.semanasDoMes(mk).flat(); folgas[pid] = todos.filter((d) => !dias.includes(d)); } // fora da semana: de folga
   const ini = new Set(dias); const resto = (folgas[pid] || []).filter((d) => !ini.has(d));
