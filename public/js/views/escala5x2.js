@@ -1069,7 +1069,10 @@ async function trocaVersao(v) {
   versao = v;
   if (v === 'B' && !st.mesB) {
     if (!st.mesA) { versao = 'A'; return toast('Gere a escala oficial primeiro.', 'err'); }
-    st.mes = { ...st.mesA }; gerandoB = true; try { await gerar(st.mesA.equipe); } finally { gerandoB = false; } st.mesB = st.mes; toast('Versão B gerada — a versão A (oficial) continua igual.');
+    // v1.49 (Marcelo 30/12): a B nasce IGUAL a A (com tudo o que ele ja ajustou) e o sistema so sugere as semanas escolhidas
+    const copia = JSON.parse(JSON.stringify(st.mesA)); delete copia.id; delete copia.sessao; copia.alteradaB = false;
+    st.mes = copia; gerandoB = true; try { await salvaMes(st.mes); } finally { gerandoB = false; } st.mesB = st.mes;
+    draw(); abrirGerarPeriodo(true);
     return;
   }
   st.mes = v === 'B' ? st.mesB : st.mesA;
@@ -1089,15 +1092,15 @@ function infoAlteracao() {
  * v1.43 (Marcelo 16/12): gerar de novo SO num periodo — "essa coisa de ficar gerando tudo mata o que ja tinha feito".
  * O periodo vira semanas inteiras (segunda a domingo); fora delas folgas e coberturas ficam como estao.
  */
-function abrirGerarPeriodo() {
+function abrirGerarPeriodo(paraB = false) {
   const ws = semanas().filter((w) => w[0].slice(0, 7) === mk);
   const op = ws.map((w, i) => `<label class="inline gp-sem"><input type="checkbox" class="gp-w" value="${i}"> ${C.fmtDM(w[0])} a ${C.fmtDM(w[6])}</label>`).join('');
   openModal({
-    title: 'Gerar de novo — escolha o período',
-    body: `<p class="muted small">Marque só as semanas que quer refazer (segunda a domingo). As outras semanas ficam como estão, com os seus ajustes à mão. Depois confira o quadro "Conferência das folgas", que avisa se algum domingo ficou fora do ciclo.</p>
+    title: paraB ? 'Versão B — o que o sistema sugere de novo' : 'Gerar de novo — escolha o período',
+    body: `${paraB ? '<p class="x5-bnova">A versão B começou <b>igual à A</b>, com tudo o que você já fez. Marque as semanas que o sistema deve sugerir de novo — ele parte do que já está feito (folgas de domingo e quem cobre quem). Se fechar sem marcar, a B fica igual à A.</p>' : ''}<p class="muted small">Marque só as semanas que quer refazer (segunda a domingo). As outras semanas ficam como estão, com os seus ajustes à mão. Depois confira o quadro "Conferência das folgas", que avisa se algum domingo ficou fora do ciclo.</p>
       <div class="gp-lista">${op}</div><label class="inline"><input type="checkbox" class="gp-todas"> Mês inteiro (refaz tudo)</label>`,
     onMount: (md) => md.el.addEventListener('change', (e) => { if (e.target.classList.contains('gp-todas')) md.$$('.gp-w').forEach((c) => { c.checked = e.target.checked; }); }),
-    actions: [{ label: 'Cancelar' }, { label: 'Gerar', kind: 'primary', onClick: async (md) => {
+    actions: [{ label: paraB ? 'Deixar igual à A' : 'Cancelar', onClick: paraB ? () => toast('Versão B criada igual à A. Mude o que quiser — a A (oficial) continua igual.') : undefined }, { label: paraB ? 'Sugerir estas semanas' : 'Gerar', kind: 'primary', onClick: async (md) => {
       const sel = md.$$('.gp-w:checked').map((c) => ws[+c.value]);
       if (!sel.length) { toast('Marque pelo menos uma semana.', 'err'); return false; }
       if (sel.length === ws.length) { if (!(await confirmBox('Refazer o mês inteiro? As folgas e coberturas ajustadas à mão serão refeitas.', { okLabel: 'Refazer tudo' }))) return false; await gerar(); return; }
@@ -1127,12 +1130,23 @@ async function gerar(ids = null, soDias = null) {
       ? { ...gruposViz(), ...E.gruposDaFolga5x2(ant5x2.folgas, m.ciclo) } // sem domingo de folga no mes anterior: fica o grupo do plano (Igor/Jeferson -> 17/01)
       : { ...E.gruposDaEscalaDomingo({ escalas: escDom, pessoas: m.pessoas, unavailable: m.unavailable, ciclo: m.ciclo }), ...gruposViz() };
     const domingosFixos = ant5x2 ? {} : E.domingosDecididos({ escalas: escDom, pessoas: m.pessoas, inicio: m.inicio });
+    // v1.49 (Marcelo 30/12): "a B tem que aprender com a A" — ao refazer so algumas semanas, as outras (o que ele ja fez)
+    // viram ponto de partida: coberturas dele contam no aprendizado e o domingo continua do ultimo domingo de folga ja feito
+    const mantidos = antes ? semanas().flat().filter((d) => !soDias.has(d) && (!m.inicio || d >= m.inicio)) : [];
     const aprendido = E.aprendizadoCobertura(st.vizinhos?.ant?.cobre); // coberturas do mes anterior, com os ajustes a mao
+    if (antes) for (const [id, c] of Object.entries(antes.cobre || {})) for (const [d, u] of Object.entries(c || {})) if (u && mantidos.includes(d)) { (aprendido[id] = aprendido[id] || {})[u] = (aprendido[id][u] || 0) + 2; } // o que ele fez vale mais
     const diasG = semanas().flat().filter((d) => !m.inicio || d >= m.inicio);
     const eqL = equipeLista(); const vemExtra = Object.fromEntries(m.pessoas.filter((p) => p.extra).map((p) => [p.id, diasDoExtra(eqL.find((x) => x.id === p.id)?.diasExtra, mk, diasG)]).filter(([, v]) => v)); // v1.48
     const semDiasExtra = [];
     const fixosExtra = new Set(m.pessoas.filter((p) => p.extra).map((p) => p.id)); // v1.45/v1.48: extra nunca entra na 5x2 (Thamires aparecia o mes todo)
-    const args = { weeks: semanas(), pessoas: m.pessoas.filter((p) => !fixosExtra.has(p.id)), unidades: m.unidades, semFolga: m.semFolga, unavailable: m.unavailable, inicio: m.inicio, decididas: decididasViz(), gruposAntes, domingosFixos, aprendido, ciclo: m.ciclo };
+    let decid = decididasViz(), grAntes = gruposAntes;
+    if (antes && mantidos.length) {
+      const fm = Object.fromEntries(Object.entries(antes.folgas || {}).map(([id, l]) => [id, (l || []).filter((d) => mantidos.includes(d))]));
+      decid = { dias: [...new Set([...(decid?.dias || []), ...mantidos])], folgas: Object.fromEntries([...new Set([...Object.keys(decid?.folgas || {}), ...Object.keys(fm)])].map((id) => [id, [...(decid?.folgas?.[id] || []), ...(fm[id] || [])]])) };
+      const antesDoPeriodo = Object.fromEntries(Object.entries(fm).map(([id, l]) => [id, l.filter((d) => d < [...soDias].sort()[0])]));
+      grAntes = { ...gruposAntes, ...E.gruposDaFolga5x2(antesDoPeriodo, m.ciclo) }; // domingo segue o ultimo domingo de folga que ele ja deu
+    }
+    const args = { weeks: semanas(), pessoas: m.pessoas.filter((p) => !fixosExtra.has(p.id)), unidades: m.unidades, semFolga: m.semFolga, unavailable: m.unavailable, inicio: m.inicio, decididas: decid, gruposAntes: grAntes, domingosFixos, aprendido, ciclo: m.ciclo };
     const r = E.gerarRei(args);
     // v1.45: gerar de novo nao refaz o extra — ele fica com os dias marcados a mao (so entra quem ainda nao tinha dias)
     for (const p of m.pessoas) if (fixosExtra.has(p.id)) { const vem = vemExtra[p.id]; const trab = velhas[p.id] ? diasG.filter((d) => !velhas[p.id].includes(d)).length : 0;

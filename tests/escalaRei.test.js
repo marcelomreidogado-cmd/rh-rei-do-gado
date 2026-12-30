@@ -794,3 +794,11 @@ test('v1.48: virada — extra com cara de 5x2 na semana é ajustado mesmo sem di
   const r = await D.ajustaExtraVizinho('2026-12', 't', w, null, '2026-12-30');
   assert.deepEqual(r.folgas.t, ['2026-12-28', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03']); // 29 ja passou
 });
+
+test('v1.49: versão B nasce igual à A e aprende com as semanas já feitas', () => {
+  const v = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
+  assert.match(v, /const copia = JSON\.parse\(JSON\.stringify\(st\.mesA\)\)/);
+  assert.match(v, /abrirGerarPeriodo\(true\)/);
+  assert.match(v, /grAntes = \{ \.\.\.gruposAntes, \.\.\.E\.gruposDaFolga5x2\(antesDoPeriodo, m\.ciclo\) \}/);
+  assert.match(v, /decididas: decid, gruposAntes: grAntes/);
+});
