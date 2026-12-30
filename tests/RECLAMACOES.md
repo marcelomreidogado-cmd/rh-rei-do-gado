@@ -34,6 +34,8 @@ Formato: data · onde · o que não pode voltar a acontecer.
   28/12–03/01 e aparece igual em dezembro; "Salvar sem refazer" no outro mês também ajusta, sem apagar dias que já
   passaram; mudar os dias na versão B não deixa a A diferente; extra não tem "Folga comprada".
 
+- 30/12 · alinhamento · os dias ficam na mesma posição em todas as lojas (Bingen, Correas, Coronel), em 390 e 1440 px.
+
 ## Folha
 - 06/10 · fechar mês · dá para reabrir, corrigir e fechar de novo.
 - 30/10 · e-mail da contabilidade · sem Salário, Líquido e Nota Fácil.
