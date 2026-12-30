@@ -40,6 +40,10 @@ Formato: data · onde · o que não pode voltar a acontecer.
 - 30/12 · alinhamento sem cortar · alinhar não pode cortar texto ("185h15 de 184h48 (+0h27)" no Mês do Horário de cada um)
   nem criar rolagem nova; o conferir-abas reprova célula cortada.
 
+- 30/12 · versão B · nasce igual à A (com os ajustes à mão) e só sugere as semanas escolhidas; as semanas já feitas não
+  mudam e servem de base (domingo e coberturas); a A não muda.
+- 30/12 · versão B · o botão diz "Criar versão B (a partir da A)", nunca "Gerar" (ele entende que começa do zero).
+
 ## Folha
 - 06/10 · fechar mês · dá para reabrir, corrigir e fechar de novo.
 - 30/10 · e-mail da contabilidade · sem Salário, Líquido e Nota Fácil.

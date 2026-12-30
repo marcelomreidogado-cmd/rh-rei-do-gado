@@ -794,3 +794,34 @@ test('v1.48: virada — extra com cara de 5x2 na semana é ajustado mesmo sem di
   const r = await D.ajustaExtraVizinho('2026-12', 't', w, null, '2026-12-30');
   assert.deepEqual(r.folgas.t, ['2026-12-28', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03']); // 29 ja passou
 });
+
+test('v1.49: versão B nasce igual à A e aprende com as semanas já feitas', () => {
+  const v = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
+  assert.match(v, /const copia = JSON\.parse\(JSON\.stringify\(st\.mesA\)\)/);
+  assert.match(v, /abrirGerarPeriodo\(true\)/);
+  assert.match(v, /grAntes = \{ \.\.\.gruposAntes, \.\.\.E\.gruposDaFolga5x2\(antesDoPeriodo, m\.ciclo\) \}/);
+  assert.match(v, /decididas: decid, gruposAntes: grAntes/);
+});
+
+test('v1.49 (revisão): refazer só as semanas 3 em diante mantém as semanas 1–2 e o domingo continua do domingo dado à mão', () => {
+  const ps = equipe(), wj = C.semanasDoMes('2027-01'), un = comFechado([]);
+  const ind = () => '';
+  const base = E.gerarRei({ weeks: wj, pessoas: ps, unidades: un, unavailable: ind, ciclo: 4 });
+  const kept = [...wj[0], ...wj[1]], dom2 = wj[1][6];
+  const folgas = Object.fromEntries(Object.entries(base.folgas).map(([id, l]) => [id, l.filter((d) => kept.includes(d))]));
+  // "ajuste à mão": alguém sem domingo na 2ª semana ganha esse domingo no lugar da folga do meio da semana
+  const x = ps.find((p) => !folgas[p.id].includes(dom2) && !folgas[p.id].includes(wj[0][6]));
+  if (x) { const meio = folgas[x.id].find((d) => wj[1].includes(d) && C.weekday(d) !== 1); folgas[x.id] = folgas[x.id].filter((d) => d !== meio).concat(dom2); }
+  const grupos = { ...Object.fromEntries(Object.entries(base.plano).map(([id, p]) => [id, p.grupoDomingo])), ...E.gruposDaFolga5x2(folgas, 4) };
+  const r = E.gerarRei({ weeks: wj, pessoas: ps, unidades: un, unavailable: ind, decididas: { dias: kept, folgas }, gruposAntes: grupos, ciclo: 4 });
+  for (const p of ps) {
+    assert.deepEqual(r.folgas[p.id].filter((d) => kept.includes(d)).sort(), [...folgas[p.id]].sort(), `${p.id}: semanas 1–2 iguais ao que foi feito`);
+    wj.slice(2).forEach((w) => assert.equal(w.filter((d) => r.folgas[p.id].includes(d) && C.weekday(d) !== 1).length, 1, `${p.id} semana ${w[0]}: 1 folga além da segunda`));
+    const doms = r.folgas[p.id].filter((d) => C.weekday(d) === 0).sort();
+    for (let i = 1; i < doms.length; i++) assert.ok(C.isoDiffDays(doms[i - 1], doms[i]) >= 28, `${p.id}: domingo no ciclo de 4 (${doms})`);
+  }
+  assert.ok(x, 'achou alguém para o ajuste à mão');
+  const prox = new Date(Date.parse(dom2 + 'T12:00:00Z') + 28 * 864e5).toISOString().slice(0, 10);
+  if (prox <= wj[wj.length - 1][6]) assert.ok(r.folgas[x.id].includes(prox), `${x.id}: próximo domingo (${prox}) 4 semanas depois do dado à mão`);
+  else assert.ok(!r.folgas[x.id].some((d) => C.weekday(d) === 0 && d > dom2), `${x.id}: sem outro domingo antes de ${prox}`);
+});
