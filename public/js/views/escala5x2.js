@@ -501,7 +501,7 @@ function legendaSiglas(m, tz, carga, weeks) {
   if (uns.length > 1) l.push(par('cob', esc(sigla(uns[0]?.nome || 'Loja')), 'cobrindo outra loja'));
   l.push(par('af', 'Af', 'afastado'));
   if (modo === 'rei') l.push(par('devia', '&nbsp;', `domingo em que devia folgar (${m.ciclo === 4 ? 'trabalha 3, folga 1' : 'trabalha 2, folga 1'})`));
-  if (uns.length > 1 && Object.keys(m.funcoes || {}).length > 1) l.push(par('pap', 'A', 'atendimento'), par('pap', 'M', 'manipulação (quem faz as duas)'));
+  if ((m.pessoas || []).some(ehHib)) l.push(par('pap', 'A', 'atendimento'), par('pap', 'M', 'manipulação (quem faz as duas)'));
   l.push(par(modo === 'rei' ? 'abaixo' : 'baixo', '2', `abaixo do mínimo${modo === 'rei' ? ' (avaliar extra)' : ''}`));
   if (carga) l.push(`<span class="x5-lp">coluna <b>h</b> = horas da semana (meta ${C.metaSemanal(weeks[0][0], m.jornada)}h): <span class="lg wsf">−2h</span> falta <span class="lg wsp">+1h</span> passa <span class="lg fer">&nbsp;</span> feriado</span>`);
   return l.join('');
