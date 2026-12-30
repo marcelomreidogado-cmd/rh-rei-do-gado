@@ -195,6 +195,13 @@ function patchTotais() {
 }
 
 // ---------- Consumo Nota Facil (controle interno; nao vai no e-mail da contabilidade) ----------
+const m0 = (v) => C.money(v) || 'R$ 0,00';
+function totalGeralTxt() { // v1.47: consumo do mes = funcionarios + Nota Facil
+  const fu = C.round2(D.entriesOf(mk).filter((e) => !e.excluded).reduce((a, e) => a + C.num(e.consumo), 0));
+  const nf = C.notaFacil(S.config.notaFacil, (D.monthDoc(mk) || {}).notaFacil).total.consumo;
+  return `Consumo do mês — funcionários <b>${m0(fu)}</b> + Nota Fácil <b>${m0(nf)}</b> = <b>total geral ${m0(C.round2(fu + nf))}</b>`;
+}
+const atualizaTotalGeral = () => { const el = $('.nf-geral', root); if (el) el.innerHTML = totalGeralTxt(); };
 function notaFacilHtml(md, isClosed) {
   const nf = C.notaFacil(S.config.notaFacil, md.notaFacil);
   if (!nf.linhas.length) return '';
@@ -203,7 +210,7 @@ function notaFacilHtml(md, isClosed) {
     <div class="table-wrap nf-wrap"><table class="grid nf-tab"><thead><tr><th>Nome</th><th>Consumo</th><th>Disponível</th><th>Devido no mês</th></tr></thead><tbody>
     ${nf.linhas.map((l) => `<tr data-nf="${esc(l.id)}"><td class="c-nome">${esc(l.nome)}</td><td class="num"><input class="in money" inputmode="decimal" data-nf="${esc(l.id)}" value="${C.money(l.consumo)}" ${dis}></td><td class="num">${C.money(l.limite)}</td><td class="num nf-dev ${l.devido ? 'deve' : ''}" data-nfdev="${esc(l.id)}">${C.money(l.devido) || '—'}</td></tr>`).join('')}
     </tbody><tfoot><tr><th>Total</th><th class="num" data-nftot="consumo">${C.money(nf.total.consumo)}</th><th></th><th class="num" data-nftot="devido">${C.money(nf.total.devido) || '—'}</th></tr></tfoot></table></div>
-    ${(() => { const fu = C.round2(D.entriesOf(mk).filter((e) => !e.excluded).reduce((a, e) => a + C.num(e.consumo), 0)); return `<p class="nf-geral">Consumo do mês — funcionários <b>${C.money(fu) || '0,00'}</b> + Nota Fácil <b data-nftot="nf2">${C.money(nf.total.consumo) || '0,00'}</b> = <b>total geral ${C.money(C.round2(fu + nf.total.consumo)) || '0,00'}</b></p>`; })()}</section>`;
+    ${(() => { return `<p class="nf-geral">${totalGeralTxt()}</p>`; })()}</section>`;
 }
 async function salvarNotaFacil(id, valor) {
   const md = D.monthDoc(mk) || {};
@@ -214,6 +221,7 @@ async function salvarNotaFacil(id, valor) {
   for (const l of nf.linhas) { const c = $(`[data-nfdev="${CSS.escape(l.id)}"]`, root); if (c) { c.textContent = C.money(l.devido) || '—'; c.classList.toggle('deve', !!l.devido); } }
   const tc = $('[data-nftot=consumo]', root), td = $('[data-nftot=devido]', root);
   if (tc) tc.textContent = C.money(nf.total.consumo); if (td) td.textContent = C.money(nf.total.devido) || '—';
+  atualizaTotalGeral();
   return nf.linhas.find((l) => l.id === id);
 }
 // v1.47 (Marcelo 30/12): importar a listagem de consumo da loja e lancar sozinho (funcionarios + Nota Facil)
@@ -223,6 +231,12 @@ function escolherArquivoConsumo() {
     try { const g = CO.agrupar(CO.lerLinhas(await CO.lerArquivo(f))); if (!g.grupos.length) throw new Error('Nenhuma venda para funcionário no arquivo.'); openImportarConsumo(g, f.name); }
     catch (e) { toast(e.message || 'Não consegui ler o arquivo.', 'err'); } };
   inp.click();
+}
+/** Pergunta com 3 botoes; devolve o indice (fechar = 0). */
+function escolha3(msg, rotulos) {
+  return new Promise((res) => { let ok = false;
+    const md = openModal({ title: 'Importar consumo', body: `<p class="pre">${esc(msg)}</p>`, actions: rotulos.map((l, i) => ({ label: l, kind: i === 2 ? 'primary' : undefined, onClick: () => { ok = true; res(i); } })) });
+    const obs = new MutationObserver(() => { if (!document.body.contains(md.el)) { obs.disconnect(); if (!ok) res(0); } }); obs.observe(document.body, { childList: true }); });
 }
 function openImportarConsumo(g, arquivo) {
   const md = D.monthDoc(mk) || {};
@@ -241,7 +255,7 @@ function openImportarConsumo(g, arquivo) {
   openModal({
     title: `Importar consumo — ${C.monthLabel(mk)}`,
     wide: true,
-    body: `<p class="muted small">${esc(arquivo)} · ${g.grupos.reduce((a, x) => a + x.qtd, 0)} vendas${periodo ? ` · ${esc(periodo)}` : ''}. Confira para quem vai cada nome — a escolha fica guardada para os próximos meses.</p>
+    body: `<p class="muted small">${esc(arquivo)} · ${g.grupos.reduce((a, x) => a + x.qtd, 0)} vendas${periodo ? ` · ${esc(periodo)}` : ''}</p>${g.confere ? '' : `<p class="badge warn">O total das vendas lidas (${esc(m0(g.total))}) não bate com o rodapé do arquivo (${esc(m0(g.rodape))})${g.fora ? ` — ${esc(m0(g.fora))} ficaram de fora (canceladas ou outra operação)` : ''}. Confira o arquivo.</p>`}
       <div class="table-wrap"><table class="grid co-tab"><thead><tr><th>No arquivo</th><th>Vendas</th><th>Total</th><th>Lançar em</th></tr></thead><tbody>
       ${g.grupos.map((x) => `<tr><td class="c-nome">${esc(CO.nomeLimpo(x.nome))}</td><td class="num">${x.qtd}</td><td class="num">${C.money(x.total)}</td><td>${sel(x)}</td></tr>`).join('')}
       </tbody></table></div><p class="co-tot" id="co_tot"></p>
@@ -250,7 +264,7 @@ function openImportarConsumo(g, arquivo) {
       const ler = () => Object.fromEntries(m.$$('[data-co]').map((s0) => { const v = s0.value; if (v === 'ignorar') return [s0.dataset.co, { tipo: 'ignorar' }]; if (!v) return [s0.dataset.co, null]; const [tipo, id] = v.split(':'); return [s0.dataset.co, { tipo, id }]; }));
       const conta = () => { const e = ler(); const r = CO.somarPorDestino(g.grupos, e); const falta = g.grupos.filter((x) => !e[x.nome]).length;
         m.$$('[data-co]').forEach((s0) => s0.classList.toggle('erro', !s0.value));
-        m.$('#co_tot').innerHTML = `Funcionários <b>${C.money(r.totalEmp) || '0,00'}</b> · Nota Fácil (${esc(nfs.map((d) => d.nome).join(', ') || '—')}) <b>${C.money(r.totalNf) || '0,00'}</b>${r.ignorado ? ` · não lançado <b>${C.money(r.ignorado)}</b>` : ''} · <b>total geral ${C.money(g.total)}</b>${falta ? ` <span class="badge warn">${falta} sem destino</span>` : ''}`; };
+        m.$('#co_tot').innerHTML = `Funcionários <b>${m0(r.totalEmp)}</b> · Nota Fácil (${esc(nfs.map((d) => d.nome).join(', ') || '—')}) <b>${m0(r.totalNf)}</b>${r.ignorado ? ` · não lançado <b>${m0(r.ignorado)}</b>` : ''} · <b>total geral ${m0(g.total)}</b>${falta ? ` <span class="badge warn">${falta} sem destino</span>` : ''}`; };
       m.el.addEventListener('change', conta); conta(); m.el.__ler = ler;
     },
     actions: [{ label: 'Cancelar' }, { label: 'Lançar na folha', kind: 'primary', onClick: async (m) => {
@@ -258,14 +272,20 @@ function openImportarConsumo(g, arquivo) {
       const falta = g.grupos.filter((x) => !e[x.nome]).map((x) => CO.nomeLimpo(x.nome));
       if (falta.length) { toast(`Escolha para quem vai: ${falta.join(', ')} (ou "Não lançar").`, 'err'); return false; }
       const r = CO.somarPorDestino(g.grupos, e);
-      const atuais = emps.filter((d) => C.num(D.entryFor(mk, d.id)?.consumo) && !(d.id in r.emp));
-      if (atuais.length && !(await confirmBox(`${atuais.map((d) => d.nome.split(' ')[0]).join(', ')} já tem consumo lançado e não aparece no arquivo. Zerar o consumo deles?`, { okLabel: 'Zerar', cancelLabel: 'Manter' }))) atuais.length = 0;
-      for (const d of atuais) await D.setEntryField(mk, d.id, 'consumo', 0);
-      for (const [id, v] of Object.entries(r.emp)) await D.setEntryField(mk, id, 'consumo', v);
       const atual = md.notaFacil || {};
-      await D.updateMonth(mk, { notaFacil: { ...atual, limite: atual.limite ?? nfCfg.limite ?? 850, valores: { ...(atual.valores || {}), ...Object.fromEntries(nfs.map((d) => [d.id, r.nf[d.id] || 0])) } } });
+      const atuais = emps.filter((d) => C.num(D.entryFor(mk, d.id)?.consumo) && !(d.id in r.emp));
+      const atuaisNf = nfs.filter((d) => C.num((atual.valores || {})[d.id]) && !(d.id in r.nf));
+      let zerar = false;
+      if (atuais.length || atuaisNf.length) {
+        const q = await escolha3(`${[...atuaisNf, ...atuais].map((d) => d.nome.split(' ')[0]).join(', ')} já tem consumo lançado e não aparece no arquivo.`, ['Cancelar importação', 'Manter o que está', 'Zerar']);
+        if (q === 0) return false; zerar = q === 2;
+      }
+      const nfNovo = { ...(atual.valores || {}), ...r.nf };
+      if (zerar) { for (const d of atuais) await D.setEntryField(mk, d.id, 'consumo', 0); for (const d of atuaisNf) nfNovo[d.id] = 0; }
+      for (const [id, v] of Object.entries(r.emp)) await D.setEntryField(mk, id, 'consumo', v);
+      await D.updateMonth(mk, { notaFacil: { ...atual, limite: atual.limite ?? nfCfg.limite ?? 850, valores: nfNovo } });
       if (m.$('#co_per')?.checked && periodo) await D.updateMonth(mk, { consumoPeriodo: periodo });
-      await D.saveConfig({ consumoMapa: { ...mapa, ...Object.fromEntries(Object.entries(e).filter(([, v]) => v)) } });
+      await D.saveConfig({ consumoMapa: { ...mapa, ...Object.fromEntries(Object.entries(e).filter(([, v]) => v && v.tipo !== 'ignorar')) } }); // "Não lançar" vale so para este mes
       await D.log('consumo_importado', `${mk} · ${arquivo} · ${C.money(g.total)}`);
       render(root, mk);
       toast(`Consumo lançado: funcionários ${C.money(r.totalEmp)} + Nota Fácil ${C.money(r.totalNf)} = ${C.money(C.round2(r.totalEmp + r.totalNf))}.`);
@@ -378,7 +398,7 @@ function wire() {
       if (f === 'dias') t.value = e.dias || '';
       else if (f === 'liquido') { t.value = C.money(liquidoDe(D.emp(empId), e)); t.classList.toggle('auto', e.liquido == null && D.payslipOf(mk, empId)?.liquido != null); }
       else if (f !== 'descAdicNota' && f !== 'obs') t.value = C.money(f === 'assiduidade' ? C.rowView(e, S.leaves, mk, S.config.vt).assiduidade : e[f]);
-      patchRow(empId); patchTotais();
+      patchRow(empId); patchTotais(); if (f === 'consumo') atualizaTotalGeral();
       if (months.length) toast(`${COLS.find((c) => c.k === f).label} de ${D.emp(empId).nome.split(' ')[0]} também atualizado em: ${months.map((m) => C.monthLabel(m)).join(', ')}.`, 'ok', 6000);
     } catch (e) { toast(e.message, 'err'); render(root, mk); }
   });

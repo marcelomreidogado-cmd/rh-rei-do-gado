@@ -10,7 +10,9 @@ const valor = (v) => {
   const n = t.includes(',') ? Number(t.replace(/\./g, '').replace(',', '.')) : Number(t);
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
 };
-const dataBR = (v) => { const m = String(v ?? '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : ''; };
+const dataBR = (v) => {
+  if (typeof v === 'number' && v > 30000 && v < 80000) { const d = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 864e5); return d.toISOString().slice(0, 10); } // data do Excel em numero
+  const m = String(v ?? '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : ''; };
 
 /** Linhas da planilha (array de arrays, 1a linha com cabecalho) -> [{nome, total, data, loja}] so das vendas para funcionarios. */
 export function lerLinhas(aoa) {
@@ -18,13 +20,14 @@ export function lerLinhas(aoa) {
   if (iCab < 0) throw new Error('Não achei as colunas "Cliente/Fornecedor" e "Total" no arquivo.');
   const cab = aoa[iCab].map((c) => sem(c));
   const col = (re) => cab.findIndex((c) => re.test(c));
-  const cCli = col(/CLIENTE/), cTot = col(/^TOTAL$/), cEm = col(/EMISSAO/), cOp = col(/OPERACAO \(NOME\)/), cSt = col(/^STATUS$/), cUs = col(/USUARIO/);
-  const out = [];
+  const cCli = col(/CLIENTE/), cTot = col(/^TOTAL$/), cEm = col(/EMISSAO/), cOp = col(/OPERACAO \(NOME\)/), cSt = col(/^STATUS$/), cSi = col(/^SITUACAO$/), cUs = col(/USUARIO/);
+  const out = []; out.rodape = null; out.fora = 0;
   for (const r of aoa.slice(iCab + 1)) {
-    const nome = sem(r?.[cCli]); if (!nome) continue; // rodape com o total
-    if (cSt >= 0 && /CANCEL/.test(sem(r[cSt]))) continue;
+    const nome = sem(r?.[cCli]);
+    if (!nome) { const v = valor(r?.[cTot]); if (v) out.rodape = v; continue; } // rodape com o total do arquivo
+    if ((cSt >= 0 && /CANCEL/.test(sem(r[cSt]))) || (cSi >= 0 && /CANCEL/.test(sem(r[cSi])))) { out.fora = Math.round((out.fora + valor(r[cTot])) * 100) / 100; continue; }
     const op = cOp >= 0 ? sem(r[cOp]) : '';
-    if (op && !/FUNCIONARIO|CONSUMO/.test(op) && !/CONSUMO/.test(nome)) continue;
+    if (op && !/FUNCIONARIO|CONSUMO/.test(op) && !/CONSUMO/.test(nome)) { out.fora = Math.round((out.fora + valor(r[cTot])) * 100) / 100; continue; }
     out.push({ nome, total: valor(r[cTot]), data: cEm >= 0 ? dataBR(r[cEm]) : '', loja: cUs >= 0 ? sem(r[cUs]) : '' });
   }
   return out;
@@ -36,7 +39,9 @@ export function agrupar(linhas) {
   for (const l of linhas) { const g = m.get(l.nome) || { nome: l.nome, qtd: 0, total: 0 }; g.qtd++; g.total = Math.round((g.total + l.total) * 100) / 100; m.set(l.nome, g); }
   const datas = linhas.map((l) => l.data).filter(Boolean).sort();
   const grupos = [...m.values()].sort((a, b) => a.nome.localeCompare(b.nome));
-  return { grupos, de: datas[0] || '', ate: datas[datas.length - 1] || '', total: Math.round(grupos.reduce((a, g) => a + g.total, 0) * 100) / 100 };
+  const total = Math.round(grupos.reduce((a, g) => a + g.total, 0) * 100) / 100;
+  // confere com o rodape do arquivo (o que ficou de fora: canceladas ou outra operacao)
+  return { grupos, de: datas[0] || '', ate: datas[datas.length - 1] || '', total, rodape: linhas.rodape ?? null, fora: linhas.fora || 0, confere: linhas.rodape == null || Math.abs(linhas.rodape - total - (linhas.fora || 0)) < 0.005 || Math.abs(linhas.rodape - total) < 0.005 };
 }
 
 /** "IGOR MANIPULADOR LOJA CONSUMO" -> "IGOR MANIPULADOR" (tira as palavras do sistema da loja). */
@@ -79,5 +84,5 @@ export async function lerArquivo(file) {
   const buf = await file.arrayBuffer();
   const wb = window.XLSX.read(buf, { type: 'array', raw: false, cellDates: false });
   const sh = wb.Sheets[wb.SheetNames[0]];
-  return window.XLSX.utils.sheet_to_json(sh, { header: 1, raw: false, defval: '' });
+  return window.XLSX.utils.sheet_to_json(sh, { header: 1, raw: true, defval: '' }); // raw: numero vem como numero (1234.56), sem formatacao
 }

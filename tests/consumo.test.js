@@ -31,3 +31,21 @@ test('soma por destino e separa Nota Fácil, funcionários e não lançado', () 
   const r = CO.somarPorDestino(grupos, { A: { tipo: 'emp', id: 'e1' }, B: { tipo: 'emp', id: 'e1' }, C: { tipo: 'nf', id: 'm' }, D: { tipo: 'ignorar' } });
   assert.deepEqual(r, { emp: { e1: 15.5 }, nf: { m: 100 }, ignorado: 1, totalEmp: 15.5, totalNf: 100 });
 });
+
+test('célula numérica (1.234,56), data do Excel em número, canceladas e conferência com o rodapé', () => {
+  const cab = ['Status', 'Emissão', 'Cliente/Fornecedor', 'Total', 'Operação (Nome)', 'Situação'];
+  const aoa = [cab, ['NF Pendente', 46357, 'ANA LOJA CONSUMO', 1234.56, 'VENDA PARA FUNCIONARIOS', ''], ['NF Pendente', '03/12/2026', 'ANA LOJA CONSUMO', '10,44', 'VENDA PARA FUNCIONARIOS', 'Cancelada'],
+    ['', '', '', 1245, '', '']];
+  const l = CO.lerLinhas(aoa); const g = CO.agrupar(l);
+  assert.equal(g.total, 1234.56); assert.equal(g.fora, 10.44); assert.equal(g.rodape, 1245); assert.equal(g.confere, true);
+  assert.equal(g.de, '2026-12-01');
+  const g2 = CO.agrupar(CO.lerLinhas([cab, ['NF Pendente', '01/12/2026', 'ANA LOJA CONSUMO', 50, 'VENDA PARA FUNCIONARIOS', ''], ['', '', '', 60, '', '']]));
+  assert.equal(g2.confere, false);
+});
+
+test('tela: "Não lançar" não fica guardado; Nota Fácil fora do arquivo só zera se escolher', () => {
+  const v = fs.readFileSync(new URL('../public/js/views/folha.js', import.meta.url), 'utf8');
+  assert.match(v, /v && v\.tipo !== 'ignorar'/);
+  assert.match(v, /const nfNovo = \{ \.\.\.\(atual\.valores \|\| \{\}\), \.\.\.r\.nf \};/);
+  assert.match(v, /\['Cancelar importação', 'Manter o que está', 'Zerar'\]/);
+});
