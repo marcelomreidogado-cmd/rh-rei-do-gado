@@ -312,11 +312,11 @@ function abrirEquipe() {
       const r = ler(); const antes = new Set(st.mes?.equipe || []);
       // v1.45 (Marcelo 21/12): incluir um extra (ou tirar alguem) SEM refazer o mes — quem entra vem com folga em todos
       // os dias e ele marca na grade os dias em que trabalha; quem sai some so dele. O resto da escala fica igual.
-      const dxAntes = Object.fromEntries(equipeLista().map((x) => [x.id, JSON.stringify(x.diasExtra || null)])); // v1.48
+      const dxAntes = Object.fromEntries(equipeLista().map((x) => [x.id, JSON.stringify(x.diasExtra || null) + (x.extra ? '|x' : '')])); // v1.48 (virar extra tambem conta)
       const ids = await salvaEquipe(r.lista, r.marcados);
       const novos = ids.filter((id) => !antes.has(id)), saiu = [...antes].filter((id) => !r.marcados.has(id));
       const ini = inicio5x2(), dias = semanas().flat().filter((d) => !ini || d >= ini);
-      const mudouDias = r.lista.filter((x) => x.extra && antes.has(x.id) && r.marcados.has(x.id) && JSON.stringify(x.diasExtra || null) !== (dxAntes[x.id] ?? 'null'));
+      const mudouDias = r.lista.filter((x) => x.extra && antes.has(x.id) && r.marcados.has(x.id) && JSON.stringify(x.diasExtra || null) + '|x' !== (dxAntes[x.id] ?? 'null'));
       if (st.mes?.folgas && (novos.length || saiu.length || mudouDias.length)) {
         const fo = { ...st.mes.folgas }, co = { ...(st.mes.cobre || {}) };
         const folgaDoExtra = (x) => { const vem = diasDoExtra(x?.diasExtra, mk, dias); return vem ? dias.filter((d) => !vem.has(d)) : [...dias]; };
