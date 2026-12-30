@@ -48,6 +48,8 @@ Formato: data · onde · o que não pode voltar a acontecer.
 - 30/12 · legenda · cada sigla fica na mesma linha do seu texto; só mostra o que existe no negócio (Outro negócio sem FC;
   cobrir e A/M só com mais de 1 loja). Outro negócio: nunca "a cada undefined semanas"; impressão sem botão;
   "gerar de novo" pede confirmação; "Quem cobre outra loja" só com mais de 1 loja.
+- 30/12 · folha para imprimir/WhatsApp · lojas separadas (faixa colorida), semanas separadas, cobertura na cor da loja
+  (Bin amarelo, Cor verde, Corn azul — Cor é Correas, Corn é Coronel), horário sem texto cortado ("dias diferentes: 05/...").
 
 ## Folha
 - 06/10 · fechar mês · dá para reabrir, corrigir e fechar de novo.

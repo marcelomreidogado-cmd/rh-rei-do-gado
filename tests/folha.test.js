@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { montarFolha, htmlFolha } from '../public/js/views/escalaFolha.js';
@@ -34,4 +35,11 @@ test('v1.41: cabeçalho com horário de cada dia, dias especiais e abertura extr
   assert.match(f.especiais, /24\/12/);
   assert.equal(f.grupos[0].pessoas[0].cel[2].k, 't'); // segunda com abertura extra: trabalha, nao "fechada"
   assert.ok(f.dias[0].esp);
+});
+
+test('v1.50: folha da equipe — cor de cada loja, dias com horário diferente marcados e listados', async () => {
+  const { ljDe } = await import('../public/js/views/escalaFolha.js');
+  assert.equal(ljDe('Bingen'), 'lj-bin'); assert.equal(ljDe('Correas'), 'lj-cor'); assert.equal(ljDe('Coronel'), 'lj-corn'); assert.equal(ljDe('Loja X'), '');
+  const v = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
+  assert.match(v, /FIXAS = \{ bingen: 'Bin', correas: 'Cor', coronel: 'Corn' \}/);
 });

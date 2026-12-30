@@ -8,7 +8,7 @@ import { S } from '../data.js';
 import { esc, $, toast, openModal, confirmBox, alinharTabelas } from '../ui.js';
 import { awayReason } from './escala.js';
 import * as E from '../escalaRei.js';
-import { montarFolha, htmlFolha, desenharFolha } from './escalaFolha.js';
+import { montarFolha, htmlFolha, desenharFolha, ljDe } from './escalaFolha.js';
 
 let root, mk, modo = 'rei', st; // st: { cfg, mes } (rei) ou { outro } (outro)
 let lojaHs = null; // loja escolhida no quadro "Entradas por loja"
@@ -29,9 +29,14 @@ let siglas = {};
 function montaSiglas(unidades) {
   siglas = {};
   const nomes = Object.values(unidades).map((u) => limpa(u.nome));
+  // v1.50 (Marcelo 30/12): siglas do Rei do Gado — Bin = Bingen, Cor = Correas, Corn = Coronel
+  const FIXAS = { bingen: 'Bin', correas: 'Cor', coronel: 'Corn' };
+  for (const n of nomes) { const fx = Object.entries(FIXAS).find(([k]) => n.toLowerCase().includes(k)); if (fx) siglas[n] = fx[1]; }
+  const usadas = new Set(Object.values(siglas));
   for (const n of nomes) {
+    if (siglas[n]) continue;
     const cands = [n.slice(0, 3), n.slice(0, 2) + n.slice(-1), n[0] + n.slice(-2), n.slice(0, 4)];
-    siglas[n] = cands.find((c) => nomes.every((o) => o === n || o.slice(0, 3) !== c)) || n.slice(0, 4);
+    siglas[n] = cands.find((c) => !usadas.has(c) && nomes.every((o) => o === n || o.slice(0, 3) !== c)) || n.slice(0, 4); usadas.add(siglas[n]);
   }
 }
 const sigla = (n) => siglas[limpa(n)] || limpa(n).slice(0, 3);
@@ -459,7 +464,7 @@ function telaEscala() {
         const vai = (m.cobre[p.id] || {})[d];
         const tn = cg?.dias[d];
         if (f && m.compradas?.has(`${p.id}|${d}`) && !(vai && m.unidades[vai])) return `<td class="c fcomp ${sem} ${dom}" data-p="${esc(p.id)}" data-d="${d}" title="Folga comprada — trabalha neste dia e recebe; já conta como folga da semana. Clique para mudar">FC</td>`; // v1.46
-        if (vai && m.unidades[vai]) return `<td class="c cob ${sem} ${dom}" data-p="${esc(p.id)}" data-d="${d}" title="Cobrindo ${esc(m.unidades[vai].nome)}${tn ? ` · ${tn.ini}–${tn.fim} (${C.fmtH(tn.horas)})` : ''} — clique para mudar">${esc(sigla(m.unidades[vai].nome))}</td>`;
+        if (vai && m.unidades[vai]) return `<td class="c cob ${ljDe(m.unidades[vai].nome)} ${sem} ${dom}" data-p="${esc(p.id)}" data-d="${d}" title="Cobrindo ${esc(m.unidades[vai].nome)}${tn ? ` · ${tn.ini}–${tn.fim} (${C.fmtH(tn.horas)})` : ''} — clique para mudar">${esc(sigla(m.unidades[vai].nome))}</td>`;
         // hibrido trabalhando: mostra se no dia faz atendimento (a) ou manipulacao (m)
         const papel = !f && ehHib(p) ? C.contagem5x2({ pessoas: m.pessoas, unidade: u, unidades: m.unidades, d, folgas: (m.folgasLivres || m.folgas), cobre: m.cobre, unavailable: m.unavailable }).papel[p.id] : '';
         const pTxt = papel ? (m.funcoes[papel] || papel) : '';
@@ -498,7 +503,7 @@ function legendaSiglas(m, tz, carga, weeks) {
   l.push(par('f', 'F', 'folga'), par('ff', 'F', 'folga (loja fechada)'));
   if (uns.some((un) => Object.values(un.extras || {}).some((x) => x.tipo === 'fechado'))) l.push(par('fe', 'Fe', 'feriado (loja fechada, não conta como folga)'));
   if (tz.temMulti) l.push(par('tna', 'Abre', 'abertura'), par('tnm', 'Meio', 'intermediário'), par('tnf', 'Fecha', 'fechamento'));
-  if (uns.length > 1) l.push(par('cob', esc(sigla(uns[0]?.nome || 'Loja')), 'cobrindo outra loja'));
+  if (uns.length > 1) l.push(`<span class="x5-lp">${uns.map((un) => `<span class="lg cob ${ljDe(un.nome)}">${esc(sigla(un.nome))}</span>`).join(' ')} cobrindo a loja (${uns.map((un) => `${esc(sigla(un.nome))} = ${esc(un.nome)}`).join(', ')})</span>`);
   l.push(par('af', 'Af', 'afastado'));
   if (modo === 'rei') l.push(par('devia', '&nbsp;', `domingo em que devia folgar (${m.ciclo === 4 ? 'trabalha 3, folga 1' : 'trabalha 2, folga 1'})`));
   if ((m.pessoas || []).some(ehHib)) l.push(par('pap', 'A', 'atendimento'), par('pap', 'M', 'manipulação (quem faz as duas)'));

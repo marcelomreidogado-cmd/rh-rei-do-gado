@@ -829,6 +829,6 @@ test('v1.49 (revisão): refazer só as semanas 3 em diante mantém as semanas 1�
 test('v1.49.1: legenda da escala mostra A/M para quem faz as duas funções, mesmo com 1 loja', () => {
   const v = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
   assert.match(v, /if \(\(m\.pessoas \|\| \[\]\)\.some\(ehHib\)\) l\.push\(par\('pap', 'A'/);
-  assert.match(v, /if \(uns\.length > 1\) l\.push\(par\('cob'/);
+  assert.match(v, /if \(uns\.length > 1\) l\.push\(`<span class="x5-lp">/);
   assert.match(v, /if \(modo === 'rei'\) l\.push\(par\('fcomp', 'FC'/);
 });
