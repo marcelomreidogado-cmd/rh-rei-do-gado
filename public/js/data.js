@@ -438,6 +438,23 @@ export async function editaDiaVizinho(mk, pid, d, k) {
   await save5x2Mes(mk, { ...resto, folgas, cobre, compradas });
   return { folgas, cobre, compradas };
 }
+/** v1.48: ajusta um EXTRA na semana da virada gravada no mes dono (dias = os 7 dias). Entra na equipe dele se faltar. */
+export async function ajustaExtraVizinho(mk, pid, dias, vem, desde) {
+  const doc = await S.store.get(COL.sundays, `5x2-${mk}`);
+  if (!doc || !doc.confirmado) return null;
+  const equipe = [...(doc.equipe || [])], folgas = { ...(doc.folgas || {}) }, cobre = { ...(doc.cobre || {}) };
+  const novo = !equipe.includes(pid);
+  if (novo && !(vem && vem.some((d) => dias.includes(d)))) return null; // nao vem nessa semana e nem esta la: nada a fazer
+  if (novo) { equipe.push(pid); const todos = C.semanasDoMes(mk).flat(); folgas[pid] = todos.filter((d) => !dias.includes(d)); } // fora da semana: de folga
+  const ini = new Set(dias); const resto = (folgas[pid] || []).filter((d) => !ini.has(d));
+  const at = new Set(folgas[pid] || []);
+  const sem = dias.filter((d) => (!novo && desde && d < desde ? at.has(d) : !(vem && vem.includes(d))));
+  folgas[pid] = [...resto, ...sem].sort();
+  cobre[pid] = Object.fromEntries(Object.entries(cobre[pid] || {}).filter(([d]) => !ini.has(d) || (desde && d < desde) || (vem && vem.includes(d))));
+  const { id, ...r } = doc; void id;
+  await save5x2Mes(mk, { ...r, equipe, folgas, cobre });
+  return { folgas, cobre, equipe };
+}
 /** v1.46: folga comprada em lote (semana da virada fica no mes dono). pares = [[pid, data]]; on=false desfaz. */
 export async function compraVizinho(mk, pares, on) {
   const doc = await S.store.get(COL.sundays, `5x2-${mk}`);

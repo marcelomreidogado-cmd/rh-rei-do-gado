@@ -749,3 +749,26 @@ test('v1.48: gerar — extra sem dias com cara de 5x2 fica de folga; cobertura s
   assert.match(v, /class="eq-extra"/);
   assert.match(v, /\|\| !!semanaDoVizinho\(w\[0\]\)/);
 });
+
+test('v1.48: folgasDoExtra mantém o que já passou e a cobertura só nos dias em que vem', () => {
+  const dias = ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'];
+  const r = E.folgasDoExtra({ dias, vem: new Set(['2027-01-02']), atual: ['2026-12-28'], cobre: { '2026-12-29': 'bingen', '2027-01-02': 'correas', '2027-01-03': 'bingen' }, desde: '2026-12-30' });
+  assert.deepEqual(r.folgas, ['2026-12-28', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-03']); // 29 ja passou: continua trabalhando
+  assert.deepEqual(r.cobre, { '2026-12-29': 'bingen', '2027-01-02': 'correas' });
+  assert.equal(E.extraPareceCincoPorDois(dias, ['2026-12-28', '2026-12-31']), true);
+  assert.equal(E.extraPareceCincoPorDois(dias, dias.slice(1)), false);
+});
+
+test('v1.48: extra na semana da virada grava no mês dono (entra na equipe de lá) e respeita o que já passou', async () => {
+  const { memoryStore } = await import('../public/js/store.js');
+  const D = await import('../public/js/data.js');
+  D.S.store = memoryStore(); D.S.user = { id: 'marcelo' };
+  await D.save5x2Mes('2026-12', { equipe: ['a', 't'], confirmado: true, folgas: { a: ['2026-12-28'], t: ['2026-12-28', '2026-12-30'] }, cobre: {}, extras: [] });
+  const w = ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'];
+  let r = await D.ajustaExtraVizinho('2026-12', 't', w, ['2027-01-02'], '2026-12-30');
+  assert.deepEqual(r.folgas.t.filter((d) => w.includes(d)), ['2026-12-28', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-03']);
+  assert.deepEqual(r.folgas.a, ['2026-12-28']);
+  r = await D.ajustaExtraVizinho('2026-12', 'novo', w, ['2027-01-02'], '');
+  assert.ok(r.equipe.includes('novo') && !r.folgas.novo.includes('2027-01-02') && r.folgas.novo.includes('2026-12-15'));
+  assert.equal(await D.ajustaExtraVizinho('2026-12', 'outro', w, null, ''), null);
+});
