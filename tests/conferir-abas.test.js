@@ -57,7 +57,7 @@ test('Abas: todas abrem sem erro e sem passar da largura da tela (390 e 1440 px,
             if (pior) culpado = `${pior.el.tagName.toLowerCase()}${pior.el.id ? '#' + pior.el.id : ''}${typeof pior.el.className === 'string' && pior.el.className.trim() ? '.' + pior.el.className.trim().split(/\s+/).slice(0, 3).join('.') : ''} (até ${Math.round(pior.r)} px)`;
           }
           // v1.48.1 (Marcelo 30/12): tabelas que se repetem por loja tem que ficar com as colunas alinhadas
-          const g = new Map(); for (const t of document.querySelectorAll('#app table')) { if (!t.className || !t.tHead || (t.classList.contains('cards-m') && W <= 600)) continue; (g.get(t.className) || g.set(t.className, []).get(t.className)).push(t); }
+          const g = new Map(); for (const t of document.querySelectorAll('#app table')) { if (!t.className || !t.tHead || (t.classList.contains('cards-m') && W <= 600)) continue; const k = `${t.className}|${t.tHead.rows[0]?.cells.length || 0}`; (g.get(k) || g.set(k, []).get(k)).push(t); }
           const desal = [...g].filter(([, T]) => T.length > 1).map(([k, T]) => { const P = T.map((t) => [...t.tHead.rows[0].cells].map((c) => c.getBoundingClientRect().left - t.getBoundingClientRect().left));
             if (!P.every((p) => p.length === P[0].length)) return null; const d = Math.max(...P[0].map((x, i) => Math.max(...P.map((p) => p[i])) - Math.min(...P.map((p) => p[i])))); return d > 1 ? `${k} (${Math.round(d)} px)` : null; }).filter(Boolean);
           // e o alinhamento nao pode cortar texto (celulas sem campo/botao)
