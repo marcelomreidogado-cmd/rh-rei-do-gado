@@ -37,6 +37,12 @@ export function montarFolha({ m, dias, carga, sigla, mk, loja = '', nomeCurto = 
   const horario = (p) => {
     const cg = carga?.[p.id]; if (!cg) return '';
     const ok = Object.entries(cg.dias || {}).filter(([d, t]) => d.slice(0, 7) === mk && !t.diferente && !t.manual && t.ini && trabalha(p, d)).sort(([a], [b]) => a.localeCompare(b));
+    if (p.extra) { // v1.50: extra mostra os dias que vem — dia da semana que repete e os dias avulsos
+      const porDow = {}; for (const [d, t] of ok) (porDow[C.weekday(d)] = porDow[C.weekday(d)] || []).push([d, t]);
+      const rep = Object.entries(porDow).filter(([, l]) => l.length > 1).map(([w, l]) => `${NOMEW[w]} ${l[0][1].ini}–${l[0][1].fim}`);
+      const avulsos = Object.values(porDow).filter((l) => l.length === 1).map(([[d]]) => `${NOMEW[C.weekday(d)]} ${d.slice(8)}/${d.slice(5, 7)}`);
+      return [...rep, ...avulsos].join(' · ');
+    }
     const fixa = ok.find(([d]) => [2, 3, 4, 5].includes(C.weekday(d)));
     if (fixa) return `Ter–Sex ${fixa[1].ini}–${fixa[1].fim}`;
     const outro = ok[0]; return outro ? `${NOMEW[C.weekday(outro[0])]} ${outro[1].ini}–${outro[1].fim}` : ''; // extra que so vem no sabado
@@ -108,8 +114,9 @@ export function desenharFolha(f, { escala = 2 } = {}) {
   const medN = document.createElement('canvas').getContext('2d');
   for (const l of linhas) if (l.tipo === 'p') { medN.font = 'bold 14px system-ui, sans-serif'; const nw = medN.measureText(l.p.nome).width; medN.font = '11px system-ui, sans-serif';
     const fu0 = l.de ? `de ${l.de}` : (l.p.funcao || ''); const cabe = medN.measureText(fu0).width <= nomeW - nw - 18;
-    l.linha2 = cabe ? l.p.horario || '' : [fu0, l.p.horario].filter(Boolean).join(' · '); }
-  const alt = (l) => (l.tipo === 'p' ? (l.linha2 ? linhaH2 : linhaH) : l.tipo === 'loja' ? faixaH : l.tipo === 'vao' ? vaoH : 22);
+    l.linha2 = cabe ? l.p.horario || '' : [fu0, l.p.horario].filter(Boolean).join(' · ');
+    if (l.linha2) { medN.font = '11px system-ui, sans-serif'; const pal = l.linha2.split(' '); const ls = ['']; for (const w of pal) { const t = ls[ls.length - 1] ? ls[ls.length - 1] + ' ' + w : w; if (medN.measureText(t).width > nomeW - 10 && ls[ls.length - 1]) ls.push(w); else ls[ls.length - 1] = t; } l.l2 = ls.slice(0, 2); } }
+  const alt = (l) => (l.tipo === 'p' ? (l.l2?.length > 1 ? linhaH2 + 14 : l.linha2 ? linhaH2 : linhaH) : l.tipo === 'loja' ? faixaH : l.tipo === 'vao' ? vaoH : 22);
   const W = pad * 2 + nomeW + celW * f.dias.length;
   const med = document.createElement('canvas').getContext('2d');
   const quebra = (txt, font, larg = W - pad * 2) => { med.font = font; const out = []; let cur = ''; for (const w of String(txt).split(' ')) { const t = cur ? cur + ' ' + w : w; if (med.measureText(t).width > larg && cur) { out.push(cur); cur = w; } else cur = t; } if (cur) out.push(cur); return out; };
@@ -162,7 +169,7 @@ export function desenharFolha(f, { escala = 2 } = {}) {
     g.fillStyle = muted; g.font = '11px system-ui, sans-serif';
     const fu0 = l.de ? `de ${l.de}` : (l.p.funcao || ''); const cabe = g.measureText(fu0).width <= nomeW - nw - 18;
     if (cabe) g.fillText(fu0, pad + 12 + nw, y + 15);
-    const l2 = l.linha2; if (l2) { g.fillStyle = cabe ? ink : muted; g.font = '11px system-ui, sans-serif'; let t = l2; while (t.length > 4 && g.measureText(t).width > nomeW - 10) t = t.slice(0, -1); g.fillText(t === l2 ? t : t.trimEnd() + '…', pad + 6, y + 32); }
+    if (l.l2) { g.fillStyle = cabe ? ink : muted; g.font = '11px system-ui, sans-serif'; l.l2.forEach((t, k) => g.fillText(t, pad + 6, y + 32 + k * 14)); }
     l.p.cel.forEach((c, i) => {
       const cx = x0 + i * celW;
       const bg = c.k === 'f' ? vermBg : c.k === 'comp' ? tealBg : c.k === 'cob' ? ljForte(c.lj) : c.k === 'af' || c.k === 'fe' || c.k === 'fc' || c.k === 'pre' ? cinza : f.dias[i].dom ? amarBg : null;

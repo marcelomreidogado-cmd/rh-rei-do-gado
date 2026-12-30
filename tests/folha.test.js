@@ -61,3 +61,13 @@ test('v1.50 (revisão): horário curto na linha, dia diferente marcado e listado
   assert.deepEqual(so.grupos[0].vem[0].cel[1], { t: 'Bin', k: 'cob', lj: 'lj-bin' });
   assert.match(htmlFolha(f), /fl-dif/); assert.match(htmlFolha(f), /Horário diferente/);
 });
+
+test('v1.50 (testador): extra mostra os dias que vem (sábado que repete + dia avulso), nunca Ter–Sex', () => {
+  const un = { nome: 'Coronel', abre: [0, 2, 3, 4, 5, 6], horario: { 2: ['09:00', '19:00'] }, extras: {} };
+  const ds = ['2027-01-09', '2027-01-15', '2027-01-16', '2027-01-12'];
+  const m = { unidades: { cor: un }, pessoas: [{ id: 't', nome: 'THAMIRES X', unidade: 'cor', funcao: 'atendimento', extra: true }],
+    folgas: { t: ['2027-01-12'] }, cobre: {}, funcoes: {}, unavailable: () => '' };
+  const carga = { t: { dias: Object.fromEntries(ds.map((d) => [d, { ini: '09:00', fim: '19:00' }])) } };
+  const f = montarFolha({ m, dias: ds, carga, sigla: (n) => n.slice(0, 3), mk: '2027-01' });
+  assert.equal(f.grupos[0].pessoas[0].horario, 'Sáb 09:00–19:00 · Sex 15/01');
+});
