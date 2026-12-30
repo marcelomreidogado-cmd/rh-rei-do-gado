@@ -369,7 +369,7 @@ table.grid.hp th small{display:block;font-weight:400;color:var(--muted);font-siz
 @media print{.fl-sg,.fl-grid td.fl-cob,.fl-grid tr.fl-loja td,.fl-grid td.fl-dif::after{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 @media print{body.print-folha .fl-grid td{height:19px}body.print-folha .fl-grid td.fl-nm{padding:1px 6px 1px 2px}}
 .fl-grid td.fl-cob,.fl-grid td.fl-f,.fl-grid td.fl-comp{box-shadow:inset 0 0 0 1px #fff}
-.fl-grid td.fl-4{font-size:9px;letter-spacing:-.2px}.fl-grid td.fl-dif::after{top:1px;right:1px;width:4px;height:4px}
+.fl-grid td.fl-4{font-size:var(--fs-xs);letter-spacing:-.5px;min-width:26px}.fl-grid td.fl-dif::after{top:1px;right:1px;width:4px;height:4px}
 @media print{body.print-folha .fl-grid th,body.print-folha .fl-grid td:not(.fl-nm){min-width:24px}}
 @media (max-width:600px){.x5-lp{white-space:normal}}
 body.fl-medindo #folha-print .fl-grid{width:100%}body.fl-medindo #folha-print .fl-grid td{height:19px}
