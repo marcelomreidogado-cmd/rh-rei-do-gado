@@ -86,7 +86,7 @@ function modelo() {
     const unidades = Object.fromEntries(o.unidades.map((u) => [u.id, { nome: u.nome, abre: u.abre, minimos: u.minimos || {}, horario: u.horario || {}, extras: extrasDe(u.id) }]));
     const funcoes = Object.fromEntries(o.funcoes.map((f) => [f.id, f.nome]));
     const pes = o.pessoas.filter((p) => unidades[p.unidade] && (funcoes[p.funcao] || p.funcao === '*')).map((p) => (p.funcao === '*' ? { ...p, funcao: Object.keys(funcoes)[0], funcoes: Object.keys(funcoes) } : p));
-    return { unidades, funcoes, pessoas: pes, semFolga: o.semFolga || [6], domingo3: o.domingo3 !== false, folgas: o.meses?.[mk]?.folgas || null, cobre: o.meses?.[mk]?.cobre || {}, turnoMan: o.meses?.[mk]?.turnos || {}, unavailable: () => '', ...cargaCfg(o) };
+    return { unidades, funcoes, pessoas: pes, semFolga: o.semFolga || [6], domingo3: o.domingo3 !== false, folgas: o.meses?.[mk]?.folgas || null, cobre: o.meses?.[mk]?.cobre || {}, turnoMan: o.meses?.[mk]?.turnos || {}, unavailable: () => '', ciclo: 3, ...cargaCfg(o) };
   }
   const cfg = st.cfg;
   const equipe = new Set(st.mes?.equipe || []);
@@ -189,9 +189,9 @@ function draw() {
   const top = `<div class="toolbar x5-top"><strong>Escala 5x2</strong>
     <div class="seg"><button class="${modo === 'rei' ? 'on' : ''}" data-act="modo" data-m="rei">Rei do Gado</button><button class="${modo === 'outro' ? 'on' : ''}" data-act="modo" data-m="outro">Outro negócio</button></div>
     <span class="spacer"></span>
-    <button class="btn" data-act="ajustes">${modo === 'outro' ? '✏️ Cadastro do negócio' : '⚙ Ajustes'}</button>
-    ${temEscala() ? `${modo === 'rei' ? '<button class="btn" data-act="equipe">👥 Equipe</button>' : ''}<button class="btn" data-act="extra">📅 Feriado / dia especial</button>${modo === 'rei' ? '<button class="btn" data-act="comprada">💰 Folga comprada</button>' : ''}<button class="btn" data-act="print">${modo === 'rei' ? '📤 Imprimir / WhatsApp' : '🖨 Imprimir'}</button>` : ''}</div>
-    ${temEscala() ? `<div class="x5-cobmodo"><span>Quem cobre outra loja:</span><div class="seg"><button class="${manual() ? '' : 'on'}" data-act="cobmodo" data-v="auto">Automático</button><button class="${manual() ? 'on' : ''}" data-act="cobmodo" data-v="manual">✋ Eu escolho</button></div>${manual() ? '<small>Clique no número da loja para escolher quem vem cobrir. Clique no dia de uma pessoa para trabalhar, folgar ou cobrir.</small>' : ''}</div>` : ''}${barraVersao()}`;
+    <div class="x5-acoes"><button class="btn" data-act="ajustes">${modo === 'outro' ? '✏️ Cadastro do negócio' : '⚙ Ajustes'}</button>
+    ${temEscala() ? `${modo === 'rei' ? '<button class="btn" data-act="equipe">👥 Equipe</button>' : ''}<button class="btn" data-act="extra" title="Feriado ou dia com horário diferente">📅 Feriado</button>${modo === 'rei' ? '<button class="btn" data-act="comprada">💰 Folga comprada</button>' : ''}<button class="btn" data-act="print" title="${modo === 'rei' ? 'Imprimir ou mandar imagem no WhatsApp' : 'Imprimir'}">${modo === 'rei' ? '📤 Imprimir' : '🖨 Imprimir'}</button>` : ''}</div></div>
+    <div class="x5-linha2">${barraVersao()}${temEscala() && Object.keys(modelo().unidades || {}).length > 1 ? `<div class="x5-cobmodo"><span>Quem cobre outra loja:</span><div class="seg"><button class="${manual() ? '' : 'on'}" data-act="cobmodo" data-v="auto">Automático</button><button class="${manual() ? 'on' : ''}" data-act="cobmodo" data-v="manual">✋ Eu escolho</button></div>${manual() ? '<small>Clique no número da loja para escolher quem vem cobrir. Clique no dia de uma pessoa para trabalhar, folgar ou cobrir.</small>' : ''}</div>` : ''}</div>`;
   let body;
   if (modo === 'rei' && inicio5x2() && C.monthEnd(mk) < inicio5x2()) body = `<div class="empty"><p>A escala 5x2 começa em ${esc(C.fmtDMY(inicio5x2()))}.</p></div>`;
   else if (modo === 'rei' && !st.mes) body = telaEquipe();
@@ -484,11 +484,29 @@ function telaEscala() {
           const pv = C.contagem5x2({ pessoas: m.pessoas, unidade: u, unidades: m.unidades, d, folgas: (m.folgasLivres || m.folgas), cobre: m.cobre, unavailable: m.unavailable }).papel[p.id];
           return `<td class="vem-c ${sem} ${dom}" title="${esc(p.nome)} vem de ${esc(m.unidades[p.unidade].nome)}${pv ? ` · faz ${pv === 'manipulacao' ? 'manipulação' : 'atendimento'}` : ''}${tn ? ` · ${tn.ini}–${tn.fim}` : ''}">${pv === 'manipulacao' ? 'M' : pv ? 'A' : '✓'}</td>`; }).join('')}<td></td><td></td>${comp ? '<td></td>' : ''}</tr>`).join(''); })()}
       </tbody></table></div></section>`; }).join('')}
-    <p class="x5-leg">Clique no dia da pessoa para escolher <b>trabalha, folga ou cobrir outra loja</b> · clique no número da loja para escolher <b>quem vem cobrir</b>. <span class="lg fcomp">FC</span> folga comprada · <span class="lg f">F</span> folga <span class="lg ff">F</span> folga (loja fechada)${Object.values(m.unidades).some((un) => Object.values(un.extras || {}).some((x) => x.tipo === 'fechado')) ? ' <span class="lg fe">Fe</span> feriado (loja fechada, não conta como folga)' : ''}${tz.temMulti ? ' <span class="lg tna">Abre</span> abertura <span class="lg tnm">Meio</span> intermediário <span class="lg tnf">Fecha</span> fechamento (horários no quadro acima)' : ''} <span class="lg cob">${esc(sigla(Object.values(m.unidades)[0]?.nome || 'Loja'))}</span> cobrindo outra loja <span class="lg af">Af</span> afastado${modo === 'rei' ? ` <span class="lg devia">&nbsp;</span> domingo em que devia folgar (${m.ciclo === 4 ? 'trabalha 3, folga 1' : 'trabalha 2, folga 1'})` : ''} <span class="lg pap">A</span> atendimento <span class="lg pap">M</span> manipulação (quem faz as duas)  <span class="lg ${modo === 'rei' ? 'abaixo' : 'baixo'}">2</span> abaixo do mínimo${modo === 'rei' ? ' (avaliar extra)' : ''} ${carga ? `coluna <b>h</b> depois de cada domingo = horas da semana (meta ${C.metaSemanal(weeks[0][0], m.jornada)}h): <span class="lg wsf">−2h</span> falta <span class="lg wsp">+1h</span> passa <span class="lg fer">&nbsp;</span> feriado` : '· <a href="#" data-act="ajustes">cadastre o horário de funcionamento</a> para ver a carga horária'} ${modo === 'rei' ? '· <a href="#" data-act="refazer">alterar equipe</a>' : ''} · <a href="#" data-act="gerar">gerar de novo</a></p>`;
+    <div class="x5-leg"><div class="x5-leg-siglas">${legendaSiglas(m, tz, carga, weeks)}</div><div class="x5-leg-acoes"><span class="muted">Clique no dia da pessoa para escolher <b>trabalha, folga ou cobrir outra loja</b> · clique no número da loja para escolher <b>quem vem cobrir</b>.</span>${carga ? '' : '<a href="#" data-act="ajustes">cadastrar horário (carga horária)</a>'}${modo === 'rei' ? '<a href="#" data-act="refazer">alterar equipe</a>' : ''}<a href="#" data-act="gerar">gerar de novo</a></div></div>`;
 }
 
 const minDe = (t) => { const [h, mi] = String(t).split(':').map(Number); return h * 60 + (mi || 0); };
 const hDe = (min) => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`;
+/** v1.49.1 (30/12): legenda em pares — cada sigla fica junto do seu texto; só o que existe neste negócio. */
+function legendaSiglas(m, tz, carga, weeks) {
+  const par = (cls, sig, txt) => `<span class="x5-lp"><span class="lg ${cls}">${sig}</span> ${txt}</span>`;
+  const uns = Object.values(m.unidades || {});
+  const l = [];
+  if (modo === 'rei') l.push(par('fcomp', 'FC', 'folga comprada'));
+  l.push(par('f', 'F', 'folga'), par('ff', 'F', 'folga (loja fechada)'));
+  if (uns.some((un) => Object.values(un.extras || {}).some((x) => x.tipo === 'fechado'))) l.push(par('fe', 'Fe', 'feriado (loja fechada, não conta como folga)'));
+  if (tz.temMulti) l.push(par('tna', 'Abre', 'abertura'), par('tnm', 'Meio', 'intermediário'), par('tnf', 'Fecha', 'fechamento'));
+  if (uns.length > 1) l.push(par('cob', esc(sigla(uns[0]?.nome || 'Loja')), 'cobrindo outra loja'));
+  l.push(par('af', 'Af', 'afastado'));
+  if (modo === 'rei') l.push(par('devia', '&nbsp;', `domingo em que devia folgar (${m.ciclo === 4 ? 'trabalha 3, folga 1' : 'trabalha 2, folga 1'})`));
+  if ((m.pessoas || []).some(ehHib)) l.push(par('pap', 'A', 'atendimento'), par('pap', 'M', 'manipulação (quem faz as duas)'));
+  l.push(par(modo === 'rei' ? 'abaixo' : 'baixo', '2', `abaixo do mínimo${modo === 'rei' ? ' (avaliar extra)' : ''}`));
+  if (carga) l.push(`<span class="x5-lp">coluna <b>h</b> = horas da semana (meta ${C.metaSemanal(weeks[0][0], m.jornada)}h): <span class="lg wsf">−2h</span> falta <span class="lg wsp">+1h</span> passa <span class="lg fer">&nbsp;</span> feriado</span>`);
+  return l.join('');
+}
+
 // ---------- turnos (abertura / fechamento) e "Meu horário" ----------
 const ORD7 = [1, 2, 3, 4, 5, 6, 0];
 /** Configuracao dos turnos: modo 'auto' (sugestao do sistema) ou 'manual' (Meu horário: {dow: [[ini, fim], ...]}). */
@@ -1029,7 +1047,7 @@ function wire() {
     try {
       const act = b.dataset.act;
       if (act === 'modo') { modo = b.dataset.m; try { sessionStorage.setItem('5x2modo', modo); } catch (e) { /* ok */ } await render(root, mk); }
-      else if (act === 'gerar') { if (!st.mes?.folgas || !Object.keys(st.mes.folgas).length) await gerar(); else if (modo === 'rei') abrirGerarPeriodo(); else if (await confirmBox('Gerar a escala do mês de novo? As folgas e coberturas ajustadas à mão serão refeitas.', { okLabel: 'Gerar de novo' })) await gerar(); }
+      else if (act === 'gerar') { const fx = modo === 'rei' ? st.mes?.folgas : modelo().folgas; if (!fx || !Object.keys(fx).length) await gerar(); else if (modo === 'rei') abrirGerarPeriodo(); else if (await confirmBox('Gerar a escala do mês de novo? As folgas e coberturas ajustadas à mão serão refeitas.', { okLabel: 'Gerar de novo' })) await gerar(); }
       else if (act === 'cobmodo') await trocarCobModo(b.dataset.v);
       else if (act === 'tmodo') { if (b.dataset.v === 'manual') abrirMeuHorario(); else { await setTcfg({ turnosModo: 'auto' }); draw(); } }
       else if (act === 'meuhorario') abrirMeuHorario();

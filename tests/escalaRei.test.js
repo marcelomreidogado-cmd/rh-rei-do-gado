@@ -825,3 +825,10 @@ test('v1.49 (revisão): refazer só as semanas 3 em diante mantém as semanas 1�
   if (prox <= wj[wj.length - 1][6]) assert.ok(r.folgas[x.id].includes(prox), `${x.id}: próximo domingo (${prox}) 4 semanas depois do dado à mão`);
   else assert.ok(!r.folgas[x.id].some((d) => C.weekday(d) === 0 && d > dom2), `${x.id}: sem outro domingo antes de ${prox}`);
 });
+
+test('v1.49.1: legenda da escala mostra A/M para quem faz as duas funções, mesmo com 1 loja', () => {
+  const v = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
+  assert.match(v, /if \(\(m\.pessoas \|\| \[\]\)\.some\(ehHib\)\) l\.push\(par\('pap', 'A'/);
+  assert.match(v, /if \(uns\.length > 1\) l\.push\(par\('cob'/);
+  assert.match(v, /if \(modo === 'rei'\) l\.push\(par\('fcomp', 'FC'/);
+});
