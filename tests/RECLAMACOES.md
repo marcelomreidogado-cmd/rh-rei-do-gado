@@ -43,6 +43,8 @@ Formato: data · onde · o que não pode voltar a acontecer.
 - 30/12 · versão B · nasce igual à A (com os ajustes à mão) e só sugere as semanas escolhidas; as semanas já feitas não
   mudam e servem de base (domingo e coberturas); a A não muda.
 - 30/12 · versão B · o botão diz "Criar versão B (a partir da A)", nunca "Gerar" (ele entende que começa do zero).
+- 30/12 · tela da escala limpa · botões numa faixa só (no celular, faixa que desliza), versão A/B e "quem cobre" na mesma
+  linha, legenda curta com siglas + ações (gerar de novo, alterar equipe); nada passa da largura.
 
 ## Folha
 - 06/10 · fechar mês · dá para reabrir, corrigir e fechar de novo.

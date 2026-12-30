@@ -342,3 +342,13 @@ table.grid.hp th small{display:block;font-weight:400;color:var(--muted);font-siz
 .x5-eq .eq-ex{display:inline-flex;align-items:center;gap:3px;margin-left:6px;font-size:var(--fs-xs);color:var(--muted);white-space:nowrap}
 
 .x5-bnova{background:var(--info-claro);border:1px solid var(--info-line);border-radius:var(--r-s);padding:8px 10px;margin:0 0 8px;font-size:var(--fs-s)}
+
+/* v1.49.1 (30/12): Escala 5x2 mais limpa — botões numa faixa, versão e "quem cobre" na mesma linha, legenda em 2 linhas */
+.x5-top .x5-acoes{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.x5-linha2{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;margin:0 0 12px}
+.x5-linha2 .x5-versao,.x5-linha2 .x5-cobmodo{margin:0}
+.x5-leg{flex-direction:column;align-items:flex-start;gap:6px;margin-top:10px}
+.x5-leg-siglas{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
+.x5-leg-siglas .lg{margin-left:8px}.x5-leg-siglas .lg:first-child{margin-left:0}
+.x5-leg-acoes{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px}
+@media (max-width:600px){.x5-top .x5-acoes{flex-wrap:nowrap;overflow-x:auto;width:100%;justify-content:flex-start;padding-bottom:2px}.x5-top .x5-acoes .btn{white-space:nowrap;flex:none}.x5-linha2{gap:8px}}
