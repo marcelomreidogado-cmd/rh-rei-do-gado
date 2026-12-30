@@ -137,7 +137,18 @@ export function alinharTabelas(root = document) {
     const cabem = tabs.every((t) => t.getBoundingClientRect().width <= (t.parentElement?.clientWidth || 0) + 1);
     if (cabem) { // tabela que cabe na tela (100%): mesma proporcao em todas, sem criar rolagem
       tabs.forEach((t) => { t.style.tableLayout = 'fixed'; });
-      heads.forEach((h) => h.forEach((c, i) => { c.style.width = `${(larg[i] / soma) * 100}%`; }));
+      const pct = larg.map((l) => l / soma);
+      const aplica = () => heads.forEach((h) => h.forEach((c, i) => { c.style.width = `${pct[i] * 100}%`; }));
+      aplica();
+      // nenhum texto pode ficar cortado: a coluna que precisa de mais espaco tira da coluna mais larga (a que quebra linha)
+      const W = tabs[0].getBoundingClientRect().width || 1;
+      const falta = [...Array(n).keys()].map((i) => Math.max(0, ...tabs.flatMap((t) => [...t.rows].map((r) => r.cells[i]).filter((c) => c && c.colSpan === 1 && !c.querySelector('input,select,button')).map((c) => c.scrollWidth - c.clientWidth))));
+      const tot = falta.reduce((x, y) => x + y, 0);
+      if (tot > 0) {
+        const doador = pct.indexOf(Math.max(...pct.filter((_, i) => !falta[i])));
+        if (doador >= 0 && pct[doador] * W - tot > 60) { falta.forEach((f, i) => { if (f) { pct[i] += (f + 2) / W; pct[doador] -= (f + 2) / W; } }); aplica(); }
+        else { tabs.forEach(limpa); heads.forEach((h) => h.forEach((c, i) => { c.style.width = `${larg[i]}px`; c.style.minWidth = `${larg[i]}px`; })); }
+      }
     } else heads.forEach((h) => h.forEach((c, i) => { c.style.width = `${larg[i]}px`; c.style.minWidth = `${larg[i]}px`; })); // tabela que ja desliza (escala)
   }
 }

@@ -234,7 +234,7 @@ table.hs.hl td .hl-it small{display:inline;font-size:var(--fs-xs);margin:0}
 /* v1.29.1: horario do quadro quebra em 2 linhas (entrada / saida) quando a coluna e estreita, sem invadir a vizinha */
 table.hs td b.hs-h{white-space:normal;line-height:1.2}table.hs td b.hs-h span{white-space:nowrap;display:inline-block}
 /* v1.31: descontos parcelados */
-td.da-cel{white-space:nowrap}
+td.da-cel{white-space:nowrap;min-width:190px} /* v1.48.2: campo + botão ＋ cabem na coluna */
 .da-parc{display:block;margin:2px 0 0 auto;border:1px dashed var(--line,var(--line2));background:transparent;color:var(--muted,var(--muted));border-radius:var(--r);font-size:var(--fs-xs);padding:0 5px;cursor:pointer;font-variant-numeric:tabular-nums;white-space:nowrap}
 .da-parc.has{border-style:solid;border-color:var(--info-line);background:var(--info-claro);color:var(--indigo)}
 .da-parc small{font-size:var(--fs-xs);opacity:.8}

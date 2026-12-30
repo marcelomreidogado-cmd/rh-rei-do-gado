@@ -37,6 +37,8 @@ Formato: data · onde · o que não pode voltar a acontecer.
 - 30/12 · alinhamento · em TODAS as abas, as tabelas que se repetem por loja (escala, horário de cada um, folha, férias,
   funcionários, contracheques) ficam com as colunas na mesma posição; conferir COM horários cadastrados (colunas de horas
   da semana) e com a escala gerada. O conferir-abas reprova desalinhamento.
+- 30/12 · alinhamento sem cortar · alinhar não pode cortar texto ("185h15 de 184h48 (+0h27)" no Mês do Horário de cada um)
+  nem criar rolagem nova; o conferir-abas reprova célula cortada.
 
 ## Folha
 - 06/10 · fechar mês · dá para reabrir, corrigir e fechar de novo.
