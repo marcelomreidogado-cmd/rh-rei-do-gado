@@ -1078,7 +1078,7 @@ async function trocaVersao(v) {
   st.mes = v === 'B' ? st.mesB : st.mesA;
   draw();
 }
-const barraVersao = () => (modo === 'rei' && st.mesA ? `<div class="x5-versao"><span>Escala:</span><div class="seg sm"><button class="${versao === 'A' ? 'on' : ''}" data-act="versao" data-v="A">Versão A (oficial)</button><button class="${versao === 'B' ? 'on' : ''}" data-act="versao" data-v="B">${st.mesB ? 'Versão B' : '＋ Gerar versão B'}</button></div>${versao === 'B' ? '<button class="btn sm" data-act="usarB">Usar a B como oficial</button>' : ''}${infoAlteracao()}</div>` : '');
+const barraVersao = () => (modo === 'rei' && st.mesA ? `<div class="x5-versao"><span>Escala:</span><div class="seg sm"><button class="${versao === 'A' ? 'on' : ''}" data-act="versao" data-v="A">Versão A (oficial)</button><button class="${versao === 'B' ? 'on' : ''}" data-act="versao" data-v="B">${st.mesB ? 'Versão B' : '＋ Criar versão B (a partir da A)'}</button></div>${versao === 'B' ? '<button class="btn sm" data-act="usarB">Usar a B como oficial</button>' : ''}${infoAlteracao()}</div>` : '');
 /** v1.45: quem alterou por ultimo e se a B esta mais nova que a oficial (a equipe ve a oficial). */
 const quando = (iso) => { try { return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às'); } catch { return ''; } };
 function infoAlteracao() {
