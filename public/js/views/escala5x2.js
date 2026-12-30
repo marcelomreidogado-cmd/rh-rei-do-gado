@@ -48,6 +48,21 @@ const salvaMes = async (data) => {
   await (versao === 'B' ? D.save5x2MesB(mk, data) : D.save5x2Mes(mk, data));
   if (aoVivo.pend) { aoVivo.pend = ''; clearTimeout(aoVivo.t); aoVivo.t = null; }
 };
+/**
+ * v1.48.1 (Marcelo 30/12): "manter o mesmo alinhamento dos dias nas lojas" — cada loja e uma tabela; mede a coluna mais
+ * larga de cada posicao entre as lojas e da a mesma largura a todas (sem apertar nada: so alarga o que for preciso).
+ */
+function alinhaGrades() {
+  const tabs = [...(root?.querySelectorAll('table.x5grid') || [])];
+  if (tabs.length < 2) return;
+  const heads = tabs.map((t) => [...(t.tHead?.rows[0]?.cells || [])]);
+  const n = heads[0].length; if (!heads.every((h) => h.length === n)) return;
+  heads.flat().forEach((c) => { c.style.width = ''; c.style.minWidth = ''; });
+  const larg = [...Array(n).keys()].map((i) => Math.ceil(Math.max(...heads.map((h) => h[i].getBoundingClientRect().width))));
+  heads.forEach((h) => h.forEach((c, i) => { c.style.width = `${larg[i]}px`; c.style.minWidth = `${larg[i]}px`; }));
+}
+let alinhaT = null;
+window.addEventListener('resize', () => { clearTimeout(alinhaT); alinhaT = setTimeout(() => { if (root?.isConnected && location.hash.startsWith('#escala5x2')) alinhaGrades(); }, 200); });
 let gerandoB = false; let pararAoVivo = null; const aoVivo = { pend: '', t: null }; // v1.45: escala ao vivo entre os logins
 const ocupado = () => !!document.querySelector('.modal-bg, .modal') || !!root?.querySelector('.eq-nome:focus, input:focus, select:focus');
 /** v1.45: outro login gravou a escala — recarrega (sem perder a versao aberta). Com janela aberta, espera ela fechar (1 aviso, 1 recarga). */
@@ -202,6 +217,7 @@ function draw() {
   const eqb = root.querySelector('#eqbox');
   if (eqb) lerEquipeTela = editorEquipe(eqb, JSON.parse(JSON.stringify(equipeLista())), new Set(st.mes?.equipe || equipeLista().map((p) => p.id)));
   wire();
+  alinhaGrades();
 }
 const temEscala = () => (modo === 'rei' ? !!st.mes : !!st.outro.meses?.[mk]?.folgas);
 

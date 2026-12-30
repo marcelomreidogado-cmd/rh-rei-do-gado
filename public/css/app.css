@@ -341,12 +341,3 @@ table.grid.hp th small{display:block;font-weight:400;color:var(--muted);font-siz
 @media (max-width:600px){.co-tab .co-v{display:none}.co-tab select.in{min-width:0;width:100%;max-width:46vw}.co-tab td.c-nome{white-space:normal}}
 .x5-eq .eq-ex{display:inline-flex;align-items:center;gap:3px;margin-left:6px;font-size:var(--fs-xs);color:var(--muted);white-space:nowrap}
 
-/* v1.48.1 (Marcelo 30/12): mesmas larguras em todas as lojas — os dias ficam alinhados de uma loja para a outra */
-.x5grid{table-layout:fixed;width:max-content}
-.x5grid .nm{width:250px;min-width:250px;max-width:250px;overflow:hidden;text-overflow:ellipsis}
-.x5grid th:not(.nm):not(.ws):not(.tt),.x5grid td:not(.nm):not(.ws):not(.tt){width:44px;min-width:44px;max-width:44px;overflow:hidden}
-.x5grid th.sem:not(.nm):not(.ws):not(.tt),.x5grid td.sem:not(.nm):not(.ws):not(.tt){width:26px;min-width:26px;max-width:26px}
-.x5grid .ws{width:56px;min-width:56px;max-width:56px}
-.x5grid .tt{width:58px;min-width:58px;max-width:58px}
-.x5grid tr.vem-tit td.nm{max-width:none;overflow:visible}
-@media (max-width:600px){.x5grid .nm{width:132px;min-width:132px;max-width:132px}}
