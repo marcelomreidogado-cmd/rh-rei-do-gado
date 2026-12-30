@@ -1292,9 +1292,16 @@ function abrirComprada() {
 /** v1.50: A4 deitada (277 x 190 mm uteis) — equipe grande encolhe a folha para caber numa pagina so. */
 function encaixaA4(el) {
   const f = el.querySelector('.folha'); if (!f) return; f.style.zoom = '';
-  const mm = 96 / 25.4, larg = 277 * mm, alt = 186 * mm;
-  const z = Math.min(1, larg / f.scrollWidth, alt / f.scrollHeight);
-  if (z < 1) f.style.zoom = String(Math.floor(z * 100) / 100);
+  // mede fora da tela, na largura da folha (na tela o #folha-print fica escondido)
+  const mm = 96 / 25.4, larg = 277 * mm, alt = 180 * mm;
+  const ant = el.getAttribute('style') || '';
+  el.style.cssText = `display:block;position:absolute;left:-10000px;top:0;width:${larg}px`;
+  document.body.classList.add('fl-medindo');
+  const w = f.scrollWidth, h = f.scrollHeight;
+  document.body.classList.remove('fl-medindo'); el.setAttribute('style', ant);
+  if (!w || !h) return;
+  const z = Math.min(1.25, larg / w, alt / h); // pouca gente: aumenta a letra; muita gente: encolhe para caber numa folha
+  if (Math.abs(z - 1) > 0.02) f.style.zoom = String(Math.floor(z * 100) / 100);
 }
 function abrirFolha() {
   const m = modelo(); const dias = semanas().flat(); let loja = '';

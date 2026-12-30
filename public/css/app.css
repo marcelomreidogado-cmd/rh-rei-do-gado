@@ -367,5 +367,9 @@ table.grid.hp th small{display:block;font-weight:400;color:var(--muted);font-siz
 .fl-grid td.fl-dif{position:relative}.fl-grid td.fl-dif::after{content:'';position:absolute;top:2px;right:2px;width:5px;height:5px;border-radius:50%;background:var(--blue)}
 .folha .fl-difs{font-size:var(--fs-xs);margin:8px 0 0}.folha .fl-difs ul{margin:4px 0 0;padding-left:16px;columns:2;column-gap:24px}.folha .fl-difs li{break-inside:avoid;margin:1px 0}
 @media print{.fl-sg,.fl-grid td.fl-cob,.fl-grid tr.fl-loja td,.fl-grid td.fl-dif::after{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
-@media print{body.print-folha .fl-grid td{height:19px}body.print-folha .fl-grid .fl-h{display:inline;margin-left:6px}body.print-folha .fl-grid td.fl-nm{padding:1px 6px 1px 2px}}
+@media print{body.print-folha .fl-grid td{height:19px}body.print-folha .fl-grid td.fl-nm{padding:1px 6px 1px 2px}}
 .fl-grid td.fl-cob,.fl-grid td.fl-f,.fl-grid td.fl-comp{box-shadow:inset 0 0 0 1px #fff}
+.fl-grid td.fl-4{font-size:9px;letter-spacing:-.2px}.fl-grid td.fl-dif::after{top:1px;right:1px;width:4px;height:4px}
+@media print{body.print-folha .fl-grid th,body.print-folha .fl-grid td:not(.fl-nm){min-width:24px}}
+@media (max-width:600px){.x5-lp{white-space:normal}}
+body.fl-medindo #folha-print .fl-grid{width:100%}body.fl-medindo #folha-print .fl-grid td{height:19px}
