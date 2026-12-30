@@ -772,3 +772,15 @@ test('v1.48: extra na semana da virada grava no mês dono (entra na equipe de l�
   assert.ok(r.equipe.includes('novo') && !r.folgas.novo.includes('2027-01-02') && r.folgas.novo.includes('2026-12-15'));
   assert.equal(await D.ajustaExtraVizinho('2026-12', 'outro', w, null, ''), null);
 });
+
+test('v1.48: virada — extra sem dias marcado à mão continua; sem mudança não grava', async () => {
+  const { memoryStore } = await import('../public/js/store.js');
+  const D = await import('../public/js/data.js');
+  D.S.store = memoryStore(); D.S.user = { id: 'marcelo' };
+  const todos = C.semanasDoMes('2026-12').flat();
+  await D.save5x2Mes('2026-12', { equipe: ['t'], confirmado: true, folgas: { t: todos.filter((d) => d !== '2027-01-02') }, cobre: {}, extras: [] });
+  const w = ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'];
+  assert.equal(await D.ajustaExtraVizinho('2026-12', 't', w, null, '2026-12-30'), null);
+  assert.ok(!(await D.S.store.get('rh_sundays', '5x2-2026-12')).folgas.t.includes('2027-01-02'));
+  assert.equal(await D.ajustaExtraVizinho('2026-12', 't', w, ['2027-01-02'], '2026-12-30'), null); // ja esta assim: nao grava
+});
