@@ -244,7 +244,7 @@ td.da-cel{white-space:nowrap}
 table.parc-tab td,table.parc-tab th{font-size:var(--fs-s)}
 @media (max-width:600px){.parc-form{grid-template-columns:1fr 1fr}}
 .da-parc.novo{display:inline-block;margin:0 0 0 3px;vertical-align:middle;border-style:dashed;padding:0 4px;line-height:1.4}
-td.da-cel input.money{vertical-align:middle}
+td.da-cel input.money{vertical-align:middle;width:calc(100% - 28px)} /* v1.48.2: deixa lugar para o botão ＋ */
 /* v1.32 (07/12): avisos de cadastro no topo, cartões no celular, toques maiores */
 .cad-avisos{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 10px}.pill.warn{background:var(--aviso-bg);color:var(--aviso);box-shadow:none}
 .falta{color:var(--aviso);font-weight:700;cursor:help}

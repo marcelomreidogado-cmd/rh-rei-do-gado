@@ -112,9 +112,52 @@ export function rotularCartoes(root = document) {
     for (const tr of t.tBodies[0] ? t.tBodies[0].rows : []) [...tr.cells].forEach((td, i) => { if (!td.dataset.l && cab[i] && td.colSpan === 1) td.dataset.l = cab[i]; });
   }
 }
+/**
+ * v1.48.1 (Marcelo 30/12): "manter o mesmo alinhamento" — tabelas que se repetem por loja (mesma classe e mesmo numero de
+ * colunas, fora de janelas) ficam com as colunas na mesma posicao: cada coluna recebe a maior largura entre as lojas.
+ * No celular, tabelas que viram cartoes (cards-m) ficam de fora.
+ */
+export function alinharTabelas(root = document) {
+  const grupos = new Map();
+  const limpa = (t) => { t.style.tableLayout = ''; for (const c of t.tHead?.rows[0]?.cells || []) { c.style.width = ''; c.style.minWidth = ''; } };
+  for (const t of root.querySelectorAll('table')) {
+    if (!t.className || !t.tHead || t.closest('.modal')) continue;
+    if (t.classList.contains('cards-m') && window.innerWidth <= 600) { limpa(t); continue; }
+    const k = `${t.className}|${t.tHead.rows[0]?.cells.length || 0}`; // mesma classe e mesmo numero de colunas
+    (grupos.get(k) || grupos.set(k, []).get(k)).push(t);
+  }
+  for (const tabs of grupos.values()) {
+    if (tabs.length < 2) continue;
+    const heads = tabs.map((t) => [...(t.tHead.rows[0]?.cells || [])]);
+    if (heads.some((h) => h.some((c) => c.colSpan > 1))) continue;
+    tabs.forEach(limpa);
+    const n = heads[0].length;
+    const larg = [...Array(n).keys()].map((i) => Math.max(...heads.map((h) => h[i].getBoundingClientRect().width)));
+    const soma = larg.reduce((x, y) => x + y, 0);
+    const cabem = tabs.every((t) => t.getBoundingClientRect().width <= (t.parentElement?.clientWidth || 0) + 1);
+    if (cabem) { // tabela que cabe na tela (100%): mesma proporcao em todas, sem criar rolagem
+      tabs.forEach((t) => { t.style.tableLayout = 'fixed'; });
+      const pct = larg.map((l) => l / soma);
+      const aplica = () => heads.forEach((h) => h.forEach((c, i) => { c.style.width = `${pct[i] * 100}%`; }));
+      aplica();
+      // nenhum texto pode ficar cortado: a coluna que precisa de mais espaco tira da coluna mais larga (a que quebra linha)
+      const W = tabs[0].getBoundingClientRect().width || 1;
+      const falta = [...Array(n).keys()].map((i) => Math.max(0, ...tabs.flatMap((t) => [...t.rows].map((r) => r.cells[i]).filter((c) => c && c.colSpan === 1 && !c.querySelector('input,select,button')).map((c) => c.scrollWidth - c.clientWidth))));
+      const tot = falta.reduce((x, y) => x + y, 0);
+      if (tot > 0) {
+        const doador = pct.indexOf(Math.max(...pct.filter((_, i) => !falta[i])));
+        if (doador >= 0 && pct[doador] * W - tot > 60) { falta.forEach((f, i) => { if (f) { pct[i] += (f + 2) / W; pct[doador] -= (f + 2) / W; } }); aplica(); }
+        else { tabs.forEach(limpa); heads.forEach((h) => h.forEach((c, i) => { c.style.width = `${larg[i]}px`; c.style.minWidth = `${larg[i]}px`; })); }
+      }
+    } else heads.forEach((h) => h.forEach((c, i) => { c.style.width = `${larg[i]}px`; c.style.minWidth = `${larg[i]}px`; })); // tabela que ja desliza (escala)
+  }
+}
+if (typeof window !== 'undefined') window.addEventListener('beforeprint', () => document.querySelectorAll('table').forEach((t) => { t.style.tableLayout = ''; for (const c of t.tHead?.rows[0]?.cells || []) { c.style.width = ''; c.style.minWidth = ''; } }));
+if (typeof window !== 'undefined') window.addEventListener('afterprint', () => alinharTabelas());
 if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
   let pend = false;
-  new MutationObserver(() => { if (pend) return; pend = true; requestAnimationFrame(() => { pend = false; rotularCartoes(); }); }).observe(document.documentElement, { childList: true, subtree: true });
+  new MutationObserver(() => { if (pend) return; pend = true; requestAnimationFrame(() => { pend = false; rotularCartoes(); alinharTabelas(); }); }).observe(document.documentElement, { childList: true, subtree: true });
+  window.addEventListener('resize', debounce(() => alinharTabelas(), 200));
 }
 
 /** Botão de ação demorada (enviar, importar, salvar): mostra "carregando" e impede o clique duplo. */

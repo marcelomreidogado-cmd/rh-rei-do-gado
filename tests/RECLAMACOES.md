@@ -34,7 +34,11 @@ Formato: data · onde · o que não pode voltar a acontecer.
   28/12–03/01 e aparece igual em dezembro; "Salvar sem refazer" no outro mês também ajusta, sem apagar dias que já
   passaram; mudar os dias na versão B não deixa a A diferente; extra não tem "Folga comprada".
 
-- 30/12 · alinhamento · os dias ficam na mesma posição em todas as lojas (Bingen, Correas, Coronel), em 390 e 1440 px.
+- 30/12 · alinhamento · em TODAS as abas, as tabelas que se repetem por loja (escala, horário de cada um, folha, férias,
+  funcionários, contracheques) ficam com as colunas na mesma posição; conferir COM horários cadastrados (colunas de horas
+  da semana) e com a escala gerada. O conferir-abas reprova desalinhamento.
+- 30/12 · alinhamento sem cortar · alinhar não pode cortar texto ("185h15 de 184h48 (+0h27)" no Mês do Horário de cada um)
+  nem criar rolagem nova; o conferir-abas reprova célula cortada.
 
 ## Folha
 - 06/10 · fechar mês · dá para reabrir, corrigir e fechar de novo.
