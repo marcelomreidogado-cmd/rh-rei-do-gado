@@ -21,7 +21,7 @@ test('gravação de OUTRO login avisa a tela aberta; a própria gravação não'
 
 test('a tela liga e desliga o ao vivo', () => {
   const v = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
-  assert.match(v, /pararAoVivo = D\.watch5x2\(mk/);
+  assert.match(v, /const pa = D\.watch5x2\(mk/);
   assert.match(v, /pararAoVivo\?\.\(\); pararAoVivo = null;/);
 });
 
@@ -35,5 +35,20 @@ test('v1.45.1: mês na confirmação da equipe (confirmado: false) não dá avis
   const parar = D.watch5x2('2027-03', (doc) => vistos.push(doc), st.aoVivoEm);
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(vistos.length, 0);
+  parar();
+});
+
+test('v1.46: a tela ouve também a escala oficial do mês vizinho (semana da virada)', () => {
+  const v = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
+  assert.match(v, /D\.watch5x2\(x\.mk, \(doc\) => recarregarAoVivo\(doc\), \{ A: x\.updatedAt \}, \['A'\]\)/);
+});
+
+test('v1.46: watch5x2 só da versão A não ouve a B', async () => {
+  D.S.store = memoryStore(); D.S.user = { id: 'marcelo' };
+  const vistos = [];
+  const parar = D.watch5x2('2026-12', (doc, v) => vistos.push(v), { A: null }, ['A']);
+  await D.S.store.set('rh_sundays', '5x2-2026-12-B', { updatedAt: 'b', sessao: 'x' });
+  await D.S.store.set('rh_sundays', '5x2-2026-12', { updatedAt: 'a', sessao: 'x' });
+  assert.deepEqual(vistos, ['A']);
   parar();
 });

@@ -696,3 +696,36 @@ test('v1.45: extra pode voltar um dia para folga sem cortar outra', () => {
   assert.equal(E.folgaParaCortar({ week, p, unidades: un, folgas: { x1: fl }, d: week[2] }), null);
   assert.notEqual(E.folgaParaCortar({ week, p: { ...p, extra: false }, unidades: un, folgas: { x1: fl }, d: week[2] }), null);
 });
+
+test('v1.46: folga comprada — marca só em dia de folga, grava no mês dono e desfaz', async () => {
+  const { memoryStore } = await import('../public/js/store.js');
+  const D = await import('../public/js/data.js');
+  D.S.store = memoryStore(); D.S.user = { id: 'marcelo' };
+  await D.save5x2Mes('2026-12', { equipe: ['a', 'b'], confirmado: true, folgas: { a: ['2026-12-28', '2026-12-30'], b: ['2026-12-28', '2027-01-02'] }, cobre: {}, extras: [] });
+  let cp = await D.compraVizinho('2026-12', [['a', '2026-12-30'], ['b', '2027-01-02'], ['b', '2026-12-31']], true);
+  assert.deepEqual(cp, { a: ['2026-12-30'], b: ['2027-01-02'] }); // 31/12 nao e folga do b: nao marca
+  const doc = await D.S.store.get('rh_sundays', '5x2-2026-12');
+  assert.deepEqual(doc.folgas.a, ['2026-12-28', '2026-12-30']); // a folga continua contada
+  cp = await D.compraVizinho('2026-12', [['a', '2026-12-30']], false);
+  assert.deepEqual(cp.a, []);
+  const r = await D.editaDiaVizinho('2026-12', 'b', '2026-12-31', 'FC');
+  assert.ok(r.folgas.b.includes('2026-12-31') && r.compradas.b.includes('2026-12-31'));
+  const r2 = await D.editaDiaVizinho('2026-12', 'b', '2026-12-31', 'T');
+  assert.ok(!r2.folgas.b.includes('2026-12-31') && !r2.compradas.b.includes('2026-12-31'));
+});
+
+test('v1.46: tela e folha mostram FC; loja conta quem trabalha na folga comprada', () => {
+  const v = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
+  assert.match(v, /folgas: m\.folgasLivres \|\| m\.folgas, cobre: m\.c/);
+  assert.match(v, /data-act="comprada"/);
+  const f = fs.readFileSync(new URL('../public/js/views/escalaFolha.js', import.meta.url), 'utf8');
+  assert.match(f, /\{ t: 'FC', k: 'comp' \}/);
+});
+
+test('v1.46: lote de folga comprada não pega extra; vizinho atualiza compradas; gerar limpa', () => {
+  const v = fs.readFileSync(new URL('../public/js/views/escala5x2.js', import.meta.url), 'utf8');
+  assert.match(v, /m\.pessoas\.filter\(\(p\) => !p\.extra && us\.includes\(p\.unidade\)\)/);
+  assert.match(v, /if \(r\.compradas\) x\.compradas = r\.compradas;/);
+  assert.match(v, /st\.mes\.compradas = \{\}; \/\/ v1\.46/);
+  assert.match(v, /folgas: folgasLivres, cobre, unavailable, ausente, soAusentes: true/);
+});

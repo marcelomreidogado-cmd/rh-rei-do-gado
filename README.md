@@ -101,6 +101,8 @@ Hosting, com dados no Firestore do projeto `motoboy-ddefa`.
 - **Escala 5x2 (v1.41)**: botão **📤 Imprimir / WhatsApp** — "Escala para a equipe": o mês numa folha só (A4 deitada), todas as lojas ou uma (com quem vem cobrir), F folga, sigla da loja quando vai cobrir outra, Fe feriado, Fé férias e o horário. Imprimir sai em 1 página; WhatsApp gera a imagem (no celular abre o compartilhar; no computador baixa a imagem e abre o WhatsApp). O Outro negócio continua com a impressão antiga.
 - **Escala 5x2 (v1.42)**: Ajustes → **Dias com horário diferente** (logo abaixo do horário de funcionamento): dia, abre, fecha, lojas e obs., para qualquer mês. Se a loja normalmente abre nesse dia vira "Horário diferente"; se não abre (segunda), vira "Abre neste dia". Vale na escala, nas horas e na folha da equipe. O campo "Início da escala 5x2" saiu dos Ajustes (a data continua a mesma).
 - **Escala 5x2 (v1.43)**: **gerar de novo por período** — escolha as semanas (segunda a domingo) que quer refazer; as outras ficam como estão, com os ajustes à mão. "Mês inteiro" pede confirmação.
+- **Folha (v1.47)**: **📥 Importar consumo** lê a listagem de consumo do sistema da loja (.xls, .xlsx ou .csv, todo mês), soma por pessoa e lança sozinho o **Consumo loja** de cada funcionário e o **Consumo Nota Fácil** (Marcelo, Igor, Ary). Na 1ª vez você confirma para quem vai cada nome do arquivo (Igor, Gustavo…); a escolha fica guardada para os próximos meses. Também preenche o período do consumo e mostra o **total geral** (funcionários + Nota Fácil). Leitor de planilha: SheetJS em `public/vendor/sheetjs`.
+- **Escala 5x2 (v1.46)**: **folga comprada** — botão "💰 Folga comprada" marca a semana inteira (todas ou algumas lojas) e o clique no dia de folga tem a opção "Folga comprada": a pessoa trabalha e recebe, aparece **FC** na escala e na folha da equipe, a loja conta com ela, e a folga da semana continua contada (nenhuma outra folga muda). Extra aparece com a etiqueta "extra" na grade e na folha.
 - **Escala 5x2 (v1.45.1)**: a escala aberta **se atualiza sozinha** quando outro login (ou outro computador) altera o mês; a barra da versão mostra quem alterou e quando, e avisa se a versão B foi mexida depois da oficial (a equipe vê a A).
 - **Escala 5x2 (v1.45)**: na 👥 Equipe, "Salvar sem refazer a escala" também **inclui um extra** (ou tira alguém) sem refazer o mês: quem entra vem de folga em todos os dias e você marca na grade os dias em que trabalha; o resto da escala fica igual. Extra não entra na conferência das folgas nem no domingo em verde.
 - **Escala 5x2 (v1.44)**: Ajustes → **Regra do domingo**: "Trabalha 3 domingos e folga 1" (a cada 4 semanas, padrão — confirmado pelo Marcelo em 25/12) ou "Trabalha 2 e folga 1" (a cada 3 semanas, mínimo da Lei 10.101/2000). Gerador, grupos, conferência e observação do mês seguem a regra. Na grade, o **domingo em que a pessoa devia folgar** pelo ciclo (contando o mês anterior) e está trabalhando fica **em verde**. O quadro mostra quantos domingos o mês tem (com 5, dois grupos folgam 2 domingos e um trabalha 4).
@@ -452,6 +454,14 @@ sem ler nem gravar no Firebase — igual ao RH.
   CMV pela compra efetiva do sistema de Compras/Estoque (nota + transferência recebida − enviada, só leitura de
   `compras_gerencial_v3/operations`) ou pelas compras pagas (títulos); quadro "Operação das lojas" com perdas × meta,
   inventário, transferências e produção ao lado da margem e do resultado de cada loja.
+- **Ano anterior (automático):** comparação com o mesmo período do ano anterior nas abas Vendas (visão
+  "Ano × ano anterior", dia a dia pelo mesmo dia da semana de 52 semanas antes, acumulado do ano), Mês (curva e
+  indicadores) e DRE (receita). A projeção dos dias futuros usa o mesmo dia da semana do ano anterior × tendência
+  das últimas 4 semanas quando existe histórico; senão, a média do mês anterior.
+- **Sem digitação:** dias de venda que faltam são completados pelo extrato do Estoque (marcados como "extrato" e
+  trocados pelo Quadro de Venda Diária se ele for importado); a folha da DRE vem dos contracheques do RH
+  (`rh_payslips` + loja do funcionário, vencimentos + FGTS); conta que chega com R\$ 0,01 usa o último valor real
+  visto para a mesma natureza e fornecedor. Importação de vendas aceita vários arquivos de uma vez.
 - **Títulos e Ajustes:** importação do .xls de contas a pagar, grupos (fixo, compra, outra),
   valores estimados e metas.
 

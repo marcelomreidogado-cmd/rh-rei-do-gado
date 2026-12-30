@@ -398,7 +398,7 @@ export async function load5x2(mk) {
   // v1.29: meses vizinhos (a semana que vira o mes e dividida): folgas ja decididas, grupos de domingo e feriados
   const mA = C.addMonths(mk, -1), mP = C.addMonths(mk, 1);
   const [ant, prox] = await Promise.all([S.store.get(COL.sundays, `5x2-${mA}`), S.store.get(COL.sundays, `5x2-${mP}`)]);
-  const viz = (x, m) => (x && x.confirmado ? { mk: m, folgas: x.folgas || null, cobre: x.cobre || {}, plano: x.plano || {}, cicloDom: x.cicloDom || 3, extras: x.extras || [] } : null); // v1.44: ciclo em que o plano foi feito
+  const viz = (x, m) => (x && x.confirmado ? { mk: m, folgas: x.folgas || null, cobre: x.cobre || {}, plano: x.plano || {}, cicloDom: x.cicloDom || 3, extras: x.extras || [], compradas: x.compradas || {}, updatedAt: x.updatedAt || null } : null); // v1.44: ciclo em que o plano foi feito
   // v1.34.9: os feriados/dias especiais do mes ficam guardados mesmo quando a escala volta para a confirmacao da equipe
   // v1.36: versao B do mes (para comparar com a oficial sem apagar nada) — so a oficial vale para os meses vizinhos
   return { cfg: c, aoVivoEm: { A: doc?.updatedAt ?? null, B: docB?.updatedAt ?? null }, // v1.45.1: o que foi lido (mesmo sem confirmar), para o ao vivo
@@ -408,10 +408,10 @@ export async function load5x2(mk) {
 /** v1.45: cada aba aberta tem um numero — assim a propria gravacao nao recarrega a tela, mas o mesmo login em outro computador sim. */
 export const SESSAO = Math.random().toString(36).slice(2, 10);
 /** v1.45: escala do mes ao vivo — chama cb(doc, 'A'|'B') quando OUTRO login grava a oficial ou a versao B. */
-export function watch5x2(mk, cb, conhecido = {}) {
+export function watch5x2(mk, cb, conhecido = {}, versoes = ['A', 'B']) {
   if (!S.store.watch) return () => {};
   const ult = { A: conhecido.A ?? null, B: conhecido.B ?? null }; // o que a tela ja carregou: a 1a resposta igual e ignorada
-  const para = ['A', 'B'].map((v) => S.store.watch(COL.sundays, v === 'B' ? `5x2-${mk}-B` : `5x2-${mk}`, (doc) => {
+  const para = versoes.map((v) => S.store.watch(COL.sundays, v === 'B' ? `5x2-${mk}-B` : `5x2-${mk}`, (doc) => {
     const em = doc?.updatedAt ?? null; if (em === ult[v]) return; ult[v] = em;
     if (!doc || doc.sessao !== SESSAO) cb(doc, v); // apagada em outro login tambem atualiza
   }));
@@ -430,11 +430,23 @@ export async function editaDiaVizinho(mk, pid, d, k) {
   // v1.45: pessoa incluida depois (extra) ainda nao existe no mes dono — comeca de folga na semana toda, como no mes dela
   const seg = C.isoAddDays(d, -((C.weekday(d) + 6) % 7));
   const fora = !(doc.equipe || []).includes(pid) && !folgas[pid];
-  const fl = new Set(fora ? [...Array(7).keys()].map((i) => C.isoAddDays(seg, i)) : folgas[pid] || []); if (k === 'F') fl.add(d); else fl.delete(d); folgas[pid] = [...fl].sort();
-  const cb = { ...(cobre[pid] || {}) }; if (k !== 'T' && k !== 'F') cb[d] = k; else delete cb[d]; cobre[pid] = cb;
+  const fl = new Set(fora ? [...Array(7).keys()].map((i) => C.isoAddDays(seg, i)) : folgas[pid] || []); if (k === 'F' || k === 'FC') fl.add(d); else fl.delete(d); folgas[pid] = [...fl].sort();
+  const cb = { ...(cobre[pid] || {}) }; if (k !== 'T' && k !== 'F' && k !== 'FC') cb[d] = k; else delete cb[d]; cobre[pid] = cb;
+  // v1.46: folga comprada = continua folga da semana (regra 5x2), mas a pessoa trabalha nesse dia
+  const compradas = { ...(doc.compradas || {}) }; const cp = new Set(compradas[pid] || []); if (k === 'FC') cp.add(d); else cp.delete(d); compradas[pid] = [...cp].sort();
   const { id, ...resto } = doc; void id;
-  await save5x2Mes(mk, { ...resto, folgas, cobre });
-  return { folgas, cobre };
+  await save5x2Mes(mk, { ...resto, folgas, cobre, compradas });
+  return { folgas, cobre, compradas };
+}
+/** v1.46: folga comprada em lote (semana da virada fica no mes dono). pares = [[pid, data]]; on=false desfaz. */
+export async function compraVizinho(mk, pares, on) {
+  const doc = await S.store.get(COL.sundays, `5x2-${mk}`);
+  if (!doc || !doc.confirmado) return null;
+  const compradas = { ...(doc.compradas || {}) };
+  for (const [pid, d] of pares) { const cp = new Set(compradas[pid] || []); if (on && (doc.folgas?.[pid] || []).includes(d)) cp.add(d); else cp.delete(d); compradas[pid] = [...cp].sort(); }
+  const { id, ...resto } = doc; void id;
+  await save5x2Mes(mk, { ...resto, compradas });
+  return compradas;
 }
 export async function save5x2MesB(mk, data) { await S.store.set(COL.sundays, `5x2-${mk}-B`, { ...data, updatedAt: nowIso(), updatedBy: S.user?.id || '', sessao: SESSAO }); }
 export async function clear5x2Mes(mk) { await S.store.del(COL.sundays, `5x2-${mk}`); }

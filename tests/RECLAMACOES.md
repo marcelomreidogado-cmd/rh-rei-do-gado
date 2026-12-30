@@ -21,10 +21,19 @@ Formato: data · onde · o que não pode voltar a acontecer.
 - 24/12 · "Usar a B como oficial" · logo depois de trocar, nunca aparece "A versão B foi alterada depois da oficial",
   mesmo que a A tenha sido mexida por outro login antes. B recém-gerada, sem ninguém mexer, também não avisa.
 
+- 29/12 · folga comprada · marcar a semana (ex.: 28/12 a 03/01, todo mundo) põe FC nas folgas dos dias abertos; a
+  folga da semana continua contada (nenhum aviso de folga a mais/menos), a loja conta a pessoa, aparece igual nos dois
+  meses da semana da virada e na folha da equipe; "Desfazer" volta para F.
+
+- 29/12 · outros logins na virada · quem está com janeiro aberto vê na hora a mudança da semana 28/12–03/01 feita
+  em dezembro por outro login.
+
 ## Folha
 - 06/10 · fechar mês · dá para reabrir, corrigir e fechar de novo.
 - 30/10 · e-mail da contabilidade · sem Salário, Líquido e Nota Fácil.
 - 03/11 · totais por loja · motoboy (Márcio) fora da soma.
+- 30/12 · importar consumo · o .xls da loja lança o Consumo loja de cada um e o Nota Fácil; total geral bate com o
+  rodapé do arquivo; na 2ª vez nada fica sem destino; quem não aparece no arquivo só zera se confirmar.
 - 30/11 · parcelados · parcela k/n aparece em cada mês e soma em Descontos Adicionais.
 
 ## Geral
