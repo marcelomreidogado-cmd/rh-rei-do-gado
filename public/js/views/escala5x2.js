@@ -8,7 +8,7 @@ import { S } from '../data.js';
 import { esc, $, toast, openModal, confirmBox, alinharTabelas } from '../ui.js';
 import { awayReason } from './escala.js';
 import * as E from '../escalaRei.js';
-import { montarFolha, htmlFolha, desenharFolha } from './escalaFolha.js';
+import { montarFolha, htmlFolha, desenharFolha, ljDe } from './escalaFolha.js';
 
 let root, mk, modo = 'rei', st; // st: { cfg, mes } (rei) ou { outro } (outro)
 let lojaHs = null; // loja escolhida no quadro "Entradas por loja"
@@ -29,9 +29,14 @@ let siglas = {};
 function montaSiglas(unidades) {
   siglas = {};
   const nomes = Object.values(unidades).map((u) => limpa(u.nome));
+  // v1.50 (Marcelo 30/12): siglas do Rei do Gado — Bin = Bingen, Cor = Correas, Corn = Coronel
+  const FIXAS = { bingen: 'Bin', correas: 'Cor', coronel: 'Corn' };
+  for (const n of nomes) { const fx = Object.entries(FIXAS).find(([k]) => n.toLowerCase().includes(k)); if (fx) siglas[n] = fx[1]; }
+  const usadas = new Set(Object.values(siglas));
   for (const n of nomes) {
+    if (siglas[n]) continue;
     const cands = [n.slice(0, 3), n.slice(0, 2) + n.slice(-1), n[0] + n.slice(-2), n.slice(0, 4)];
-    siglas[n] = cands.find((c) => nomes.every((o) => o === n || o.slice(0, 3) !== c)) || n.slice(0, 4);
+    siglas[n] = cands.find((c) => !usadas.has(c) && nomes.every((o) => o === n || o.slice(0, 3) !== c)) || n.slice(0, 4); usadas.add(siglas[n]);
   }
 }
 const sigla = (n) => siglas[limpa(n)] || limpa(n).slice(0, 3);
@@ -459,7 +464,7 @@ function telaEscala() {
         const vai = (m.cobre[p.id] || {})[d];
         const tn = cg?.dias[d];
         if (f && m.compradas?.has(`${p.id}|${d}`) && !(vai && m.unidades[vai])) return `<td class="c fcomp ${sem} ${dom}" data-p="${esc(p.id)}" data-d="${d}" title="Folga comprada — trabalha neste dia e recebe; já conta como folga da semana. Clique para mudar">FC</td>`; // v1.46
-        if (vai && m.unidades[vai]) return `<td class="c cob ${sem} ${dom}" data-p="${esc(p.id)}" data-d="${d}" title="Cobrindo ${esc(m.unidades[vai].nome)}${tn ? ` · ${tn.ini}–${tn.fim} (${C.fmtH(tn.horas)})` : ''} — clique para mudar">${esc(sigla(m.unidades[vai].nome))}</td>`;
+        if (vai && m.unidades[vai]) return `<td class="c cob ${ljDe(m.unidades[vai].nome)} ${sem} ${dom}" data-p="${esc(p.id)}" data-d="${d}" title="Cobrindo ${esc(m.unidades[vai].nome)}${tn ? ` · ${tn.ini}–${tn.fim} (${C.fmtH(tn.horas)})` : ''} — clique para mudar">${esc(sigla(m.unidades[vai].nome))}</td>`;
         // hibrido trabalhando: mostra se no dia faz atendimento (a) ou manipulacao (m)
         const papel = !f && ehHib(p) ? C.contagem5x2({ pessoas: m.pessoas, unidade: u, unidades: m.unidades, d, folgas: (m.folgasLivres || m.folgas), cobre: m.cobre, unavailable: m.unavailable }).papel[p.id] : '';
         const pTxt = papel ? (m.funcoes[papel] || papel) : '';
@@ -498,7 +503,7 @@ function legendaSiglas(m, tz, carga, weeks) {
   l.push(par('f', 'F', 'folga'), par('ff', 'F', 'folga (loja fechada)'));
   if (uns.some((un) => Object.values(un.extras || {}).some((x) => x.tipo === 'fechado'))) l.push(par('fe', 'Fe', 'feriado (loja fechada, não conta como folga)'));
   if (tz.temMulti) l.push(par('tna', 'Abre', 'abertura'), par('tnm', 'Meio', 'intermediário'), par('tnf', 'Fecha', 'fechamento'));
-  if (uns.length > 1) l.push(par('cob', esc(sigla(uns[0]?.nome || 'Loja')), 'cobrindo outra loja'));
+  if (uns.length > 1) l.push(`<span class="x5-lp">${uns.map((un) => `<span class="lg cob ${ljDe(un.nome)}">${esc(sigla(un.nome))}</span>`).join(' ')} cobrindo a loja (${uns.map((un) => `${esc(sigla(un.nome))} = ${esc(un.nome)}`).join(', ')})</span>`);
   l.push(par('af', 'Af', 'afastado'));
   if (modo === 'rei') l.push(par('devia', '&nbsp;', `domingo em que devia folgar (${m.ciclo === 4 ? 'trabalha 3, folga 1' : 'trabalha 2, folga 1'})`));
   if ((m.pessoas || []).some(ehHib)) l.push(par('pap', 'A', 'atendimento'), par('pap', 'M', 'manipulação (quem faz as duas)'));
@@ -1284,6 +1289,20 @@ function abrirComprada() {
  * v1.41 (Marcelo 15/12): "Escala para a equipe" — uma folha so (A4 deitada), todas as lojas ou uma, para imprimir
  * ou mandar no WhatsApp como imagem (no celular abre o compartilhar direto; no computador baixa a imagem e abre o WhatsApp).
  */
+/** v1.50: A4 deitada (277 x 190 mm uteis) — equipe grande encolhe a folha para caber numa pagina so. */
+function encaixaA4(el) {
+  const f = el.querySelector('.folha'); if (!f) return; f.style.zoom = '';
+  // mede fora da tela, na largura da folha (na tela o #folha-print fica escondido)
+  const mm = 96 / 25.4, larg = 277 * mm, alt = 180 * mm;
+  const ant = el.getAttribute('style') || '';
+  el.style.cssText = `display:block;position:absolute;left:-10000px;top:0;width:${larg}px`;
+  document.body.classList.add('fl-medindo');
+  const w = f.scrollWidth, h = f.scrollHeight;
+  document.body.classList.remove('fl-medindo'); el.setAttribute('style', ant);
+  if (!w || !h) return;
+  const z = Math.min(1.25, larg / w, alt / h); // pouca gente: aumenta a letra; muita gente: encolhe para caber numa folha
+  if (Math.abs(z - 1) > 0.02) f.style.zoom = String(Math.floor(z * 100) / 100);
+}
 function abrirFolha() {
   const m = modelo(); const dias = semanas().flat(); let loja = '';
   const dados = () => montarFolha({ m, dias, carga: st._carga, sigla, mk, loja, nomeCurto, rotulo, versao: versao === 'B' ? 'versão B' : '' });
@@ -1301,7 +1320,7 @@ function abrirFolha() {
       { label: '⬇ Baixar imagem', keepOpen: true, onClick: async () => { baixar(await imagem()); } },
       { label: '🖨 Imprimir (1 folha)', keepOpen: true, onClick: async () => {
         let el = document.getElementById('folha-print'); if (!el) { el = document.createElement('div'); el.id = 'folha-print'; document.body.appendChild(el); }
-        el.innerHTML = htmlFolha(dados()); document.body.classList.add('print-folha'); window.print(); setTimeout(() => document.body.classList.remove('print-folha'), 500);
+        el.innerHTML = htmlFolha(dados()); document.body.classList.add('print-folha'); encaixaA4(el); window.print(); setTimeout(() => document.body.classList.remove('print-folha'), 500);
       } },
       { label: '📲 WhatsApp', kind: 'primary', keepOpen: true, onClick: async () => {
         const f = await imagem(); const txt = `Escala de ${C.monthLabel(mk)}${loja ? ' — ' + m.unidades[loja].nome : ''} (Rei do Gado)`;

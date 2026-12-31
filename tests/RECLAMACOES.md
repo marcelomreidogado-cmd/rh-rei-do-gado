@@ -48,6 +48,13 @@ Formato: data · onde · o que não pode voltar a acontecer.
 - 30/12 · legenda · cada sigla fica na mesma linha do seu texto; só mostra o que existe no negócio (Outro negócio sem FC;
   cobrir e A/M só com mais de 1 loja). Outro negócio: nunca "a cada undefined semanas"; impressão sem botão;
   "gerar de novo" pede confirmação; "Quem cobre outra loja" só com mais de 1 loja.
+- 30/12 · folha para imprimir/WhatsApp · lojas separadas (faixa colorida), semanas separadas, cobertura na cor da loja
+  (Bin amarelo, Cor verde, Corn azul — Cor é Correas, Corn é Coronel), horário sem texto cortado ("dias diferentes: 05/...").
+- 30/12 · folha para imprimir · em "Vem cobrir de outra loja", dia de loja fechada fica Fe — nunca a sigla; a sigla cabe
+  na casinha (sem "CornCorn" grudado) e a bolinha não cobre o texto; função/"extra" não some na imagem; extra mostra o dia que
+  vem (não "Ter–Sex"); 1 folha A4 com equipe grande; legenda da escala quebra linha em 390 px com horário cadastrado.
+- 30/12 · folha para imprimir · extra com "Dias que vem" mostra os dias em que vem (ex.: "Sáb 09:00–19:00 · Sex 15/01"),
+  nunca "Ter–Sex"; na imagem, função e horário não somem nem são cortados (quebram em 2 linhas).
 
 ## Folha
 - 06/10 · fechar mês · dá para reabrir, corrigir e fechar de novo.
